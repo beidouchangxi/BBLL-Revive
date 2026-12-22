@@ -8,11 +8,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import com.xx.blbl.AppState
 import com.xx.blbl.R
-import com.xx.blbl.model.user.UserInfoModel
+import com.xx.blbl.model.user.UserDetailInfoModel
 import com.xx.blbl.network.NetResultCallback
 import com.xx.blbl.network.NetworkManager
 import com.xx.blbl.network.response.BaseResponse
 import com.xx.blbl.network.response.GetBiliTicketWrapper
+import com.xx.blbl.ui.dialog.UserInfoDialog
+import com.xx.blbl.ui.fragment.DynamicFragment
 import com.xx.blbl.ui.fragment.HomeFragment
 import com.xx.blbl.ui.fragment.SearchFragment
 import com.xx.blbl.ui.fragment.SettingsFragment
@@ -31,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tabBarView: TabBarView
     private lateinit var divideView: View
     private var lastBackPressMs = 0L
+    private var pendingTabAfterLogin: TabBarView.Tab? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,24 +43,7 @@ class MainActivity : AppCompatActivity() {
         divideView = findViewById(R.id.divide)
 
         tabBarView.updateAvatar(appState.avatar)
-        tabBarView.onTabSelected = { tab ->
-            when (tab) {
-                TabBarView.Tab.SEARCH -> showMainFragment(SearchFragment())
-                TabBarView.Tab.HOME -> showMainFragment(HomeFragment())
-                TabBarView.Tab.CATEGORY -> showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.RANKING))
-                TabBarView.Tab.DYNAMIC -> showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.DYNAMIC))
-                TabBarView.Tab.LIVE -> showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.LIVE))
-                TabBarView.Tab.ME -> {
-                    if (appState.isLogin) {
-                        showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.HISTORY))
-                    } else {
-                        showMainFragment(SignInFragment())
-                    }
-                }
-                TabBarView.Tab.AVATAR -> showMainFragment(SignInFragment())
-                TabBarView.Tab.SETTING -> showMainFragment(SettingsFragment())
-            }
-        }
+        tabBarView.onTabSelected = { tab -> handleTabSelection(tab) }
 
         supportFragmentManager.addOnBackStackChangedListener {
             val inPlayer = currentPlayerFragment() != null
@@ -74,6 +60,58 @@ class MainActivity : AppCompatActivity() {
         initSession()
     }
 
+    private fun handleTabSelection(tab: TabBarView.Tab) {
+        when (tab) {
+            TabBarView.Tab.SEARCH -> showMainFragment(SearchFragment())
+            TabBarView.Tab.HOME -> showMainFragment(HomeFragment())
+            TabBarView.Tab.CATEGORY -> showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.RANKING))
+            TabBarView.Tab.DYNAMIC -> {
+                if (appState.isLogin) {
+                    showMainFragment(DynamicFragment())
+                } else {
+                    pendingTabAfterLogin = TabBarView.Tab.DYNAMIC
+                    showMainFragment(SignInFragment())
+                }
+            }
+            TabBarView.Tab.LIVE -> showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.LIVE))
+            TabBarView.Tab.ME -> {
+                if (appState.isLogin) {
+                    showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.HISTORY))
+                } else {
+                    pendingTabAfterLogin = TabBarView.Tab.ME
+                    showMainFragment(SignInFragment())
+                }
+            }
+            TabBarView.Tab.AVATAR -> {
+                if (appState.isLogin) {
+                    showUserInfoDialog()
+                } else {
+                    pendingTabAfterLogin = TabBarView.Tab.HOME
+                    showMainFragment(SignInFragment())
+                }
+            }
+            TabBarView.Tab.SETTING -> showMainFragment(SettingsFragment())
+        }
+    }
+
+    private fun showUserInfoDialog() {
+        UserInfoDialog(
+            context = this,
+            networkManager = networkManager,
+            appState = appState,
+            onViewSpace = {
+                tabBarView.selectTab(TabBarView.Tab.ME)
+                showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.HISTORY))
+            },
+            onSignedOut = {
+                tabBarView.updateAvatar(null)
+                Toast.makeText(this, "已退出登录", Toast.LENGTH_SHORT).show()
+                tabBarView.selectTab(TabBarView.Tab.HOME)
+                showMainFragment(HomeFragment())
+            }
+        ).show()
+    }
+
     private fun initSession() {
         try {
             networkManager.getBiliTicket(object : NetResultCallback<BaseResponse<GetBiliTicketWrapper>> {
@@ -85,24 +123,50 @@ class MainActivity : AppCompatActivity() {
         refreshUserProfile()
     }
 
-    fun refreshUserProfile() {
-        networkManager.getUserInfo(object : NetResultCallback<BaseResponse<UserInfoModel>> {
-            override fun onResponse(response: BaseResponse<UserInfoModel>?) {
+    fun onLoginSuccess() {
+        Toast.makeText(this, "登录成功", Toast.LENGTH_SHORT).show()
+        refreshUserProfile {
+            val target = pendingTabAfterLogin ?: TabBarView.Tab.HOME
+            pendingTabAfterLogin = null
+            tabBarView.selectTab(target)
+            handleTabSelection(target)
+        }
+    }
+
+    fun refreshUserProfile(onDone: (() -> Unit)? = null) {
+        networkManager.getUserDetailInfo(object : NetResultCallback<BaseResponse<UserDetailInfoModel>> {
+            override fun onResponse(response: BaseResponse<UserDetailInfoModel>?) {
                 val info = response?.data
-                if (info != null && !info.mid.isNullOrEmpty()) {
+                if (info?.wbi_img != null) {
+                    networkManager.setWbiInfo(info.wbi_img)
+                }
+                if (info != null && info.mid > 0L) {
                     appState.isLogin = true
+                    appState.userMid = info.mid
                     appState.nickname = info.uname.orEmpty()
                     appState.avatar = info.face.orEmpty()
-                    appState.userMid = info.mid.toLongOrNull() ?: 0L
+                    appState.userLevel = info.level_info?.current_level ?: 0
+                    appState.coinMoney = info.money
+                    appState.isVip = info.vipStatus == 1
+                    appState.userVip = info.vip_label?.text.orEmpty()
+                        .ifEmpty { if (appState.isVip) "大会员" else "普通会员" }
+
+                    PrefUtil.putLong(this@MainActivity, "user_mid", appState.userMid)
                     PrefUtil.putString(this@MainActivity, "nickname", appState.nickname)
                     PrefUtil.putString(this@MainActivity, "avatar", appState.avatar)
-                    PrefUtil.putLong(this@MainActivity, "user_mid", appState.userMid)
+                    PrefUtil.putInt(this@MainActivity, "user_level", appState.userLevel)
+                    PrefUtil.putFloat(this@MainActivity, "coinMoney", appState.coinMoney)
+                    PrefUtil.putString(this@MainActivity, "user_vip", appState.userVip)
+                } else if (response?.code == -101) {
+                    appState.clearUser()
                 }
                 tabBarView.updateAvatar(appState.avatar)
+                onDone?.invoke()
             }
 
             override fun onFailure(th: Throwable?) {
                 tabBarView.updateAvatar(appState.avatar)
+                onDone?.invoke()
             }
         })
     }
@@ -114,6 +178,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun openSignIn() {
+        pendingTabAfterLogin = TabBarView.Tab.HOME
         tabBarView.selectTab(TabBarView.Tab.AVATAR)
         showMainFragment(SignInFragment())
     }

@@ -100,7 +100,8 @@ class SignInFragment : Fragment() {
                     0 -> {
                         statusText.text = "登录成功！"
                         appState.isLogin = true
-                        (activity as? MainActivity)?.refreshUserProfile()
+                        handler.removeCallbacks(pollRunnable)
+                        (activity as? MainActivity)?.onLoginSuccess()
                     }
                     86101 -> {
                         statusText.text = "等待扫码..."

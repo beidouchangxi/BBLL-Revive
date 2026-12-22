@@ -1,0 +1,255 @@
+package com.xx.blbl.ui.fragment
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.appcompat.widget.AppCompatImageView
+import androidx.appcompat.widget.AppCompatTextView
+import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
+import com.bumptech.glide.request.RequestOptions
+import com.xx.blbl.R
+import com.xx.blbl.model.video.VideoModel
+import com.xx.blbl.network.NetResultCallback
+import com.xx.blbl.network.NetworkManager
+import com.xx.blbl.network.response.AllDynamicResponse
+import com.xx.blbl.network.response.BaseResponse
+import com.xx.blbl.network.response.FollowingResponse
+import com.xx.blbl.network.response.UserDynamicResponse
+import com.xx.blbl.ui.MainActivity
+import com.xx.blbl.ui.adapter.MediaCardItem
+import com.xx.blbl.ui.adapter.VideoGridAdapter
+import org.koin.android.ext.android.inject
+
+class DynamicFragment : Fragment() {
+
+    private val networkManager: NetworkManager by inject()
+
+    data class UpEntry(
+        val uid: String?, // null means "全部动态"
+        val name: String,
+        val avatarUrl: String?
+    )
+
+    private lateinit var leftRecycler: RecyclerView
+    private lateinit var rightRecycler: RecyclerView
+    private lateinit var upAdapter: UpListAdapter
+    private lateinit var videoAdapter: VideoGridAdapter
+
+    private var selectedUid: String? = null
+    private var currentPage = 1
+    private var currentOffset: Long? = null
+    private var hasMore = true
+    private var loading = false
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View = inflater.inflate(R.layout.fragment_dynamic, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        leftRecycler = view.findViewById(R.id.recyclerViewLeft)
+        rightRecycler = view.findViewById(R.id.recyclerViewRight)
+
+        leftRecycler.layoutManager = LinearLayoutManager(requireContext())
+        upAdapter = UpListAdapter { entry ->
+            if (selectedUid != entry.uid) {
+                selectedUid = entry.uid
+                currentPage = 1
+                currentOffset = null
+                hasMore = true
+                loadVideos(append = false)
+            }
+        }
+        leftRecycler.adapter = upAdapter
+
+        val grid = GridLayoutManager(requireContext(), 3)
+        rightRecycler.layoutManager = grid
+        videoAdapter = VideoGridAdapter { item ->
+            (activity as? MainActivity)?.openVideoPlayer(
+                item.bvid,
+                item.aid,
+                item.cid,
+                item.title,
+                item.upName
+            )
+        }
+        rightRecycler.adapter = videoAdapter
+
+        rightRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 0 && !loading && hasMore) {
+                    val last = grid.findLastVisibleItemPosition()
+                    if (last >= videoAdapter.itemCount - 6) {
+                        currentPage++
+                        loadVideos(append = true)
+                    }
+                }
+            }
+        })
+
+        // Initial entry: "全部动态"
+        upAdapter.submitList(listOf(UpEntry(null, "全部动态", null)))
+        loadFollowingUps()
+        loadVideos(append = false)
+    }
+
+    private fun loadFollowingUps() {
+        networkManager.getFollowing(object : NetResultCallback<BaseResponse<FollowingResponse>> {
+            override fun onResponse(response: BaseResponse<FollowingResponse>?) {
+                if (!isAdded) return
+                val list = mutableListOf(UpEntry(null, "全部动态", null))
+                response?.data?.items.orEmpty().forEach { wrapper ->
+                    val info = wrapper.user_profile?.info ?: return@forEach
+                    val uid = info.uid
+                    val name = info.uname
+                    if (!uid.isNullOrEmpty() && !name.isNullOrEmpty()) {
+                        list.add(UpEntry(uid, name, info.face))
+                    }
+                }
+                upAdapter.submitList(list)
+            }
+
+            override fun onFailure(th: Throwable?) {}
+        })
+    }
+
+    private fun loadVideos(append: Boolean) {
+        loading = true
+        val uid = selectedUid
+        if (uid == null) {
+            networkManager.getAllDynamic(currentPage, currentOffset, object : NetResultCallback<BaseResponse<AllDynamicResponse>> {
+                override fun onResponse(response: BaseResponse<AllDynamicResponse>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val data = response?.data
+                    if (data != null) {
+                        hasMore = data.has_more
+                        if (data.offset > 0L) {
+                            currentOffset = data.offset
+                        }
+                        val cards = data.items.orEmpty().map { it.toCard() }
+                        videoAdapter.submitList(cards, append)
+                    } else if (!append) {
+                        videoAdapter.submitList(emptyList(), false)
+                    }
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    if (isAdded) {
+                        Toast.makeText(requireContext(), "加载动态失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            })
+        } else {
+            networkManager.getUserDynamic(uid, currentPage, 20, object : NetResultCallback<BaseResponse<UserDynamicResponse>> {
+                override fun onResponse(response: BaseResponse<UserDynamicResponse>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val data = response?.data
+                    if (data != null) {
+                        hasMore = data.has_more
+                        val cards = data.archives.orEmpty().map { it.toCard() }
+                        videoAdapter.submitList(cards, append)
+                    } else if (!append) {
+                        videoAdapter.submitList(emptyList(), false)
+                    }
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    if (isAdded) {
+                        Toast.makeText(requireContext(), "加载 UP 动态失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            })
+        }
+    }
+
+    private fun VideoModel.toCard(): MediaCardItem = MediaCardItem(
+        title = this.title.orEmpty(),
+        coverUrl = if (!this.pic.isNullOrEmpty()) this.pic else this.cover.orEmpty(),
+        upName = this.owner?.name.orEmpty(),
+        playCountText = VideoGridAdapter.formatCount(this.stat?.view ?: 0L),
+        danmakuText = VideoGridAdapter.formatCount(this.stat?.danmaku ?: 0L),
+        durationText = VideoGridAdapter.formatDuration(this.duration),
+        bvid = this.bvid.orEmpty(),
+        aid = this.aid,
+        cid = this.cid
+    )
+
+    private class UpListAdapter(
+        private val onSelect: (UpEntry) -> Unit
+    ) : RecyclerView.Adapter<UpListAdapter.VH>() {
+
+        private val items = mutableListOf<UpEntry>()
+        private var selectedPos = 0
+
+        fun submitList(newItems: List<UpEntry>) {
+            items.clear()
+            items.addAll(newItems)
+            notifyDataSetChanged()
+        }
+
+        class VH(view: View) : RecyclerView.ViewHolder(view) {
+            val clickView: View = view.findViewById(R.id.click_view)
+            val indicator: View = view.findViewById(R.id.indicator)
+            val avatar: AppCompatImageView = view.findViewById(R.id.image_avatar)
+            val name: AppCompatTextView = view.findViewById(R.id.text_name)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.cell_following, parent, false)
+            return VH(v)
+        }
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val entry = items[position]
+            holder.name.text = entry.name
+            holder.indicator.visibility = if (position == selectedPos) View.VISIBLE else View.INVISIBLE
+            holder.clickView.isSelected = (position == selectedPos)
+
+            if (entry.uid == null) {
+                holder.avatar.setImageResource(R.drawable.tab_dynamic)
+            } else {
+                val url = when {
+                    entry.avatarUrl.isNullOrEmpty() -> ""
+                    entry.avatarUrl.startsWith("//") -> "https:${entry.avatarUrl}"
+                    entry.avatarUrl.startsWith("http://") -> entry.avatarUrl.replaceFirst("http://", "https://")
+                    else -> entry.avatarUrl
+                }
+                if (url.isNotEmpty()) {
+                    Glide.with(holder.avatar.context)
+                        .load(url)
+                        .apply(RequestOptions.circleCropTransform())
+                        .placeholder(R.mipmap.default_avatar)
+                        .error(R.mipmap.default_avatar)
+                        .into(holder.avatar)
+                } else {
+                    holder.avatar.setImageResource(R.mipmap.default_avatar)
+                }
+            }
+
+            holder.clickView.setOnClickListener {
+                val old = selectedPos
+                val now = holder.bindingAdapterPosition
+                if (now != RecyclerView.NO_POSITION) {
+                    selectedPos = now
+                    notifyItemChanged(old)
+                    notifyItemChanged(now)
+                    onSelect(items[now])
+                }
+            }
+        }
+
+        override fun getItemCount(): Int = items.size
+    }
+}

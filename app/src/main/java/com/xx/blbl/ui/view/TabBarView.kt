@@ -69,9 +69,15 @@ class TabBarView @JvmOverloads constructor(
     }
 
     fun updateAvatar(url: String?) {
-        if (!url.isNullOrEmpty()) {
+        val normalized = when {
+            url.isNullOrEmpty() -> ""
+            url.startsWith("//") -> "https:$url"
+            url.startsWith("http://") -> url.replaceFirst("http://", "https://")
+            else -> url
+        }
+        if (normalized.isNotEmpty()) {
             Glide.with(context)
-                .load(url)
+                .load(normalized)
                 .apply(RequestOptions.circleCropTransform())
                 .placeholder(R.mipmap.default_avatar)
                 .error(R.mipmap.default_avatar)
