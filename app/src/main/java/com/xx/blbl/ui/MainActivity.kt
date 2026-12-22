@@ -14,6 +14,7 @@ import com.xx.blbl.network.NetworkManager
 import com.xx.blbl.network.response.BaseResponse
 import com.xx.blbl.network.response.GetBiliTicketWrapper
 import com.xx.blbl.ui.dialog.UserInfoDialog
+import com.xx.blbl.ui.fragment.CategoryFragment
 import com.xx.blbl.ui.fragment.DynamicFragment
 import com.xx.blbl.ui.fragment.HomeFragment
 import com.xx.blbl.ui.fragment.SearchFragment
@@ -64,7 +65,7 @@ class MainActivity : AppCompatActivity() {
         when (tab) {
             TabBarView.Tab.SEARCH -> showMainFragment(SearchFragment())
             TabBarView.Tab.HOME -> showMainFragment(HomeFragment())
-            TabBarView.Tab.CATEGORY -> showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.RANKING))
+            TabBarView.Tab.CATEGORY -> showMainFragment(CategoryFragment())
             TabBarView.Tab.DYNAMIC -> {
                 if (appState.isLogin) {
                     showMainFragment(DynamicFragment())

@@ -75,6 +75,7 @@ class VideoPlayerFragment : Fragment() {
     private var selectedQuality: Int = 80 // 1080P default
     private var selectedSpeed: Float = 1.0f
     private var dmEnabled: Boolean = true
+    private var repeatMode: Int = 0 // 0=order, 1=loop one, 2=stop after play
 
     private val handler = Handler(Looper.getMainLooper())
     private val bottomBarTicker = object : Runnable {
@@ -188,12 +189,97 @@ class VideoPlayerFragment : Fragment() {
             ctrl.hide()
             openPlayerSettings()
         }
+        ctrl.buttonComment.setOnClickListener {
+            ctrl.hide()
+            val panel = view?.findViewById<View>(R.id.view_comments_panel)
+            if (panel != null) {
+                panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+        ctrl.buttonMore.setOnClickListener {
+            ctrl.hide()
+            openPlayerSettings()
+        }
+        ctrl.buttonUpInfo.setOnClickListener {
+            Toast.makeText(requireContext(), "UP主: ${currentUpName.ifEmpty { "未知" }}", Toast.LENGTH_SHORT).show()
+            ctrl.resetAutoHide()
+        }
+        ctrl.buttonRelated.setOnClickListener {
+            ctrl.hide()
+            toggleRelatedVideos()
+        }
+        ctrl.buttonRepeat.setOnClickListener {
+            repeatMode = (repeatMode + 1) % 3
+            exoPlayer?.repeatMode = if (repeatMode == 1) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            val (icon, label) = when (repeatMode) {
+                1 -> R.drawable.icon_loop_one_play to "单集循环"
+                2 -> R.drawable.icon_order_all_play to "播完暂停"
+                else -> R.drawable.icon_order_all_play to "顺序播放"
+            }
+            ctrl.buttonRepeat.setImageResource(icon)
+            Toast.makeText(requireContext(), label, Toast.LENGTH_SHORT).show()
+            ctrl.resetAutoHide()
+        }
         ctrl.buttonClose.setOnClickListener {
             parentFragmentManager.popBackStack()
+        }
+        view?.findViewById<View>(R.id.button_close_comments)?.setOnClickListener {
+            view?.findViewById<View>(R.id.view_comments_panel)?.visibility = View.GONE
+        }
+        view?.findViewById<View>(R.id.button_close_related)?.setOnClickListener {
+            view?.findViewById<View>(R.id.view_related)?.visibility = View.GONE
         }
         playerView.setOnClickListener {
             if (ctrl.isControllerVisible()) ctrl.hide() else ctrl.show()
         }
+    }
+
+    private fun toggleRelatedVideos() {
+        val relatedContainer = view?.findViewById<View>(R.id.view_related) ?: return
+        if (relatedContainer.visibility == View.VISIBLE) {
+            relatedContainer.visibility = View.GONE
+            return
+        }
+        relatedContainer.visibility = View.VISIBLE
+        val rv = view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recyclerViewRelated) ?: return
+        rv.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(
+            requireContext(),
+            androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL,
+            false
+        )
+        val relatedAdapter = com.xx.blbl.ui.adapter.VideoGridAdapter { item ->
+            relatedContainer.visibility = View.GONE
+            (activity as? com.xx.blbl.ui.MainActivity)?.let { act ->
+                parentFragmentManager.popBackStack()
+                act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
+            }
+        }
+        rv.adapter = relatedAdapter
+        networkManager.getRelatedVideo(
+            currentAid.takeIf { it > 0L },
+            currentBvid.takeIf { it.isNotEmpty() },
+            object : NetResultCallback<BaseResponse<List<VideoModel>>> {
+                override fun onResponse(response: BaseResponse<List<VideoModel>>?) {
+                    if (!isAdded) return
+                    val cards = response?.data.orEmpty().map { v ->
+                        com.xx.blbl.ui.adapter.MediaCardItem(
+                            title = v.title.orEmpty(),
+                            coverUrl = if (!v.pic.isNullOrEmpty()) v.pic else v.cover.orEmpty(),
+                            upName = v.owner?.name.orEmpty(),
+                            playCountText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatCount(v.stat?.view ?: 0L),
+                            danmakuText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatCount(v.stat?.danmaku ?: 0L),
+                            durationText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatDuration(v.duration),
+                            bvid = v.bvid.orEmpty(),
+                            aid = v.aid,
+                            cid = v.cid
+                        )
+                    }
+                    relatedAdapter.submitList(cards, false)
+                }
+
+                override fun onFailure(th: Throwable?) {}
+            }
+        )
     }
 
     private fun openPlayerSettings() {

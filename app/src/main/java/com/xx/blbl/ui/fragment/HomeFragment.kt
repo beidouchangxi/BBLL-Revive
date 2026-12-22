@@ -15,9 +15,8 @@ class HomeFragment : Fragment() {
     private val tabs = listOf(
         "推荐" to VideoFeedFragment.FeedType.RECOMMEND,
         "热门" to VideoFeedFragment.FeedType.HOT,
-        "排行榜" to VideoFeedFragment.FeedType.RANKING,
-        "历史" to VideoFeedFragment.FeedType.HISTORY,
-        "稍后再看" to VideoFeedFragment.FeedType.LATER_WATCH
+        "番剧" to VideoFeedFragment.FeedType.BANGUMI,
+        "影视" to VideoFeedFragment.FeedType.CINEMA
     )
 
     override fun onCreateView(

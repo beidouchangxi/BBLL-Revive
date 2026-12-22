@@ -22,7 +22,7 @@ import org.koin.android.ext.android.inject
 class VideoFeedFragment : Fragment() {
 
     enum class FeedType {
-        RECOMMEND, HOT, RANKING, HISTORY, LATER_WATCH, DYNAMIC, LIVE
+        RECOMMEND, HOT, BANGUMI, CINEMA, RANKING, HISTORY, LATER_WATCH, DYNAMIC, LIVE
     }
 
     private val networkManager: NetworkManager by inject()
@@ -30,6 +30,7 @@ class VideoFeedFragment : Fragment() {
     private lateinit var adapter: VideoGridAdapter
 
     private var feedType: FeedType = FeedType.RECOMMEND
+    private var zoneRid: Int = 0
     private var page = 1
     private var loading = false
 
@@ -51,6 +52,7 @@ class VideoFeedFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         feedType = FeedType.valueOf(arguments?.getString(ARG_TYPE) ?: FeedType.RECOMMEND.name)
+        zoneRid = arguments?.getInt(ARG_RID, 0) ?: 0
 
         recyclerView = view.findViewById(R.id.recyclerView)
         val grid = GridLayoutManager(requireContext(), 4)
@@ -82,7 +84,8 @@ class VideoFeedFragment : Fragment() {
     }
 
     private fun supportsPagination(): Boolean =
-        feedType == FeedType.RECOMMEND || feedType == FeedType.HOT || feedType == FeedType.DYNAMIC
+        feedType == FeedType.RECOMMEND || feedType == FeedType.HOT || feedType == FeedType.DYNAMIC ||
+            feedType == FeedType.BANGUMI || feedType == FeedType.CINEMA
 
     private fun loadData(append: Boolean) {
         loading = true
@@ -115,7 +118,51 @@ class VideoFeedFragment : Fragment() {
                 }
             })
 
-            FeedType.RANKING -> networkManager.getRanking(0, object : NetResultCallback<BaseResponse<ListDataModel<VideoModel>>> {
+            FeedType.BANGUMI -> networkManager.getAllSeries(1, page, emptyList(), object : NetResultCallback<BaseResponse<GetAllSeriesWrapper>> {
+                override fun onResponse(response: BaseResponse<GetAllSeriesWrapper>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.list.orEmpty().map { s ->
+                        MediaCardItem(
+                            title = s.title.orEmpty(),
+                            coverUrl = s.cover.orEmpty(),
+                            upName = s.subTitle.orEmpty().ifEmpty { s.desc.orEmpty() },
+                            durationText = s.new_ep?.index_show.orEmpty(),
+                            aid = s.oid
+                        )
+                    }
+                    adapter.submitList(list, append)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.CINEMA -> networkManager.getAllSeries(2, page, emptyList(), object : NetResultCallback<BaseResponse<GetAllSeriesWrapper>> {
+                override fun onResponse(response: BaseResponse<GetAllSeriesWrapper>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.list.orEmpty().map { s ->
+                        MediaCardItem(
+                            title = s.title.orEmpty(),
+                            coverUrl = s.cover.orEmpty(),
+                            upName = s.subTitle.orEmpty().ifEmpty { s.desc.orEmpty() },
+                            durationText = s.new_ep?.index_show.orEmpty(),
+                            aid = s.oid
+                        )
+                    }
+                    adapter.submitList(list, append)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.RANKING -> networkManager.getRanking(zoneRid, object : NetResultCallback<BaseResponse<ListDataModel<VideoModel>>> {
                 override fun onResponse(response: BaseResponse<ListDataModel<VideoModel>>?) {
                     loading = false
                     if (!isAdded) return
@@ -227,8 +274,12 @@ class VideoFeedFragment : Fragment() {
 
     companion object {
         private const val ARG_TYPE = "feed_type"
-        fun newInstance(type: FeedType): VideoFeedFragment = VideoFeedFragment().apply {
-            arguments = Bundle().apply { putString(ARG_TYPE, type.name) }
+        private const val ARG_RID = "zone_rid"
+        fun newInstance(type: FeedType, rid: Int = 0): VideoFeedFragment = VideoFeedFragment().apply {
+            arguments = Bundle().apply {
+                putString(ARG_TYPE, type.name)
+                putInt(ARG_RID, rid)
+            }
         }
     }
 }
