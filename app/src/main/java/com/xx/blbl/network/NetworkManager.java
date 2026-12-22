@@ -160,19 +160,20 @@ public final class NetworkManager {
         this.cookiePersistor = new SharedPrefsCookiePersistor(AppController.getApp());
         this.cookieJar = new PersistentCookieJar(this.cookieCache, this.cookiePersistor);
 
-        HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-        logging.setLevel(HttpLoggingInterceptor.Level.BASIC);
-
-        OkHttpClient client = new OkHttpClient.Builder()
+        OkHttpClient.Builder clientBuilder = new OkHttpClient.Builder()
             .cookieJar(this.cookieJar)
-            .addInterceptor(logging)
             .addInterceptor(new HeaderInterceptor())
             .addNetworkInterceptor(new HttpCacheInterceptor())
             .retryOnConnectionFailure(true)
             .connectTimeout(30L, TimeUnit.SECONDS)
             .readTimeout(30L, TimeUnit.SECONDS)
-            .writeTimeout(30L, TimeUnit.SECONDS)
-            .build();
+            .writeTimeout(30L, TimeUnit.SECONDS);
+        if (com.xx.blbl.BuildConfig.DEBUG) {
+            HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
+            logging.setLevel(HttpLoggingInterceptor.Level.BASIC);
+            clientBuilder.addInterceptor(logging);
+        }
+        OkHttpClient client = clientBuilder.build();
 
         this.gson = new Gson();
         Retrofit retrofit = new Retrofit.Builder()

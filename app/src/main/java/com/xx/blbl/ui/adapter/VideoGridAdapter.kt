@@ -9,7 +9,9 @@ import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.xx.blbl.R
+import com.xx.blbl.util.PrefUtil
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -82,17 +84,30 @@ class VideoGridAdapter(
             item.coverUrl.startsWith("http://") -> item.coverUrl.replaceFirst("http://", "https://")
             else -> item.coverUrl
         }
+        val qualityLevel = PrefUtil.getInt(holder.image.context, "imageQualityLevel", 1)
+        val (targetW, targetH, finalUrl) = if (normalizedUrl.contains("hdslb.com") && !normalizedUrl.contains("@")) {
+            when (qualityLevel) {
+                0 -> Triple(384, 240, "${normalizedUrl}@384w_240h_1c.webp")
+                1 -> Triple(672, 378, "${normalizedUrl}@672w_378h_1c.webp")
+                else -> Triple(960, 540, normalizedUrl)
+            }
+        } else {
+            Triple(672, 378, normalizedUrl)
+        }
         Glide.with(holder.image.context)
-            .load(normalizedUrl)
+            .load(finalUrl)
+            .override(targetW, targetH)
+            .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
             .placeholder(R.drawable.video_placeholder_bg)
             .error(R.drawable.video_placeholder_bg)
             .centerCrop()
+            .dontAnimate()
             .into(holder.image)
 
         holder.clickView.setOnClickListener { onClick(item) }
         holder.clickView.setOnFocusChangeListener { v, hasFocus ->
             val scale = if (hasFocus) 1.05f else 1.0f
-            v.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
+            v.animate().scaleX(scale).scaleY(scale).setDuration(90).withLayer().start()
         }
     }
 

@@ -59,6 +59,8 @@ class VideoFeedFragment : Fragment() {
         recyclerView = view.findViewById(R.id.recyclerView)
         val grid = GridLayoutManager(requireContext(), 4)
         recyclerView.layoutManager = grid
+        recyclerView.setHasFixedSize(true)
+        recyclerView.setItemViewCacheSize(16)
 
         adapter = VideoGridAdapter { item ->
             val act = activity as? MainActivity ?: return@VideoGridAdapter

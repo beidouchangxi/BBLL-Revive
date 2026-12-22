@@ -85,6 +85,8 @@ class DynamicFragment : Fragment() {
 
         val grid = GridLayoutManager(requireContext(), 3)
         rightRecycler.layoutManager = grid
+        rightRecycler.setHasFixedSize(true)
+        rightRecycler.setItemViewCacheSize(16)
         videoAdapter = VideoGridAdapter { item ->
             (activity as? MainActivity)?.openVideoPlayer(
                 item.bvid,
