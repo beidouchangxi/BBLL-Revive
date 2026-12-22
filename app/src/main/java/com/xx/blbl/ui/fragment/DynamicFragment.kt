@@ -67,14 +67,19 @@ class DynamicFragment : Fragment() {
             currentPage = 1
             currentOffset = null
             hasMore = true
-            rightRecycler.scrollToPosition(0)
-            if (isRefresh) {
-                Toast.makeText(requireContext(), "正在刷新...", Toast.LENGTH_SHORT).show()
-                if (entry.uid == null) {
-                    loadFollowingUps()
+            rightRecycler.animate().cancel()
+            rightRecycler.animate()
+                .alpha(0.12f)
+                .setDuration(120L)
+                .withEndAction {
+                    if (!isAdded) return@withEndAction
+                    rightRecycler.scrollToPosition(0)
+                    if (isRefresh && entry.uid == null) {
+                        loadFollowingUps()
+                    }
+                    loadVideos(append = false)
                 }
-            }
-            loadVideos(append = false)
+                .start()
         }
         leftRecycler.adapter = upAdapter
 
@@ -148,11 +153,13 @@ class DynamicFragment : Fragment() {
                     } else if (!append) {
                         videoAdapter.submitList(emptyList(), false)
                     }
+                    if (!append) animateRightIn()
                 }
 
                 override fun onFailure(th: Throwable?) {
                     loading = false
                     if (isAdded) {
+                        rightRecycler.animate().alpha(1f).translationY(0f).setDuration(150L).start()
                         Toast.makeText(requireContext(), "加载动态失败: ${th?.message}", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -170,16 +177,29 @@ class DynamicFragment : Fragment() {
                     } else if (!append) {
                         videoAdapter.submitList(emptyList(), false)
                     }
+                    if (!append) animateRightIn()
                 }
 
                 override fun onFailure(th: Throwable?) {
                     loading = false
                     if (isAdded) {
+                        rightRecycler.animate().alpha(1f).translationY(0f).setDuration(150L).start()
                         Toast.makeText(requireContext(), "加载 UP 动态失败: ${th?.message}", Toast.LENGTH_SHORT).show()
                     }
                 }
             })
         }
+    }
+
+    private fun animateRightIn() {
+        rightRecycler.animate().cancel()
+        rightRecycler.alpha = 0f
+        rightRecycler.translationY = 18f
+        rightRecycler.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(220L)
+            .start()
     }
 
     private fun VideoModel.toCard(): MediaCardItem = MediaCardItem(

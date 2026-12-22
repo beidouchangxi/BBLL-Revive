@@ -482,24 +482,20 @@ class VideoPlayerFragment : Fragment() {
         )
     }
 
-    private fun showFullImageDialog(picUrl: String) {
+    private fun showFullImageDialog(pictures: List<String>, startIndex: Int = 0) {
         val ctx = context ?: return
+        if (pictures.isEmpty()) return
         val dlg = Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#EE000000")))
-        val container = FrameLayout(ctx).apply {
-            isFocusable = true
-            isClickable = true
-            setOnClickListener { dlg.dismiss() }
-            setOnKeyListener { _, keyCode, event ->
-                if (event.action == KeyEvent.ACTION_DOWN &&
-                    (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
-                ) {
-                    dlg.dismiss()
-                    true
-                } else false
-            }
-        }
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#F2000000")))
+
+        val dp = resources.displayMetrics.density
+        val zoomLevels = floatArrayOf(1.0f, 1.75f, 2.5f, 3.5f)
+        var zoomIdx = 0
+        var picIdx = startIndex.coerceIn(0, pictures.lastIndex)
+        var panX = 0f
+        var panY = 0f
+
         val iv = ImageView(ctx).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = FrameLayout.LayoutParams(
@@ -507,10 +503,140 @@ class VideoPlayerFragment : Fragment() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
-        Glide.with(this).load(biliGlideUrl(picUrl)).fitCenter().into(iv)
+
+        val hud = TextView(ctx).apply {
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setPadding((18f * dp).toInt(), (8f * dp).toInt(), (18f * dp).toInt(), (8f * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#AA000000"))
+                cornerRadius = 20f * dp
+            }
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply { bottomMargin = (24f * dp).toInt() }
+        }
+
+        fun updateHud() {
+            val scale = zoomLevels[zoomIdx]
+            val idxPart = if (pictures.size > 1) "${picIdx + 1}/${pictures.size}  ·  " else ""
+            hud.text = if (scale > 1.0f) {
+                "${idxPart}${scale}x  ·  方向键平移  ·  中键继续放大/还原  ·  返回关闭"
+            } else {
+                val navPart = if (pictures.size > 1) "左右切图  ·  " else ""
+                "${idxPart}1.0x  ·  中键/上键放大  ·  ${navPart}返回关闭"
+            }
+        }
+
+        fun applyTransform() {
+            val scale = zoomLevels[zoomIdx]
+            if (scale <= 1.0f) {
+                panX = 0f
+                panY = 0f
+            } else {
+                val maxX = (iv.width * (scale - 1f) * 0.5f).coerceAtLeast(0f)
+                val maxY = (iv.height * (scale - 1f) * 0.5f).coerceAtLeast(0f)
+                panX = panX.coerceIn(-maxX, maxX)
+                panY = panY.coerceIn(-maxY, maxY)
+            }
+            iv.animate()
+                .scaleX(scale)
+                .scaleY(scale)
+                .translationX(panX)
+                .translationY(panY)
+                .setDuration(140L)
+                .start()
+            updateHud()
+        }
+
+        fun loadCurrentPic() {
+            zoomIdx = 0
+            panX = 0f
+            panY = 0f
+            iv.scaleX = 1f
+            iv.scaleY = 1f
+            iv.translationX = 0f
+            iv.translationY = 0f
+            Glide.with(this)
+                .load(biliGlideUrl(pictures[picIdx]))
+                .fitCenter()
+                .into(iv)
+            updateHud()
+        }
+
+        val container = FrameLayout(ctx).apply {
+            isFocusable = true
+            isClickable = true
+            setOnClickListener {
+                zoomIdx = (zoomIdx + 1) % zoomLevels.size
+                applyTransform()
+            }
+            setOnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                val scale = zoomLevels[zoomIdx]
+                val panStep = 140f * dp
+                when (keyCode) {
+                    KeyEvent.KEYCODE_BACK -> {
+                        dlg.dismiss()
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        zoomIdx = (zoomIdx + 1) % zoomLevels.size
+                        applyTransform()
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (scale > 1.0f) {
+                            panY += panStep
+                            applyTransform()
+                        } else {
+                            zoomIdx = (zoomIdx + 1).coerceAtMost(zoomLevels.lastIndex)
+                            applyTransform()
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (scale > 1.0f) {
+                            panY -= panStep
+                            applyTransform()
+                        } else if (zoomIdx > 0) {
+                            zoomIdx--
+                            applyTransform()
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        if (scale > 1.0f) {
+                            panX += panStep
+                            applyTransform()
+                        } else if (pictures.size > 1) {
+                            picIdx = (picIdx - 1 + pictures.size) % pictures.size
+                            loadCurrentPic()
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (scale > 1.0f) {
+                            panX -= panStep
+                            applyTransform()
+                        } else if (pictures.size > 1) {
+                            picIdx = (picIdx + 1) % pictures.size
+                            loadCurrentPic()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+
         container.addView(iv)
+        container.addView(hud)
         dlg.setContentView(container)
         dlg.show()
+        loadCurrentPic()
         container.requestFocus()
     }
 
@@ -625,27 +751,39 @@ class VideoPlayerFragment : Fragment() {
             return
         }
         val dp = resources.displayMetrics.density
-        val cards = entries.map { entry -> buildCommentCard(entry, dp, isThreadMode) }
-        cards.forEachIndexed { idx, card ->
+        val built = entries.map { entry -> buildCommentCard(entry, dp, isThreadMode) }
+        built.forEach { (card, _) ->
             card.id = View.generateViewId()
             listLayout.addView(card)
         }
-        // Deterministic vertical focus chain inside ScrollView so focus NEVER escapes
-        cards.forEachIndexed { idx, card ->
+        // Deterministic vertical + horizontal (right -> image thumbnails) focus chain
+        built.forEachIndexed { idx, (card, thumbViews) ->
+            val upId = if (idx > 0) built[idx - 1].first.id else topAnchorId
+            val downId = if (idx < built.lastIndex) built[idx + 1].first.id else R.id.button_comment_next_page
             card.nextFocusLeftId = card.id
-            card.nextFocusRightId = card.id
-            card.nextFocusUpId = if (idx > 0) cards[idx - 1].id else topAnchorId
-            card.nextFocusDownId = if (idx < cards.lastIndex) cards[idx + 1].id else R.id.button_comment_next_page
+            card.nextFocusUpId = upId
+            card.nextFocusDownId = downId
+            if (thumbViews.isNotEmpty()) {
+                card.nextFocusRightId = thumbViews.first().id
+                thumbViews.forEachIndexed { tIdx, tv ->
+                    tv.nextFocusLeftId = if (tIdx == 0) card.id else thumbViews[tIdx - 1].id
+                    tv.nextFocusRightId = if (tIdx < thumbViews.lastIndex) thumbViews[tIdx + 1].id else tv.id
+                    tv.nextFocusUpId = upId
+                    tv.nextFocusDownId = downId
+                }
+            } else {
+                card.nextFocusRightId = card.id
+            }
         }
-        rootView.findViewById<View>(topAnchorId)?.nextFocusDownId = cards.first().id
+        rootView.findViewById<View>(topAnchorId)?.nextFocusDownId = built.first().first.id
         if (!isThreadMode) {
-            rootView.findViewById<View>(R.id.button_comment_new)?.nextFocusDownId = cards.first().id
+            rootView.findViewById<View>(R.id.button_comment_new)?.nextFocusDownId = built.first().first.id
         }
-        prevBtn?.nextFocusUpId = cards.last().id
-        nextBtn?.nextFocusUpId = cards.last().id
+        prevBtn?.nextFocusUpId = built.last().first.id
+        nextBtn?.nextFocusUpId = built.last().first.id
         prevBtn?.nextFocusDownId = prevBtn?.id ?: View.NO_ID
         nextBtn?.nextFocusDownId = nextBtn?.id ?: View.NO_ID
-        cards.first().requestFocus()
+        built.first().first.requestFocus()
     }
 
     private fun formatRelativeTime(ctimeSec: Long): String {
@@ -722,8 +860,9 @@ class VideoPlayerFragment : Fragment() {
         }.start()
     }
 
-    private fun buildCommentCard(entry: CommentEntry, dp: Float, isThreadMode: Boolean): View {
+    private fun buildCommentCard(entry: CommentEntry, dp: Float, isThreadMode: Boolean): Pair<View, List<View>> {
         val ctx = requireContext()
+        val thumbViews = mutableListOf<View>()
         val normalBg = GradientDrawable().apply {
             setColor(Color.parseColor("#99282C38"))
             cornerRadius = 14f * dp
@@ -757,7 +896,7 @@ class VideoPlayerFragment : Fragment() {
                         loadCommentThread(entry)
                     }
                     entry.pictures.isNotEmpty() -> {
-                        showFullImageDialog(entry.pictures.first())
+                        showFullImageDialog(entry.pictures, 0)
                     }
                 }
             }
@@ -847,7 +986,7 @@ class VideoPlayerFragment : Fragment() {
         }
         card.addView(msgTv)
 
-        // Comment images (if any)
+        // Comment images (if any) — focusable via RIGHT key from comment card, CENTER opens zoomable fullscreen viewer
         if (entry.pictures.isNotEmpty()) {
             val imgRow = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -855,20 +994,49 @@ class VideoPlayerFragment : Fragment() {
             }
             val thumbW = (140f * dp).toInt()
             val thumbH = (86f * dp).toInt()
-            entry.pictures.forEach { picUrl ->
-                val iv = ImageView(ctx).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    layoutParams = LinearLayout.LayoutParams(thumbW, thumbH).apply {
+            val borderPad = (3f * dp).toInt()
+            entry.pictures.forEachIndexed { picIdx, picUrl ->
+                val imgNormalBg = GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT)
+                    cornerRadius = 8f * dp
+                    setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
+                }
+                val imgFocusBg = GradientDrawable().apply {
+                    setColor(Color.parseColor("#33FB7299"))
+                    cornerRadius = 8f * dp
+                    setStroke((2.5f * dp).toInt(), Color.parseColor("#FFFB7299"))
+                }
+                val frame = FrameLayout(ctx).apply {
+                    id = View.generateViewId()
+                    isFocusable = true
+                    isClickable = true
+                    setPadding(borderPad, borderPad, borderPad, borderPad)
+                    background = imgNormalBg
+                    layoutParams = LinearLayout.LayoutParams(thumbW + borderPad * 2, thumbH + borderPad * 2).apply {
                         marginEnd = (8f * dp).toInt()
                     }
-                    setOnClickListener { showFullImageDialog(picUrl) }
+                    setOnFocusChangeListener { v, hasFocus ->
+                        v.background = if (hasFocus) imgFocusBg else imgNormalBg
+                        val s = if (hasFocus) 1.06f else 1.0f
+                        v.animate().scaleX(s).scaleY(s).setDuration(100L).start()
+                    }
+                    setOnClickListener { showFullImageDialog(entry.pictures, picIdx) }
+                }
+                val iv = ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
                 }
                 Glide.with(this)
                     .load(biliGlideUrl(picUrl))
                     .placeholder(R.drawable.video_placeholder_bg)
                     .centerCrop()
                     .into(iv)
-                imgRow.addView(iv)
+                frame.addView(iv)
+                imgRow.addView(frame)
+                thumbViews.add(frame)
             }
             card.addView(imgRow)
         }
@@ -911,8 +1079,12 @@ class VideoPlayerFragment : Fragment() {
 
         // Footer likes + hint
         val hintText = when {
-            !isThreadMode && entry.subReplyCount > 0 -> "👍 ${entry.likes}   ·   按确定键查看全部回复"
-            entry.pictures.isNotEmpty() -> "👍 ${entry.likes}   ·   按确定键查看大图"
+            !isThreadMode && entry.subReplyCount > 0 && entry.pictures.isNotEmpty() ->
+                "👍 ${entry.likes}   ·   确定: 楼中楼  ·  右键: 选图"
+            !isThreadMode && entry.subReplyCount > 0 ->
+                "👍 ${entry.likes}   ·   按确定键查看全部回复"
+            entry.pictures.isNotEmpty() ->
+                "👍 ${entry.likes}   ·   右键选图 / 确定查看大图"
             else -> "👍 ${entry.likes}"
         }
         val likeTv = TextView(ctx).apply {
@@ -923,7 +1095,7 @@ class VideoPlayerFragment : Fragment() {
         }
         card.addView(likeTv)
 
-        return card
+        return card to thumbViews
     }
 
     private fun makeCommentMessage(text: String): TextView = TextView(requireContext()).apply {

@@ -88,9 +88,29 @@ class VideoFeedFragment : Fragment() {
     fun refresh() {
         if (!isAdded || loading) return
         page = 1
-        recyclerView.scrollToPosition(0)
-        Toast.makeText(requireContext(), "正在刷新...", Toast.LENGTH_SHORT).show()
-        loadData(append = false)
+        recyclerView.animate().cancel()
+        recyclerView.animate()
+            .alpha(0.12f)
+            .setDuration(120L)
+            .withEndAction {
+                if (!isAdded) return@withEndAction
+                recyclerView.scrollToPosition(0)
+                loadData(append = false)
+            }
+            .start()
+    }
+
+    private fun animateListIn(append: Boolean) {
+        if (!append && isAdded) {
+            recyclerView.animate().cancel()
+            recyclerView.alpha = 0f
+            recyclerView.translationY = 18f
+            recyclerView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(220L)
+                .start()
+        }
     }
 
     private fun supportsPagination(): Boolean =
@@ -107,6 +127,7 @@ class VideoFeedFragment : Fragment() {
                     if (!isAdded) return
                     val list = response?.data?.item.orEmpty().map { it.toCard() }
                     adapter.submitList(list, append)
+                    animateListIn(append)
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -121,6 +142,7 @@ class VideoFeedFragment : Fragment() {
                     if (!isAdded) return
                     val list = response?.data?.list.orEmpty().map { it.toCard() }
                     adapter.submitList(list, append)
+                    animateListIn(append)
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -143,6 +165,7 @@ class VideoFeedFragment : Fragment() {
                         )
                     }
                     adapter.submitList(list, append)
+                    animateListIn(append)
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -165,6 +188,7 @@ class VideoFeedFragment : Fragment() {
                         )
                     }
                     adapter.submitList(list, append)
+                    animateListIn(append)
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -179,6 +203,7 @@ class VideoFeedFragment : Fragment() {
                     if (!isAdded) return
                     val list = response?.data?.list.orEmpty().map { it.toCard() }
                     adapter.submitList(list, false)
+                    animateListIn(false)
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -203,6 +228,7 @@ class VideoFeedFragment : Fragment() {
                         )
                     }
                     adapter.submitList(list, false)
+                    animateListIn(false)
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -241,6 +267,7 @@ class VideoFeedFragment : Fragment() {
                                     )
                                 }
                                 adapter.submitList(list, append)
+                                animateListIn(append)
                             }
 
                             override fun onFailure(th: Throwable?) {
@@ -271,6 +298,7 @@ class VideoFeedFragment : Fragment() {
                         )
                     }
                     adapter.submitList(list, append)
+                    animateListIn(append)
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -293,6 +321,7 @@ class VideoFeedFragment : Fragment() {
                         )
                     }
                     adapter.submitList(list, append)
+                    animateListIn(append)
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -307,6 +336,7 @@ class VideoFeedFragment : Fragment() {
                     if (!isAdded) return
                     val list = response?.data?.list.orEmpty().map { it.toCard() }
                     adapter.submitList(list, false)
+                    animateListIn(false)
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -370,6 +400,7 @@ class VideoFeedFragment : Fragment() {
 
     private fun showError(th: Throwable?) {
         if (!isAdded) return
+        recyclerView.animate().alpha(1f).translationY(0f).setDuration(150L).start()
         Toast.makeText(requireContext(), "加载失败: ${th?.message ?: "网络异常"}", Toast.LENGTH_SHORT).show()
     }
 
