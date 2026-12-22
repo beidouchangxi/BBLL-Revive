@@ -17,6 +17,7 @@ import com.xx.blbl.ui.dialog.UserInfoDialog
 import com.xx.blbl.ui.fragment.CategoryFragment
 import com.xx.blbl.ui.fragment.DynamicFragment
 import com.xx.blbl.ui.fragment.HomeFragment
+import com.xx.blbl.ui.fragment.LiveFragment
 import com.xx.blbl.ui.fragment.MeFragment
 import com.xx.blbl.ui.fragment.SearchFragment
 import com.xx.blbl.ui.fragment.SettingsFragment
@@ -93,7 +94,7 @@ class MainActivity : AppCompatActivity() {
                     showMainFragment(SignInFragment())
                 }
             }
-            TabBarView.Tab.LIVE -> showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.LIVE))
+            TabBarView.Tab.LIVE -> showMainFragment(LiveFragment())
             TabBarView.Tab.ME -> {
                 if (appState.isLogin) {
                     showMainFragment(MeFragment())
@@ -228,8 +229,8 @@ class MainActivity : AppCompatActivity() {
             .commit()
     }
 
-    fun openLivePlayer(roomId: Long, title: String, upName: String = "") {
-        val player = VideoPlayerFragment.forLive(roomId, title, upName)
+    fun openLivePlayer(roomId: Long, title: String, upName: String = "", upMid: String = "") {
+        val player = VideoPlayerFragment.forLive(roomId, title, upName, upMid)
         supportFragmentManager.beginTransaction()
             .add(android.R.id.content, player, TAG_PLAYER)
             .addToBackStack(TAG_PLAYER)

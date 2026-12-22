@@ -171,6 +171,27 @@ class MyPlayerControlView @JvmOverloads constructor(
         })
     }
 
+    fun configureForLive(isLive: Boolean) {
+        if (!isLive) return
+        timeBar.visibility = View.GONE
+        highEnergyProgress.visibility = View.GONE
+        findViewById<View>(R.id.exo_time)?.visibility = View.GONE
+        listOf(
+            buttonPrevious, buttonNext, buttonComment, buttonRewind, buttonFastForward,
+            buttonSettings, buttonChooseEpisode, buttonMore, buttonSubtitle,
+            buttonRelated, buttonRepeat
+        ).forEach { it.visibility = View.GONE }
+
+        val liveButtons = listOf(buttonPlay, buttonDmSwitch, buttonLiveSettings, buttonUpInfo, buttonClose)
+        liveButtons.forEach { it.visibility = View.VISIBLE }
+        liveButtons.forEachIndexed { idx, btn ->
+            btn.nextFocusLeftId = if (idx > 0) liveButtons[idx - 1].id else btn.id
+            btn.nextFocusRightId = if (idx < liveButtons.lastIndex) liveButtons[idx + 1].id else btn.id
+            btn.nextFocusUpId = btn.id
+            btn.nextFocusDownId = btn.id
+        }
+    }
+
     fun show() {
         visibility = View.VISIBLE
         updateProgress()

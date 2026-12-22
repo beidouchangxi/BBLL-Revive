@@ -105,6 +105,7 @@ class VideoPlayerFragment : Fragment() {
     private var currentVideoDetail: VideoDetailModel? = null
     private var isLive: Boolean = false
     private var liveRoomId: Long = 0L
+    private var liveQuality: Int = 10000
 
     private var commentSort: Int = 2 // 2=hot, 0=new
     private var commentPage: Int = 1
@@ -154,11 +155,16 @@ class VideoPlayerFragment : Fragment() {
         currentCid = args?.getLong(ARG_CID, 0L) ?: 0L
         currentTitle = args?.getString(ARG_TITLE).orEmpty()
         currentUpName = args?.getString(ARG_UP_NAME).orEmpty()
+        currentUpMid = args?.getString(ARG_UP_MID).orEmpty()
         isLive = args?.getBoolean(ARG_IS_LIVE, false) ?: false
         liveRoomId = args?.getLong(ARG_LIVE_ROOM_ID, 0L) ?: 0L
 
         playerView.controller.textTitle.text = currentTitle
         playerView.controller.textSubTitle.text = currentUpName
+        if (isLive) {
+            bottomProgressBar.visibility = View.GONE
+            playerView.controller.configureForLive(true)
+        }
 
         initPlayer()
         initDanmaku()
@@ -236,6 +242,10 @@ class VideoPlayerFragment : Fragment() {
         ctrl.buttonSettings.setOnClickListener {
             ctrl.hide()
             openPlayerSettings()
+        }
+        ctrl.buttonLiveSettings.setOnClickListener {
+            ctrl.hide()
+            openLiveQualitySettings()
         }
         ctrl.buttonChooseEpisode.setOnClickListener {
             ctrl.hide()
@@ -1161,6 +1171,21 @@ class VideoPlayerFragment : Fragment() {
         )
     }
 
+    private fun openLiveQualitySettings() {
+        val qualities = listOf(10000 to "原画", 400 to "蓝光", 250 to "超清", 150 to "高清")
+        val opts = qualities.map { (qn, label) ->
+            MyPlayerSettingView.Option(label, if (qn == liveQuality) "当前" else "") {
+                liveQuality = qn
+                playerView.settingView.hide()
+                if (liveRoomId > 0L) {
+                    loadLiveStream(liveRoomId)
+                }
+            }
+        }
+        playerView.settingView.setOptions(opts)
+        playerView.settingView.show()
+    }
+
     private fun openPlayerSettings() {
         val opts = mutableListOf<MyPlayerSettingView.Option>()
         opts += MyPlayerSettingView.Option("画质", qualityLabel(selectedQuality)) {
@@ -1394,7 +1419,7 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun loadLiveStream(roomId: Long) {
-        networkManager.getLiveUrl(roomId, 10000, object : NetResultCallback<BaseResponse<LivePlayUrlDataModel>> {
+        networkManager.getLiveUrl(roomId, liveQuality, object : NetResultCallback<BaseResponse<LivePlayUrlDataModel>> {
             override fun onResponse(response: BaseResponse<LivePlayUrlDataModel>?) {
                 if (!isAdded) return
                 val durl = response?.data?.durl?.firstOrNull()?.url
@@ -1410,6 +1435,9 @@ class VideoPlayerFragment : Fragment() {
                 exoPlayer?.setMediaSource(source)
                 exoPlayer?.prepare()
                 exoPlayer?.playWhenReady = true
+                if (dmEnabled) {
+                    danmakuPlayer?.start()
+                }
                 connectLiveDanmaku(roomId)
             }
 
@@ -1421,31 +1449,49 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun connectLiveDanmaku(roomId: Long) {
+        liveWebSocket?.release()
+        liveWebSocket = null
+        val buvid = networkManager.cookiePersistor.loadAll()
+            .firstOrNull { it.name == "buvid3" }?.value.orEmpty()
         networkManager.getLiveChatRoomUrl(roomId, object : NetResultCallback<BaseResponse<ChatRoomWrapper>> {
             override fun onResponse(response: BaseResponse<ChatRoomWrapper>?) {
                 if (!isAdded) return
-                val data = response?.data ?: return
-                val host = data.host_list?.firstOrNull() ?: return
-                val wsUrl = "wss://${host.host}:${host.wss_port}/sub"
-                liveWebSocket = WebSocketEcho.build(wsUrl, data.token, roomId, appState.userMid).apply {
-                    setOnDmListener { dm: DmModel ->
-                        if (!isAdded || !dmEnabled) return@setOnDmListener
-                        val item = DanmakuItemData(
-                            System.nanoTime(),
-                            (exoPlayer?.currentPosition ?: 0L) + 100L,
-                            dm.content,
-                            DanmakuItemData.DANMAKU_MODE_ROLLING,
-                            25,
-                            dm.color,
-                            0, 0, 0, null, 0
-                        )
-                        danmakuPlayer?.send(item)
-                    }
+                val data = response?.data
+                val host = data?.host_list?.firstOrNull()
+                val wsUrl = if (host != null) {
+                    "wss://${host.host}:${host.wss_port}/sub"
+                } else {
+                    "wss://broadcastlv.chat.bilibili.com:443/sub"
                 }
+                val token = data?.token.orEmpty()
+                startLiveWebSocket(wsUrl, token, roomId, buvid)
             }
 
-            override fun onFailure(th: Throwable?) {}
+            override fun onFailure(th: Throwable?) {
+                if (!isAdded) return
+                startLiveWebSocket("wss://broadcastlv.chat.bilibili.com:443/sub", "", roomId, buvid)
+            }
         })
+    }
+
+    private fun startLiveWebSocket(wsUrl: String, token: String, roomId: Long, buvid: String) {
+        liveWebSocket = WebSocketEcho.build(wsUrl, token, roomId, appState.userMid, buvid).apply {
+            setOnDmListener { dm: DmModel ->
+                if (!isAdded || !dmEnabled) return@setOnDmListener
+                val dmPlayer = danmakuPlayer ?: return@setOnDmListener
+                val nowMs = dmPlayer.getCurrentTimeMs()
+                val item = DanmakuItemData(
+                    System.nanoTime(),
+                    nowMs + 150L,
+                    dm.content,
+                    DanmakuItemData.DANMAKU_MODE_ROLLING,
+                    25,
+                    dm.color,
+                    0, 0, 0, null, 0
+                )
+                dmPlayer.send(item)
+            }
+        }
     }
 
     private fun reportProgress(seconds: Long) {
@@ -1529,7 +1575,7 @@ class VideoPlayerFragment : Fragment() {
                 if (!ctrl.isControllerVisible()) {
                     ctrl.show()
                     true
-                } else {
+                } else if (!isLive) {
                     val focused = activity?.currentFocus
                     if (focused != null && focused.id != R.id.exo_progress) {
                         ctrl.hide()
@@ -1538,7 +1584,7 @@ class VideoPlayerFragment : Fragment() {
                     } else {
                         false
                     }
-                }
+                } else false
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (!ctrl.isControllerVisible()) {
@@ -1602,6 +1648,7 @@ class VideoPlayerFragment : Fragment() {
         private const val ARG_CID = "cid"
         private const val ARG_TITLE = "title"
         private const val ARG_UP_NAME = "up_name"
+        private const val ARG_UP_MID = "up_mid"
         private const val ARG_IS_LIVE = "is_live"
         private const val ARG_LIVE_ROOM_ID = "live_room_id"
 
@@ -1626,12 +1673,13 @@ class VideoPlayerFragment : Fragment() {
                 }
             }
 
-        fun forLive(roomId: Long, title: String, upName: String = ""): VideoPlayerFragment = VideoPlayerFragment().apply {
+        fun forLive(roomId: Long, title: String, upName: String = "", upMid: String = ""): VideoPlayerFragment = VideoPlayerFragment().apply {
             arguments = Bundle().apply {
                 putBoolean(ARG_IS_LIVE, true)
                 putLong(ARG_LIVE_ROOM_ID, roomId)
                 putString(ARG_TITLE, title)
                 putString(ARG_UP_NAME, upName)
+                putString(ARG_UP_MID, upMid)
             }
         }
     }
