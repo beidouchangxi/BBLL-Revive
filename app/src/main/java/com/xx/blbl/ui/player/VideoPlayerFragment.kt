@@ -275,6 +275,7 @@ class VideoPlayerFragment : Fragment() {
                         )
                     }
                     relatedAdapter.submitList(cards, false)
+                    rv.post { rv.getChildAt(0)?.requestFocus() }
                 }
 
                 override fun onFailure(th: Throwable?) {}
@@ -569,8 +570,31 @@ class VideoPlayerFragment : Fragment() {
                 ctrl.show()
                 true
             }
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP -> {
-                if (!ctrl.isControllerVisible()) {
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                val related = view?.findViewById<View>(R.id.view_related)
+                if (related?.visibility == View.VISIBLE) {
+                    false
+                } else if (!ctrl.isControllerVisible()) {
+                    ctrl.show()
+                    true
+                } else {
+                    val focused = activity?.currentFocus
+                    if (focused != null && focused.id != R.id.exo_progress) {
+                        ctrl.hide()
+                        toggleRelatedVideos()
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                val related = view?.findViewById<View>(R.id.view_related)
+                if (related?.visibility == View.VISIBLE) {
+                    related.visibility = View.GONE
+                    ctrl.show()
+                    true
+                } else if (!ctrl.isControllerVisible()) {
                     ctrl.show()
                     true
                 } else false
@@ -598,10 +622,23 @@ class VideoPlayerFragment : Fragment() {
                 } else false
             }
             KeyEvent.KEYCODE_BACK -> {
-                if (ctrl.isControllerVisible()) {
-                    ctrl.hide()
-                    true
-                } else false
+                val related = view?.findViewById<View>(R.id.view_related)
+                val comments = view?.findViewById<View>(R.id.view_comments_panel)
+                when {
+                    related?.visibility == View.VISIBLE -> {
+                        related.visibility = View.GONE
+                        true
+                    }
+                    comments?.visibility == View.VISIBLE -> {
+                        comments.visibility = View.GONE
+                        true
+                    }
+                    ctrl.isControllerVisible() -> {
+                        ctrl.hide()
+                        true
+                    }
+                    else -> false
+                }
             }
             else -> false
         }
