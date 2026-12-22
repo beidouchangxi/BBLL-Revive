@@ -92,6 +92,7 @@ class VideoPlayerFragment : Fragment() {
 
     private var exoPlayer: ExoPlayer? = null
     private var danmakuPlayer: DanmakuPlayer? = null
+    private var currentDmConfig: DanmakuConfig? = null
     private var liveWebSocket: WebSocketEcho? = null
 
     private var currentBvid: String = ""
@@ -220,7 +221,7 @@ class VideoPlayerFragment : Fragment() {
         handler.post(bottomBarTicker)
     }
 
-    private fun buildDanmakuConfig(): DanmakuConfig {
+    private fun buildDanmakuConfig(speedChanged: Boolean = false): DanmakuConfig {
         val ctx = requireContext()
         val fontSize = PrefUtil.getInt(ctx, "dmFontSize", 43)
         val scale = SettingsFragment.dmFontSizeToScale(fontSize)
@@ -228,20 +229,30 @@ class VideoPlayerFragment : Fragment() {
         val area = PrefUtil.getString(ctx, "dmScreenArea", "1/4")
         val speed = PrefUtil.getInt(ctx, "dmSpeed", 4)
         val durationMs = SettingsFragment.dmSpeedToDurationMs(speed)
-        return DanmakuConfig(
+        val existing = currentDmConfig
+        val rollingMs = when {
+            existing != null && !speedChanged -> existing.rollingDurationMs
+            playerView.danmakuView.width > 0 -> {
+                ((playerView.danmakuView.width / 682f) * durationMs).toLong().coerceIn(3000L, 9000L)
+            }
+            else -> durationMs
+        }
+        val next = (existing ?: DanmakuConfig()).copy(
             visibility = dmEnabled,
             textSizeScale = scale,
             alpha = alpha,
             screenPart = SettingsFragment.dmAreaToScreenPart(area),
-            rollingDurationMs = durationMs,
-            durationMs = durationMs
+            durationMs = durationMs,
+            rollingDurationMs = rollingMs
         )
+        currentDmConfig = next
+        return next
     }
 
     private fun initDanmaku() {
         val dmPlayer = DanmakuPlayer(SimpleRenderer())
         dmPlayer.bindView(playerView.danmakuView)
-        dmPlayer.updateConfig(buildDanmakuConfig())
+        dmPlayer.updateConfig(buildDanmakuConfig(speedChanged = true))
         danmakuPlayer = dmPlayer
     }
 
@@ -1462,7 +1473,7 @@ class VideoPlayerFragment : Fragment() {
                 playerView.settingView.pushSubMenu("弹幕速度", opts.map { sp ->
                     MyPlayerSettingView.Option(sp.toString(), isChecked = (sp == speed)) {
                         PrefUtil.putInt(ctx, "dmSpeed", sp)
-                        danmakuPlayer?.updateConfig(buildDanmakuConfig())
+                        danmakuPlayer?.updateConfig(buildDanmakuConfig(speedChanged = true))
                         playerView.settingView.popOrHide()
                         showDanmakuSubMenu(push = false, focusIndex = 4)
                     }
