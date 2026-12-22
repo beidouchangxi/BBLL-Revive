@@ -68,6 +68,10 @@ public final class R8StringHelper {
         return sb;
     }
 
+    public static boolean contains(String str, CharSequence sub) {
+        return str != null && sub != null && str.contains(sub);
+    }
+
     public static void z(int i4, HashMap<String, Integer> map, String str, int i7, String str2) {
         map.put(str, i4);
         map.put(str2, i7);

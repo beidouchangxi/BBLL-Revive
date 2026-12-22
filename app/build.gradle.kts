@@ -78,17 +78,21 @@ dependencies {
 
     // Networking & Serialization
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    implementation("com.squareup.retrofit2:converter-scalars:2.11.0")
+    implementation("com.squareup.retrofit2:converter-protobuf:2.11.0")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("com.google.protobuf:protobuf-javalite:3.25.3")
     implementation("com.google.protobuf:protobuf-kotlin-lite:3.25.3")
     implementation("com.github.franmontiel:PersistentCookieJar:v1.0.1")
 
-    // DI, EventBus, Image Loading
+    // DI, EventBus, Image Loading, QR Code
     implementation("io.insert-koin:koin-android:3.5.6")
     implementation("org.greenrobot:eventbus:3.3.1")
     implementation("com.github.bumptech.glide:glide:4.16.0")
+    implementation("com.google.zxing:core:3.5.3")
 
     // Danmaku (Kuaishou AkDanmaku)
     implementation("com.kuaishou:akdanmaku:1.0.3")
