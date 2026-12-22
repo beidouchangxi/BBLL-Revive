@@ -62,8 +62,8 @@ class VideoGridAdapter(
         }
         Glide.with(holder.image.context)
             .load(normalizedUrl)
-            .placeholder(R.mipmap.default_video)
-            .error(R.mipmap.default_video)
+            .placeholder(R.drawable.video_placeholder_bg)
+            .error(R.drawable.video_placeholder_bg)
             .centerCrop()
             .into(holder.image)
 

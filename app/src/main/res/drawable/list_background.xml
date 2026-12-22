@@ -13,7 +13,7 @@
     </item>
     <item android:state_selected="true">
         <shape>
-            <solid android:color="@color/fourthBackgroundColor" />
+            <solid android:color="#33FFFFFF" />
         </shape>
     </item>
     <item>
