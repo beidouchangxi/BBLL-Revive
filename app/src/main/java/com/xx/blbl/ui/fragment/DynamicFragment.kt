@@ -1,6 +1,7 @@
 package com.xx.blbl.ui.fragment
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -59,7 +60,7 @@ class DynamicFragment : Fragment() {
         rightRecycler = view.findViewById(R.id.recyclerViewRight)
 
         leftRecycler.layoutManager = LinearLayoutManager(requireContext())
-        upAdapter = UpListAdapter { entry ->
+        upAdapter = UpListAdapter(leftRecycler) { entry ->
             if (selectedUid != entry.uid) {
                 selectedUid = entry.uid
                 currentPage = 1
@@ -187,6 +188,7 @@ class DynamicFragment : Fragment() {
     )
 
     private class UpListAdapter(
+        private val recyclerView: RecyclerView,
         private val onSelect: (UpEntry) -> Unit
     ) : RecyclerView.Adapter<UpListAdapter.VH>() {
 
@@ -238,6 +240,29 @@ class DynamicFragment : Fragment() {
                 }
             }
 
+            holder.clickView.setOnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                val pos = holder.bindingAdapterPosition
+                if (pos == RecyclerView.NO_POSITION) return@setOnKeyListener false
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        val nextPos = pos + 1
+                        if (nextPos < items.size) {
+                            focusPosition(nextPos)
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        val prevPos = pos - 1
+                        if (prevPos >= 0) {
+                            focusPosition(prevPos)
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+
             holder.clickView.setOnClickListener {
                 val old = selectedPos
                 val now = holder.bindingAdapterPosition
@@ -246,6 +271,19 @@ class DynamicFragment : Fragment() {
                     notifyItemChanged(old)
                     notifyItemChanged(now)
                     onSelect(items[now])
+                }
+            }
+        }
+
+        private fun focusPosition(targetPos: Int) {
+            val vh = recyclerView.findViewHolderForAdapterPosition(targetPos)
+            if (vh != null) {
+                vh.itemView.requestFocus()
+                recyclerView.scrollToPosition(targetPos)
+            } else {
+                recyclerView.scrollToPosition(targetPos)
+                recyclerView.post {
+                    recyclerView.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
                 }
             }
         }

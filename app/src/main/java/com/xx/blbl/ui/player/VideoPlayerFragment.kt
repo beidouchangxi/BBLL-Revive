@@ -457,8 +457,33 @@ class VideoPlayerFragment : Fragment() {
             return playerView.settingView.dispatchKeyEvent(event)
         }
         val ctrl = playerView.controller
+        if (ctrl.isControllerVisible()) {
+            ctrl.resetAutoHide()
+        }
         return when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (!ctrl.isControllerVisible()) {
+                    val p = exoPlayer
+                    if (p != null) {
+                        if (p.isPlaying) {
+                            p.pause()
+                        } else {
+                            p.play()
+                        }
+                    }
+                    ctrl.show()
+                    true
+                } else false
+            }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                val p = exoPlayer
+                if (p != null) {
+                    if (p.isPlaying) p.pause() else p.play()
+                }
+                ctrl.show()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP -> {
                 if (!ctrl.isControllerVisible()) {
                     ctrl.show()
                     true
