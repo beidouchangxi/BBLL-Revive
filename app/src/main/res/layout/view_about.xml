@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge android:layout_width="match_parent" android:layout_height="match_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <androidx.appcompat.widget.AppCompatImageView android:layout_width="@dimen/px432" android:layout_height="@dimen/px243" app:srcCompat="@mipmap/ic_launcher_tv" />
+    <androidx.appcompat.widget.AppCompatTextView android:textSize="@dimen/px35" android:textColor="?android:textColorPrimary" android:id="@id/text_app_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/px40" android:text="@string/app_name" />
+    <androidx.appcompat.widget.AppCompatTextView android:textSize="@dimen/px30" android:textColor="?android:textColorSecondary" android:id="@id/text_desc" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/px25" android:text="@string/about_desc" android:paddingStart="@dimen/px40" android:paddingEnd="@dimen/px40" />
+</merge>

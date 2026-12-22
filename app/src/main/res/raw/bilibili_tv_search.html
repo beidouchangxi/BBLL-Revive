@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>电视助手 - 哔哩哔哩</title>
+    <style>
+        :root {
+            --bili-pink: #fb7299;
+            --bili-pink-light: #ff8eb3;
+            --bili-blue: #00a1d6;
+            --bg-color: #f4f5f7;
+            --text-main: #212121;
+            --text-muted: #999999;
+            --card-bg: #ffffff;
+            --input-bg: #f4f5f7;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+        }
+
+        /* 搜索区域 */
+        .search-container {
+            background-color: var(--card-bg);
+            padding: 24px 16px 20px;
+            border-bottom-left-radius: 16px;
+            border-bottom-right-radius: 16px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+        }
+
+        .search-box {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .input-wrapper {
+            flex: 1;
+            background-color: var(--input-bg);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            height: 40px;
+            border: 1.5px solid transparent;
+            transition: all 0.3s ease;
+        }
+
+        .input-wrapper:focus-within {
+            border-color: var(--bili-pink);
+            background-color: #fff;
+        }
+
+        .search-icon {
+            width: 18px;
+            height: 18px;
+            fill: var(--text-muted);
+            margin-right: 8px;
+        }
+
+        .input-wrapper input {
+            flex: 1;
+            border: none;
+            background: transparent;
+            outline: none;
+            font-size: 14px;
+            color: var(--text-main);
+        }
+
+        .input-wrapper input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .search-btn {
+            background-color: var(--bili-pink);
+            color: white;
+            border: none;
+            border-radius: 20px;
+            padding: 0 20px;
+            height: 40px;
+            font-size: 15px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.2s;
+            box-shadow: 0 4px 10px rgba(251, 114, 153, 0.3);
+        }
+
+        .search-btn:active {
+            transform: scale(0.95);
+            background-color: var(--bili-pink-light);
+        }
+
+        /* 内容区块 */
+        .section {
+            padding: 24px 16px 8px;
+        }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .section-action {
+            font-size: 13px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            user-select: none;
+            transition: color 0.2s, transform 0.1s;
+        }
+
+        .section-action:active {
+            color: var(--bili-pink);
+            transform: scale(0.96);
+        }
+
+        /* 标签 */
+        .tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .tag {
+            background-color: var(--card-bg);
+            padding: 8px 16px;
+            border-radius: 16px;
+            font-size: 13px;
+            color: #505050;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+            transition: all 0.2s;
+        }
+
+        .tag:active {
+            background-color: #f0f0f0;
+            transform: scale(0.98);
+        }
+
+        .tag.hot {
+            color: var(--bili-pink);
+            font-weight: 500;
+            background-color: rgba(251, 114, 153, 0.05);
+        }
+
+        .hot-icon {
+            width: 14px;
+            height: 14px;
+            fill: var(--bili-pink);
+        }
+
+        .delete-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-left: 6px;
+            color: #c0c0c0;
+            font-size: 16px;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            line-height: 1;
+            transition: all 0.2s;
+        }
+
+        .delete-btn:active {
+            background-color: #e0e0e0;
+            color: #999;
+        }
+
+        .bili-cheers {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 13px;
+            margin-top: 30px;
+            opacity: 0.8;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 搜索栏 -->
+    <div class="search-container">
+        <div class="search-box">
+            <div class="input-wrapper">
+                <svg class="search-icon" viewBox="0 0 24 24">
+                    <path d="M15.5 14H14.71L14.43 13.73C15.41 12.59 16 11.11 16 9.5C16 5.91 13.09 3 9.5 3C5.91 3 3 5.91 3 9.5C3 13.09 5.91 16 9.5 16C11.11 16 12.59 15.41 13.73 14.43L14 14.71V15.5L19 20.49L20.49 19L15.5 14ZM9.5 14C7.01 14 5 11.99 5 9.5C5 7.01 7.01 5 9.5 5C11.99 5 14 7.01 14 9.5C14 11.99 11.99 14 9.5 14Z"/>
+                </svg>
+                <input type="text" placeholder="搜索你想在大屏观看的视频" id="searchInput">
+            </div>
+            <button class="search-btn" onclick="handleSearch()">搜索</button>
+        </div>
+    </div>
+
+    <!-- 热搜 -->
+    <div class="section">
+        <div class="section-header">
+            <div class="section-title">大家都在搜</div>
+            <div class="section-action" id="hotRefreshButton">
+                <svg style="width:14px;height:14px;fill:currentColor" viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4C7.58 4 4.01 7.58 4.01 12C4.01 16.42 7.58 20 12 20C15.73 20 18.84 17.45 19.73 14H17.65C16.83 16.33 14.61 18 12 18C8.69 18 6 15.31 6 12C6 8.69 8.69 6 12 6C13.66 6 15.14 6.69 16.22 7.78L13 11H20V4L17.65 6.35Z"/></svg>
+                换一换
+            </div>
+        </div>
+        <div class="tags" id="hotContainer">
+            <div class="tag hot">
+                <svg class="hot-icon" viewBox="0 0 24 24">
+                    <path d="M10.367 4.061C9.667 4.567 5 8.158 5 14a7 7 0 0 0 6.92 7a4 4 0 0 1-3.874-4.616c.336-2.254 2.41-4.167 3.412-4.974a.856.856 0 0 1 1.084 0c1.003.807 3.076 2.72 3.412 4.974l.004.034Q16 16.703 16 17a4 4 0 0 1-3.92 4A7 7 0 0 0 19 14.057V14c-.026-4.241-2.896-6.555-3.419-6.942a.14.14 0 0 0-.163 0c-.21.155-.794.618-1.421 1.39a.156.156 0 0 1-.26-.032c-1.18-2.495-2.813-4.009-3.198-4.345a.135.135 0 0 0-.172-.01"/>
+                </svg>
+                黑神话悟空
+            </div>
+            <div class="tag">罗翔说刑法</div>
+            <div class="tag">华强买瓜</div>
+            <div class="tag">拜年祭 2024</div>
+            <div class="tag hot">
+                <svg class="hot-icon" viewBox="0 0 24 24">
+                    <path d="M10.367 4.061C9.667 4.567 5 8.158 5 14a7 7 0 0 0 6.92 7a4 4 0 0 1-3.874-4.616c.336-2.254 2.41-4.167 3.412-4.974a.856.856 0 0 1 1.084 0c1.003.807 3.076 2.72 3.412 4.974l.004.034Q16 16.703 16 17a4 4 0 0 1-3.92 4A7 7 0 0 0 19 14.057V14c-.026-4.241-2.896-6.555-3.419-6.942a.14.14 0 0 0-.163 0c-.21.155-.794.618-1.421 1.39a.156.156 0 0 1-.26-.032c-1.18-2.495-2.813-4.009-3.198-4.345a.135.135 0 0 0-.172-.01"/>
+                </svg>
+                原神
+            </div>
+            <div class="tag">猫咪迷惑行为</div>
+        </div>
+    </div>
+
+    <!-- 历史记录 -->
+    <div class="section">
+        <div class="section-header">
+            <div class="section-title">搜索历史</div>
+            <div class="section-action">
+                <svg style="width:15px;height:15px;fill:currentColor" viewBox="0 0 24 24"><path d="M6 19C6 20.1 6.9 21 8 21H16C17.1 21 18 20.1 18 19V7H6V19ZM19 4H15.5L14.5 3H9.5L8.5 4H5V6H19V4Z"/></svg>
+            </div>
+        </div>
+        <div class="tags" id="historyContainer">
+            <div class="tag history-tag"><span class="tag-text">三体 电视剧</span><span class="delete-btn">×</span></div>
+            <div class="tag history-tag"><span class="tag-text">周杰伦 演唱会</span><span class="delete-btn">×</span></div>
+            <div class="tag history-tag"><span class="tag-text">奥特曼</span><span class="delete-btn">×</span></div>
+        </div>
+    </div>
+
+    <div class="bili-cheers">
+        ( ゜- ゜)つロ 哔哩哔哩干杯~
+    </div>
+
+    <script>
+        (function () {
+            if (window.__bbllBridgeInstalled) return;
+            window.__bbllBridgeInstalled = true;
+
+            const LOCAL_HISTORY_KEY = 'bbll_tv_search_history';
+            const HOT_PAGE_SIZE = 6;
+            const FIRE_ICON = '<svg class="hot-icon" viewBox="0 0 24 24"><path d="M10.367 4.061C9.667 4.567 5 8.158 5 14a7 7 0 0 0 6.92 7a4 4 0 0 1-3.874-4.616c.336-2.254 2.41-4.167 3.412-4.974a.856.856 0 0 1 1.084 0c1.003.807 3.076 2.72 3.412 4.974l.004.034Q16 16.703 16 17a4 4 0 0 1-3.92 4A7 7 0 0 0 19 14.057V14c-.026-4.241-2.896-6.555-3.419-6.942a.14.14 0 0 0-.163 0c-.21.155-.794.618-1.421 1.39a.156.156 0 0 1-.26-.032c-1.18-2.495-2.813-4.009-3.198-4.345a.135.135 0 0 0-.172-.01"/></svg>';
+
+            const state = {
+                hot: Array.isArray(window.__bbllHot) ? window.__bbllHot : collectTags('hotContainer'),
+                history: Array.isArray(window.__bbllHistory) ? window.__bbllHistory : readLocalHistory() || collectTags('historyContainer'),
+                hotOffset: 0
+            };
+
+            function escapeHtml(value) {
+                return String(value || '').replace(/[&<>"]/g, c => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;'
+                }[c]));
+            }
+
+            function collectTags(id) {
+                const box = document.getElementById(id);
+                if (!box) return [];
+                return Array.from(box.querySelectorAll('.tag')).map(tag => {
+                    const textNode = tag.querySelector('.tag-text');
+                    return (textNode ? textNode.innerText : tag.innerText).replace('×', '').trim();
+                }).filter(Boolean);
+            }
+
+            function readLocalHistory() {
+                try {
+                    const raw = localStorage.getItem(LOCAL_HISTORY_KEY);
+                    const parsed = raw ? JSON.parse(raw) : null;
+                    return Array.isArray(parsed) ? parsed : null;
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            function saveLocalHistory() {
+                try {
+                    localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(state.history));
+                } catch (e) {
+                }
+            }
+
+            function tagHtml(keyword, isHot, isHistory) {
+                const safe = escapeHtml(keyword);
+                if (isHistory) {
+                    return '<div class="tag history-tag" data-keyword="' + safe + '"><span class="tag-text">' + safe + '</span><span class="delete-btn" data-delete="' + safe + '">×</span></div>';
+                }
+                return '<div class="tag ' + (isHot ? 'hot' : '') + '" data-keyword="' + safe + '">' + (isHot ? FIRE_ICON : '') + safe + '</div>';
+            }
+
+            function visibleHotList() {
+                if (!state.hot.length) return [];
+                if (state.hot.length <= HOT_PAGE_SIZE) return state.hot.slice();
+                const result = [];
+                for (let i = 0; i < HOT_PAGE_SIZE; i++) {
+                    result.push(state.hot[(state.hotOffset + i) % state.hot.length]);
+                }
+                return result;
+            }
+
+            function render() {
+                const hotBox = document.getElementById('hotContainer');
+                const historyBox = document.getElementById('historyContainer');
+                if (hotBox) {
+                    const hotList = visibleHotList();
+                    hotBox.innerHTML = hotList.length
+                        ? hotList.map((item, index) => tagHtml(item, index < 3, false)).join('')
+                        : '<div class="tag empty-tag">暂无热搜，稍后刷新页面</div>';
+                }
+                if (historyBox) {
+                    historyBox.innerHTML = state.history.length
+                        ? state.history.map(item => tagHtml(item, false, true)).join('')
+                        : '<div class="tag empty-tag">暂无搜索历史</div>';
+                }
+            }
+
+            window.__bbllApplyState = function (next) {
+                if (next && Array.isArray(next.hot)) {
+                    state.hot = next.hot;
+                    state.hotOffset = state.hot.length ? state.hotOffset % state.hot.length : 0;
+                }
+                if (next && Array.isArray(next.history)) state.history = next.history;
+                render();
+            };
+
+            function setStatus(text, ok) {
+                let status = document.getElementById('bridgeStatus');
+                if (!status) {
+                    status = document.createElement('div');
+                    status.id = 'bridgeStatus';
+                    status.style.cssText = 'position:fixed; top:100px; left:50%; transform:translateX(-50%); z-index:9999; padding:10px 20px; border-radius:24px; font-size:14px; font-weight:500; display:flex; align-items:center; gap:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); transition:opacity 0.3s ease; color:#fff; max-width:90%; pointer-events:none; opacity:0;';
+                    document.body.appendChild(status);
+                }
+                const iconSvg = ok 
+                    ? '<svg style="flex-shrink:0;width:18px;height:18px;fill:currentColor" viewBox="0 0 24 24"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/></svg>' 
+                    : '<svg style="flex-shrink:0;width:18px;height:18px;fill:currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>';
+                status.innerHTML = iconSvg + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(text) + '</span>';
+                status.style.backgroundColor = ok ? 'rgba(76, 175, 80, 0.95)' : 'rgba(251, 114, 153, 0.95)';
+                status.style.backdropFilter = 'blur(8px)';
+                status.style.webkitBackdropFilter = 'blur(8px)';
+                
+                void status.offsetWidth;
+                status.style.opacity = '1';
+
+                if (status.hideTimeout) clearTimeout(status.hideTimeout);
+                status.hideTimeout = setTimeout(() => {
+                    status.style.opacity = '0';
+                }, 2500);
+            }
+
+            function fetchJson(url) {
+                return fetch(url, { cache: 'no-store' }).then(res => res.json());
+            }
+
+            function loadState() {
+                if (!window.fetch || location.protocol === 'file:') return Promise.resolve(null);
+                return fetchJson('/api/state').then(json => {
+                    if (json && json.ok) window.__bbllApplyState(json);
+                    return json;
+                }).catch(() => null);
+            }
+
+            function updateHistoryLocal(keyword) {
+                state.history = state.history.filter(item => item !== keyword);
+                state.history.unshift(keyword);
+                state.history = state.history.slice(0, 20);
+                saveLocalHistory();
+                render();
+            }
+
+            function resetButton(button, originalText) {
+                if (!button) return;
+                button.innerText = originalText || '搜索';
+                button.style.backgroundColor = '';
+                button.style.boxShadow = '';
+            }
+
+            window.handleSearch = function () {
+                const input = document.getElementById('searchInput');
+                const keyword = input && input.value ? input.value.trim() : '';
+                if (!keyword) {
+                    alert('请先输入想看的视频名称哦！');
+                    return;
+                }
+
+                const button = document.querySelector('.search-btn');
+                const originalText = button ? button.innerText : '搜索';
+                if (button) button.innerText = '发送中...';
+
+                if (!window.fetch || location.protocol === 'file:') {
+                    updateHistoryLocal(keyword);
+                    setStatus('已将「' + keyword + '」搜索结果发送（本地预览）', true);
+                    if (input) input.value = '';
+                    resetButton(button, originalText);
+                    return;
+                }
+
+                fetchJson('/search-submit?keyword=' + encodeURIComponent(keyword)).then(json => {
+                    if (!json || !json.ok) throw new Error(json && json.message ? json.message : '发送失败');
+                    if (Array.isArray(json.history)) {
+                        window.__bbllApplyState({ history: json.history });
+                    } else {
+                        updateHistoryLocal(keyword);
+                        loadState();
+                    }
+                    setStatus('已将「' + keyword + '」搜索结果发送', true);
+                    if (button) {
+                        button.innerText = '已发送';
+                        button.style.backgroundColor = '#4caf50';
+                        button.style.boxShadow = '0 4px 10px rgba(76, 175, 80, 0.3)';
+                    }
+                    if (input) input.value = '';
+                    setTimeout(() => resetButton(button, originalText), 1600);
+                }).catch(() => {
+                    setStatus('发送失败，请确认手机和电视在同一网络', false);
+                    resetButton(button, originalText);
+                });
+            };
+
+            function deleteHistory(keyword) {
+                if (!keyword) return;
+                const previous = state.history.slice();
+                state.history = state.history.filter(item => item !== keyword);
+                saveLocalHistory();
+                render();
+
+                if (!window.fetch || location.protocol === 'file:') return;
+                fetchJson('/history-delete?keyword=' + encodeURIComponent(keyword)).then(json => {
+                    if (json && json.ok && Array.isArray(json.history)) {
+                        window.__bbllApplyState({ history: json.history });
+                    }
+                }).catch(() => {
+                    state.history = previous;
+                    render();
+                });
+            }
+
+            function refreshHotWords() {
+                if (!state.hot.length) return;
+                state.hotOffset = (state.hotOffset + HOT_PAGE_SIZE) % state.hot.length;
+                render();
+            }
+
+            function findClassTarget(target, className) {
+                while (target && target !== document) {
+                    if (target.classList && target.classList.contains(className)) return target;
+                    target = target.parentNode;
+                }
+                return null;
+            }
+
+            document.addEventListener('click', function (event) {
+                if (findClassTarget(event.target, 'section-action') && findClassTarget(event.target, 'section-action').id === 'hotRefreshButton') {
+                    refreshHotWords();
+                    event.preventDefault();
+                    return;
+                }
+
+                const deleteBtn = findClassTarget(event.target, 'delete-btn');
+                if (deleteBtn) {
+                    const tag = findClassTarget(deleteBtn, 'history-tag');
+                    const keyword = deleteBtn.getAttribute('data-delete') || (tag && tag.getAttribute('data-keyword')) || '';
+                    deleteHistory(keyword);
+                    event.preventDefault();
+                    return;
+                }
+
+                const tag = findClassTarget(event.target, 'tag');
+                if (!tag || tag.classList.contains('empty-tag')) return;
+                const keyword = tag.getAttribute('data-keyword') || tag.innerText.replace('×', '').trim();
+                const input = document.getElementById('searchInput');
+                if (input) input.value = keyword;
+                if (keyword) window.handleSearch();
+            });
+
+            const input = document.getElementById('searchInput');
+            if (input) {
+                input.addEventListener('keydown', event => {
+                    if (event.key === 'Enter') window.handleSearch();
+                });
+            }
+
+            render();
+            loadState();
+        })();
+    </script>
+</body>
+</html>
