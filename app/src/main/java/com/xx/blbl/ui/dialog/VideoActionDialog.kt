@@ -103,7 +103,8 @@ class VideoActionDialog(
                 Toast.makeText(context, "请先登录", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            networkManager.giveCoin(aidArg, bvidArg, 1, object : NetResultCallback<BaseResponse<GiveCoinResultModel>> {
+            val coinNum = com.xx.blbl.util.PrefUtil.getInt(context, "defaultCoinCount", 2)
+            networkManager.giveCoin(aidArg, bvidArg, coinNum, object : NetResultCallback<BaseResponse<GiveCoinResultModel>> {
                 override fun onResponse(response: BaseResponse<GiveCoinResultModel>?) {
                     if (response?.code == 0) {
                         coined = true

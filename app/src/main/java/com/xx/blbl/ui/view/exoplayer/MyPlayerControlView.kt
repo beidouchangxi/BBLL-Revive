@@ -105,19 +105,26 @@ class MyPlayerControlView @JvmOverloads constructor(
         positionView = findViewById(R.id.exo_position)
         durationView = findViewById(R.id.exo_duration)
 
-        // Match original BBLL control bar + keep one-click danmaku toggle & episode picker:
-        // play, comment, dm_switch, settings, choose_episode, more (triple), up_info, related, repeat, close
-        listOf(
-            buttonPrevious, buttonNext, buttonRewind, buttonFastForward,
-            buttonSubtitle, buttonLiveSettings
-        ).forEach { it.visibility = View.GONE }
+        // Respect user settings for optional control bar buttons and wire deterministic focus chain
+        val showPrevNext = com.xx.blbl.util.PrefUtil.getBoolean(context, "showPrevNextButtons", false)
+        val showSeek = com.xx.blbl.util.PrefUtil.getBoolean(context, "showSeekButtons", false)
+        val showDmBtn = com.xx.blbl.util.PrefUtil.getBoolean(context, "showDmSwitchButton", true)
 
-        val visibleButtons = listOf(
-            buttonPlay, buttonComment, buttonDmSwitch, buttonSettings,
+        buttonPrevious.visibility = if (showPrevNext) View.VISIBLE else View.GONE
+        buttonNext.visibility = if (showPrevNext) View.VISIBLE else View.GONE
+        buttonRewind.visibility = if (showSeek) View.VISIBLE else View.GONE
+        buttonFastForward.visibility = if (showSeek) View.VISIBLE else View.GONE
+        buttonDmSwitch.visibility = if (showDmBtn) View.VISIBLE else View.GONE
+        buttonSubtitle.visibility = View.GONE
+        buttonLiveSettings.visibility = View.GONE
+
+        val allOrdered = listOf(
+            buttonPlay, buttonPrevious, buttonNext, buttonComment,
+            buttonRewind, buttonFastForward, buttonDmSwitch, buttonSettings,
             buttonChooseEpisode, buttonMore, buttonUpInfo, buttonRelated,
             buttonRepeat, buttonClose
         )
-        visibleButtons.forEach { it.visibility = View.VISIBLE }
+        val visibleButtons = allOrdered.filter { it.visibility == View.VISIBLE }
         visibleButtons.forEachIndexed { idx, btn ->
             btn.nextFocusLeftId = if (idx > 0) visibleButtons[idx - 1].id else btn.id
             btn.nextFocusRightId = if (idx < visibleButtons.lastIndex) visibleButtons[idx + 1].id else btn.id

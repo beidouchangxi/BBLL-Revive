@@ -143,8 +143,10 @@ class VideoPlayerFragment : Fragment() {
         bottomProgressBar = view.findViewById(R.id.bottom_progress_bar)
 
         debugContainer.visibility = if (PrefUtil.getBoolean(requireContext(), "showDebug", false)) View.VISIBLE else View.GONE
+        bottomProgressBar.visibility = if (PrefUtil.getBoolean(requireContext(), "showBottomProgressBar", true)) View.VISIBLE else View.GONE
         dmEnabled = PrefUtil.getBoolean(requireContext(), "dmSwitch", true)
         selectedQuality = PrefUtil.getInt(requireContext(), "defaultQuality", 80)
+        selectedSpeed = PrefUtil.getFloat(requireContext(), "defaultPlaySpeed", 1.0f)
 
         val args = arguments
         currentBvid = args?.getString(ARG_BVID).orEmpty()
@@ -194,6 +196,9 @@ class VideoPlayerFragment : Fragment() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED && !isLive) {
                     reportProgress(player.duration / 1000L)
+                    if (PrefUtil.getBoolean(requireContext(), "exitPlayerAfterPlay", false)) {
+                        parentFragmentManager.popBackStack()
+                    }
                 }
             }
         })
@@ -205,7 +210,8 @@ class VideoPlayerFragment : Fragment() {
         dmPlayer.bindView(playerView.danmakuView)
         val config = DanmakuConfig(
             visibility = dmEnabled,
-            textSizeScale = PrefUtil.getFloat(requireContext(), "dmTextScale", 1.0f)
+            textSizeScale = PrefUtil.getFloat(requireContext(), "dmTextScale", 1.0f),
+            alpha = PrefUtil.getFloat(requireContext(), "dmAlpha", 1.0f)
         )
         dmPlayer.updateConfig(config)
         danmakuPlayer = dmPlayer
@@ -1547,18 +1553,20 @@ class VideoPlayerFragment : Fragment() {
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (!ctrl.isControllerVisible() && !isLive) {
-                    exoPlayer?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) }
-                    Toast.makeText(requireContext(), "快退 10 秒", Toast.LENGTH_SHORT).show()
+                    val stepSec = PrefUtil.getInt(requireContext(), "seekIntervalSec", 10)
+                    exoPlayer?.let { it.seekTo((it.currentPosition - stepSec * 1000L).coerceAtLeast(0L)) }
+                    Toast.makeText(requireContext(), "快退 ${stepSec} 秒", Toast.LENGTH_SHORT).show()
                     true
                 } else false
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 if (!ctrl.isControllerVisible() && !isLive) {
+                    val stepSec = PrefUtil.getInt(requireContext(), "seekIntervalSec", 10)
                     exoPlayer?.let {
                         val dur = it.duration.coerceAtLeast(0L)
-                        it.seekTo((it.currentPosition + 10_000L).coerceAtMost(dur))
+                        it.seekTo((it.currentPosition + stepSec * 1000L).coerceAtMost(dur))
                     }
-                    Toast.makeText(requireContext(), "快进 10 秒", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), "快进 ${stepSec} 秒", Toast.LENGTH_SHORT).show()
                     true
                 } else false
             }
