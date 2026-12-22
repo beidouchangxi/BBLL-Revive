@@ -18,6 +18,10 @@ public final class PlayInfoModel implements Serializable {
     @SerializedName("clip_info_list")
     private ArrayList<SkipSegment> clip_info_list;
 
+    public final ArrayList<SkipSegment> getClip_info_list() {
+        return this.clip_info_list;
+    }
+
     @SerializedName("dash")
     private DashInfoModel dash;
 
