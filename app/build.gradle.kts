@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.bbll.custom"
+        applicationId = "tv.bbll.revive"
         minSdk = 21
         targetSdk = 35
         versionCode = 8
