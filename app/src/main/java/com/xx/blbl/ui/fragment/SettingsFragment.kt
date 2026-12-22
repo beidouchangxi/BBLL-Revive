@@ -382,8 +382,8 @@ class SettingsFragment : Fragment() {
                     }
                 },
                 SettingRow("弹幕字体大小", PrefUtil.getInt(ctx, "dmFontSize", 43).toString()) { pos ->
-                    val opts = listOf(32, 38, 43, 48, 56)
-                    val cur = PrefUtil.getInt(ctx, "dmFontSize", 43)
+                    val opts = (30..55).toList()
+                    val cur = PrefUtil.getInt(ctx, "dmFontSize", 43).coerceIn(30, 55)
                     showOptionDialog("弹幕字体大小", opts.map { it.toString() }, opts.indexOf(cur)) { idx ->
                         PrefUtil.putInt(ctx, "dmFontSize", opts[idx])
                         PrefUtil.putFloat(ctx, "dmTextScale", opts[idx] / 43f)
