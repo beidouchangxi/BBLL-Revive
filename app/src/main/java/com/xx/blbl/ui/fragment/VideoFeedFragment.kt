@@ -1,0 +1,234 @@
+package com.xx.blbl.ui.fragment
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.xx.blbl.R
+import com.xx.blbl.model.video.VideoModel
+import com.xx.blbl.network.NetResultCallback
+import com.xx.blbl.network.NetworkManager
+import com.xx.blbl.network.response.*
+import com.xx.blbl.ui.MainActivity
+import com.xx.blbl.ui.adapter.MediaCardItem
+import com.xx.blbl.ui.adapter.VideoGridAdapter
+import org.koin.android.ext.android.inject
+
+class VideoFeedFragment : Fragment() {
+
+    enum class FeedType {
+        RECOMMEND, HOT, RANKING, HISTORY, LATER_WATCH, DYNAMIC, LIVE
+    }
+
+    private val networkManager: NetworkManager by inject()
+    private lateinit var recyclerView: RecyclerView
+    private lateinit var adapter: VideoGridAdapter
+
+    private var feedType: FeedType = FeedType.RECOMMEND
+    private var page = 1
+    private var loading = false
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        val root = FrameLayout(requireContext()).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        inflater.inflate(R.layout.fragment_base_list, root, true)
+        return root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        feedType = FeedType.valueOf(arguments?.getString(ARG_TYPE) ?: FeedType.RECOMMEND.name)
+
+        recyclerView = view.findViewById(R.id.recyclerView)
+        val grid = GridLayoutManager(requireContext(), 4)
+        recyclerView.layoutManager = grid
+
+        adapter = VideoGridAdapter { item ->
+            val act = activity as? MainActivity ?: return@VideoGridAdapter
+            if (item.isLive) {
+                act.openLivePlayer(item.roomId, item.title, item.upName)
+            } else {
+                act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
+            }
+        }
+        recyclerView.adapter = adapter
+
+        recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 0 && !loading) {
+                    val last = grid.findLastVisibleItemPosition()
+                    if (last >= adapter.itemCount - 8 && supportsPagination()) {
+                        page++
+                        loadData(append = true)
+                    }
+                }
+            }
+        })
+
+        loadData(append = false)
+    }
+
+    private fun supportsPagination(): Boolean =
+        feedType == FeedType.RECOMMEND || feedType == FeedType.HOT || feedType == FeedType.DYNAMIC
+
+    private fun loadData(append: Boolean) {
+        loading = true
+        when (feedType) {
+            FeedType.RECOMMEND -> networkManager.getRecommendVideos(page, 20, object : NetResultCallback<BaseResponse<RecommendListDataModel<VideoModel>>> {
+                override fun onResponse(response: BaseResponse<RecommendListDataModel<VideoModel>>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.item.orEmpty().map { it.toCard() }
+                    adapter.submitList(list, append)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.HOT -> networkManager.getHotVideos(page, 20, object : NetResultCallback<BaseResponse<ListDataModel<VideoModel>>> {
+                override fun onResponse(response: BaseResponse<ListDataModel<VideoModel>>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.list.orEmpty().map { it.toCard() }
+                    adapter.submitList(list, append)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.RANKING -> networkManager.getRanking(0, object : NetResultCallback<BaseResponse<ListDataModel<VideoModel>>> {
+                override fun onResponse(response: BaseResponse<ListDataModel<VideoModel>>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.list.orEmpty().map { it.toCard() }
+                    adapter.submitList(list, false)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.HISTORY -> networkManager.getHistory(0L, 30, object : NetResultCallback<BaseResponse<HistoryListResponse>> {
+                override fun onResponse(response: BaseResponse<HistoryListResponse>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.list.orEmpty().map { h ->
+                        MediaCardItem(
+                            title = h.title.orEmpty(),
+                            coverUrl = h.cover.orEmpty(),
+                            upName = h.author_name.orEmpty(),
+                            durationText = VideoGridAdapter.formatDuration(h.duration),
+                            bvid = h.history?.bvid.orEmpty(),
+                            aid = h.history?.oid ?: 0L,
+                            cid = h.history?.cid ?: 0L
+                        )
+                    }
+                    adapter.submitList(list, false)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.LATER_WATCH -> networkManager.getLaterWatch(object : NetResultCallback<BaseResponse<LaterWatchWrapper>> {
+                override fun onResponse(response: BaseResponse<LaterWatchWrapper>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.list.orEmpty().map { it.toCard() }
+                    adapter.submitList(list, false)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.DYNAMIC -> networkManager.getAllDynamic(page, null, object : NetResultCallback<BaseResponse<AllDynamicResponse>> {
+                override fun onResponse(response: BaseResponse<AllDynamicResponse>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.items.orEmpty().map { it.toCard() }
+                    adapter.submitList(list, append)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.LIVE -> networkManager.getLiveList(object : NetResultCallback<BaseResponse<LiveListWrapper>> {
+                override fun onResponse(response: BaseResponse<LiveListWrapper>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val rooms = response?.data?.recommend_room_list.orEmpty()
+                    val list = rooms.map { r ->
+                        MediaCardItem(
+                            title = r.title.orEmpty(),
+                            coverUrl = r.cover.orEmpty(),
+                            upName = r.uname.orEmpty(),
+                            playCountText = VideoGridAdapter.formatCount(r.online),
+                            durationText = r.area_v2_name.orEmpty(),
+                            isLive = true,
+                            roomId = r.roomid
+                        )
+                    }
+                    adapter.submitList(list, false)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+        }
+    }
+
+    private fun VideoModel.toCard(): MediaCardItem = MediaCardItem(
+        title = this.title.orEmpty(),
+        coverUrl = if (!this.pic.isNullOrEmpty()) this.pic else this.cover.orEmpty(),
+        upName = this.owner?.name.orEmpty(),
+        playCountText = VideoGridAdapter.formatCount(this.stat?.view ?: 0L),
+        danmakuText = VideoGridAdapter.formatCount(this.stat?.danmaku ?: 0L),
+        durationText = VideoGridAdapter.formatDuration(this.duration),
+        bvid = this.bvid.orEmpty(),
+        aid = this.aid,
+        cid = this.cid
+    )
+
+    private fun showError(th: Throwable?) {
+        if (!isAdded) return
+        Toast.makeText(requireContext(), "加载失败: ${th?.message ?: "网络异常"}", Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        private const val ARG_TYPE = "feed_type"
+        fun newInstance(type: FeedType): VideoFeedFragment = VideoFeedFragment().apply {
+            arguments = Bundle().apply { putString(ARG_TYPE, type.name) }
+        }
+    }
+}

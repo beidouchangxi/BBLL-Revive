@@ -82,7 +82,9 @@ dependencies {
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.retrofit2:converter-scalars:2.11.0")
-    implementation("com.squareup.retrofit2:converter-protobuf:2.11.0")
+    implementation("com.squareup.retrofit2:converter-protobuf:2.11.0") {
+        exclude(group = "com.google.protobuf", module = "protobuf-java")
+    }
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("com.google.protobuf:protobuf-javalite:3.25.3")
     implementation("com.google.protobuf:protobuf-kotlin-lite:3.25.3")
