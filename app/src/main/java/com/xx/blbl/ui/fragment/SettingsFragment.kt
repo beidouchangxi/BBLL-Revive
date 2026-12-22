@@ -1,13 +1,22 @@
 package com.xx.blbl.ui.fragment
 
+import android.app.Dialog
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.text.format.Formatter
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.fragment.app.Fragment
@@ -17,6 +26,7 @@ import com.xx.blbl.AppState
 import com.xx.blbl.BuildConfig
 import com.xx.blbl.R
 import com.xx.blbl.network.NetworkManager
+import com.xx.blbl.ui.MainActivity
 import com.xx.blbl.util.PrefUtil
 import org.koin.android.ext.android.inject
 import java.io.File
@@ -89,22 +99,130 @@ class SettingsFragment : Fragment() {
         }
     }
 
+    private fun showOptionDialog(
+        title: String,
+        options: List<String>,
+        currentIndex: Int,
+        onSelected: (Int) -> Unit
+    ) {
+        val ctx = requireContext()
+        val dp = resources.displayMetrics.density
+        val dialog = Dialog(ctx)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F02A2D36"))
+                cornerRadius = 10f * dp
+                setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
+            }
+            setPadding(0, (14f * dp).toInt(), 0, (14f * dp).toInt())
+            layoutParams = ViewGroup.LayoutParams((460f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        val titleTv = TextView(ctx).apply {
+            text = title
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding((24f * dp).toInt(), (8f * dp).toInt(), (24f * dp).toInt(), (14f * dp).toInt())
+        }
+        container.addView(titleTv)
+
+        val rv = RecyclerView(ctx).apply {
+            layoutManager = LinearLayoutManager(ctx)
+            val maxH = (420f * dp).toInt()
+            val estH = (options.size * 56f * dp).toInt().coerceAtMost(maxH)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                estH
+            )
+        }
+
+        val safeIdx = currentIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
+        rv.adapter = object : RecyclerView.Adapter<OptionVH>() {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): OptionVH {
+                val tv = TextView(parent.context).apply {
+                    textSize = 18f
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER_VERTICAL
+                    isFocusable = true
+                    isClickable = true
+                    setPadding((24f * dp).toInt(), (14f * dp).toInt(), (24f * dp).toInt(), (14f * dp).toInt())
+                    layoutParams = RecyclerView.LayoutParams(
+                        RecyclerView.LayoutParams.MATCH_PARENT,
+                        RecyclerView.LayoutParams.WRAP_CONTENT
+                    )
+                    setOnFocusChangeListener { v, hasFocus ->
+                        v.setBackgroundColor(if (hasFocus) Color.parseColor("#FF9575CD") else Color.TRANSPARENT)
+                    }
+                }
+                return OptionVH(tv)
+            }
+
+            override fun onBindViewHolder(holder: OptionVH, position: Int) {
+                val label = options[position]
+                holder.tv.text = if (position == safeIdx) "$label   ✓" else label
+                holder.tv.setOnClickListener {
+                    dialog.dismiss()
+                    onSelected(position)
+                }
+            }
+
+            override fun getItemCount(): Int = options.size
+        }
+
+        container.addView(rv)
+        dialog.setContentView(container)
+        dialog.show()
+        rv.scrollToPosition(safeIdx)
+        rv.post {
+            rv.findViewHolderForAdapterPosition(safeIdx)?.itemView?.requestFocus()
+                ?: rv.getChildAt(0)?.requestFocus()
+        }
+    }
+
+    private fun showBooleanOptionDialog(
+        title: String,
+        prefKey: String,
+        defaultValue: Boolean,
+        rowPos: Int,
+        afterChange: ((Boolean) -> Unit)? = null
+    ) {
+        val ctx = requireContext()
+        val cur = PrefUtil.getBoolean(ctx, prefKey, defaultValue)
+        showOptionDialog(title, listOf("开", "关"), if (cur) 0 else 1) { idx ->
+            val newVal = (idx == 0)
+            PrefUtil.putBoolean(ctx, prefKey, newVal)
+            afterChange?.invoke(newVal)
+            refreshRow(rowPos)
+        }
+    }
+
     private fun buildRowsForSection(section: Int): List<SettingRow> {
         val ctx = requireContext()
         return when (section) {
-            // 1. 通用设置 (7 items matching original BBLL)
+            // 1. 通用设置
             0 -> listOf(
                 SettingRow("清除缓存", formatSize(dirSize(ctx.cacheDir))) { pos ->
-                    appState.diskCache.clear()
-                    deleteChildren(ctx.cacheDir)
-                    Toast.makeText(ctx, "缓存已清理", Toast.LENGTH_SHORT).show()
-                    refreshRow(pos)
+                    showOptionDialog("清除缓存", listOf("确认清除缓存", "取消"), 0) { idx ->
+                        if (idx == 0) {
+                            appState.diskCache.clear()
+                            deleteChildren(ctx.cacheDir)
+                            Toast.makeText(ctx, "缓存已清理", Toast.LENGTH_SHORT).show()
+                            refreshRow(pos)
+                        }
+                    }
                 },
                 SettingRow("缓存限制", PrefUtil.getString(ctx, "cacheLimit", "无限制")) { pos ->
-                    val opts = listOf("无限制", "100M", "200M", "500M", "1G")
+                    val opts = listOf("无限制", "10M", "30M", "50M", "100M", "500M")
                     val cur = PrefUtil.getString(ctx, "cacheLimit", "无限制")
-                    PrefUtil.putString(ctx, "cacheLimit", opts[(opts.indexOf(cur) + 1) % opts.size])
-                    refreshRow(pos)
+                    showOptionDialog("缓存限制", opts, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putString(ctx, "cacheLimit", opts[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("检查更新", BuildConfig.VERSION_NAME) {
                     Toast.makeText(ctx, "当前已是最新版 ${BuildConfig.VERSION_NAME}", Toast.LENGTH_SHORT).show()
@@ -112,181 +230,202 @@ class SettingsFragment : Fragment() {
                 SettingRow("默认启动页面", PrefUtil.getString(ctx, "startPage", "推荐")) { pos ->
                     val opts = listOf("推荐", "热门", "番剧", "影视", "分区", "动态", "历史", "稍后观看")
                     val cur = PrefUtil.getString(ctx, "startPage", "推荐")
-                    PrefUtil.putString(ctx, "startPage", opts[(opts.indexOf(cur) + 1) % opts.size])
-                    refreshRow(pos)
+                    showOptionDialog("默认启动页面", opts, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putString(ctx, "startPage", opts[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("图片质量", imageQualityLabel(PrefUtil.getInt(ctx, "imageQualityLevel", 1))) { pos ->
-                    val next = (PrefUtil.getInt(ctx, "imageQualityLevel", 1) + 1) % 3
-                    PrefUtil.putInt(ctx, "imageQualityLevel", next)
-                    appState.imageQualityLevel = next
-                    refreshRow(pos)
+                    val opts = listOf("低尺寸", "中尺寸", "原图")
+                    val cur = PrefUtil.getInt(ctx, "imageQualityLevel", 1)
+                    showOptionDialog("图片质量", opts, cur) { idx ->
+                        PrefUtil.putInt(ctx, "imageQualityLevel", idx)
+                        appState.imageQualityLevel = idx
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("主题", PrefUtil.getString(ctx, "appTheme", "粉红")) { pos ->
-                    val opts = listOf("粉红", "黑色", "跟随系统")
+                    val opts = listOf("粉红", "黑色")
                     val cur = PrefUtil.getString(ctx, "appTheme", "粉红")
-                    PrefUtil.putString(ctx, "appTheme", opts[(opts.indexOf(cur) + 1) % opts.size])
-                    refreshRow(pos)
+                    showOptionDialog("主题", opts, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putString(ctx, "appTheme", opts[idx])
+                        (activity as? MainActivity)?.applyTheme()
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("以全屏模式运行", onOff(PrefUtil.getBoolean(ctx, "fullScreenMode", true))) { pos ->
-                    PrefUtil.putBoolean(ctx, "fullScreenMode", !PrefUtil.getBoolean(ctx, "fullScreenMode", true))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("以全屏模式运行", "fullScreenMode", true, pos)
                 }
             )
 
-            // 2. 播放设置 (19 items matching original BBLL)
+            // 2. 播放设置
             1 -> listOf(
                 SettingRow("默认画质", qualityLabel(PrefUtil.getInt(ctx, "defaultQuality", 80))) { pos ->
                     val qns = listOf(127, 126, 125, 120, 116, 112, 80, 64, 32)
+                    val labels = qns.map { qualityLabel(it) }
                     val cur = PrefUtil.getInt(ctx, "defaultQuality", 80)
-                    PrefUtil.putInt(ctx, "defaultQuality", qns[(qns.indexOf(cur) + 1) % qns.size])
-                    refreshRow(pos)
+                    showOptionDialog("默认画质", labels, qns.indexOf(cur)) { idx ->
+                        PrefUtil.putInt(ctx, "defaultQuality", qns[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("默认音轨", PrefUtil.getString(ctx, "defaultAudioQuality", "192Kbps")) { pos ->
                     val opts = listOf("Hi-Res", "杜比全景声", "192Kbps", "132Kbps", "64Kbps")
                     val cur = PrefUtil.getString(ctx, "defaultAudioQuality", "192Kbps")
-                    PrefUtil.putString(ctx, "defaultAudioQuality", opts[(opts.indexOf(cur) + 1) % opts.size])
-                    refreshRow(pos)
+                    showOptionDialog("默认音轨", opts, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putString(ctx, "defaultAudioQuality", opts[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("默认播放速度", String.format(Locale.US, "%.2g", PrefUtil.getFloat(ctx, "defaultPlaySpeed", 1.0f))) { pos ->
                     val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                    val labels = speeds.map { "${it}x" }
                     val cur = PrefUtil.getFloat(ctx, "defaultPlaySpeed", 1.0f)
-                    val next = speeds[(speeds.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f } + 1) % speeds.size]
-                    PrefUtil.putFloat(ctx, "defaultPlaySpeed", next)
-                    refreshRow(pos)
+                    val curIdx = speeds.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f }
+                    showOptionDialog("默认播放速度", labels, curIdx) { idx ->
+                        PrefUtil.putFloat(ctx, "defaultPlaySpeed", speeds[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("播放完成后", continuationLabel(PrefUtil.getInt(ctx, "continuationPlayType", 0))) { pos ->
-                    val next = (PrefUtil.getInt(ctx, "continuationPlayType", 0) + 1) % 3
-                    PrefUtil.putInt(ctx, "continuationPlayType", next)
-                    appState.continuationPlayType = next
-                    refreshRow(pos)
+                    val opts = listOf("什么都不做", "自动播放下一集", "单集循环")
+                    val cur = PrefUtil.getInt(ctx, "continuationPlayType", 0)
+                    showOptionDialog("播放完成后", opts, cur) { idx ->
+                        PrefUtil.putInt(ctx, "continuationPlayType", idx)
+                        appState.continuationPlayType = idx
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("都播完后退出播放器", onOff(PrefUtil.getBoolean(ctx, "exitPlayerAfterPlay", false))) { pos ->
-                    PrefUtil.putBoolean(ctx, "exitPlayerAfterPlay", !PrefUtil.getBoolean(ctx, "exitPlayerAfterPlay", false))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("都播完后退出播放器", "exitPlayerAfterPlay", false, pos)
                 },
                 SettingRow("显示快进快退按钮", onOff(PrefUtil.getBoolean(ctx, "showSeekButtons", false))) { pos ->
-                    PrefUtil.putBoolean(ctx, "showSeekButtons", !PrefUtil.getBoolean(ctx, "showSeekButtons", false))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("显示快进快退按钮", "showSeekButtons", false, pos)
                 },
                 SettingRow("视频编码", PrefUtil.getString(ctx, "videoCodec", "HEVC")) { pos ->
                     val opts = listOf("HEVC", "AVC", "AV1")
                     val cur = PrefUtil.getString(ctx, "videoCodec", "HEVC")
-                    PrefUtil.putString(ctx, "videoCodec", opts[(opts.indexOf(cur) + 1) % opts.size])
-                    refreshRow(pos)
+                    showOptionDialog("视频编码", opts, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putString(ctx, "videoCodec", opts[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("默认启用字幕", onOff(PrefUtil.getBoolean(ctx, "defaultSubtitle", false))) { pos ->
-                    PrefUtil.putBoolean(ctx, "defaultSubtitle", !PrefUtil.getBoolean(ctx, "defaultSubtitle", false))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("默认启用字幕", "defaultSubtitle", false, pos)
                 },
                 SettingRow("字幕字号", PrefUtil.getInt(ctx, "subtitleFontSize", 45).toString()) { pos ->
                     val sizes = listOf(35, 40, 45, 50, 55)
                     val cur = PrefUtil.getInt(ctx, "subtitleFontSize", 45)
-                    PrefUtil.putInt(ctx, "subtitleFontSize", sizes[(sizes.indexOf(cur) + 1) % sizes.size])
-                    refreshRow(pos)
+                    showOptionDialog("字幕字号", sizes.map { it.toString() }, sizes.indexOf(cur)) { idx ->
+                        PrefUtil.putInt(ctx, "subtitleFontSize", sizes[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("显示视频调试信息", onOff(PrefUtil.getBoolean(ctx, "showDebug", false))) { pos ->
-                    PrefUtil.putBoolean(ctx, "showDebug", !PrefUtil.getBoolean(ctx, "showDebug", false))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("显示视频调试信息", "showDebug", false, pos)
                 },
                 SettingRow("显示视频详情页", onOff(PrefUtil.getBoolean(ctx, "showVideoDetail", false))) { pos ->
-                    val next = !PrefUtil.getBoolean(ctx, "showVideoDetail", false)
-                    PrefUtil.putBoolean(ctx, "showVideoDetail", next)
-                    appState.showVideoDetail = next
-                    refreshRow(pos)
+                    showBooleanOptionDialog("显示视频详情页", "showVideoDetail", false, pos) {
+                        appState.showVideoDetail = it
+                    }
                 },
                 SettingRow("显示底部常驻进度条", onOff(PrefUtil.getBoolean(ctx, "showBottomProgressBar", true))) { pos ->
-                    PrefUtil.putBoolean(ctx, "showBottomProgressBar", !PrefUtil.getBoolean(ctx, "showBottomProgressBar", true))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("显示底部常驻进度条", "showBottomProgressBar", true, pos)
                 },
                 SettingRow("简化操作按键", onOff(PrefUtil.getBoolean(ctx, "simpleKeyPress", false))) { pos ->
-                    val next = !PrefUtil.getBoolean(ctx, "simpleKeyPress", false)
-                    PrefUtil.putBoolean(ctx, "simpleKeyPress", next)
-                    appState.simpleKeyPress = next
-                    refreshRow(pos)
+                    showBooleanOptionDialog("简化操作按键", "simpleKeyPress", false, pos) {
+                        appState.simpleKeyPress = it
+                    }
                 },
                 SettingRow("默认投币数", PrefUtil.getInt(ctx, "defaultCoinCount", 2).toString()) { pos ->
-                    val next = if (PrefUtil.getInt(ctx, "defaultCoinCount", 2) == 2) 1 else 2
-                    PrefUtil.putInt(ctx, "defaultCoinCount", next)
-                    refreshRow(pos)
+                    val opts = listOf("1", "2")
+                    val cur = PrefUtil.getInt(ctx, "defaultCoinCount", 2)
+                    showOptionDialog("默认投币数", opts, if (cur == 1) 0 else 1) { idx ->
+                        PrefUtil.putInt(ctx, "defaultCoinCount", if (idx == 0) 1 else 2)
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("显示上下集切换按钮", onOff(PrefUtil.getBoolean(ctx, "showPrevNextButtons", false))) { pos ->
-                    PrefUtil.putBoolean(ctx, "showPrevNextButtons", !PrefUtil.getBoolean(ctx, "showPrevNextButtons", false))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("显示上下集切换按钮", "showPrevNextButtons", false, pos)
                 },
                 SettingRow("显示弹幕开关按钮", onOff(PrefUtil.getBoolean(ctx, "showDmSwitchButton", true))) { pos ->
-                    PrefUtil.putBoolean(ctx, "showDmSwitchButton", !PrefUtil.getBoolean(ctx, "showDmSwitchButton", true))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("显示弹幕开关按钮", "showDmSwitchButton", true, pos)
                 },
                 SettingRow("快进快退时间间隔", "${PrefUtil.getInt(ctx, "seekIntervalSec", 10)}s") { pos ->
                     val opts = listOf(5, 10, 15, 30)
                     val cur = PrefUtil.getInt(ctx, "seekIntervalSec", 10)
-                    PrefUtil.putInt(ctx, "seekIntervalSec", opts[(opts.indexOf(cur) + 1) % opts.size])
-                    refreshRow(pos)
+                    showOptionDialog("快进快退时间间隔", opts.map { "${it}s" }, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putInt(ctx, "seekIntervalSec", opts[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("高能进度条", onOff(PrefUtil.getBoolean(ctx, "showHighEnergyProgress", true))) { pos ->
-                    PrefUtil.putBoolean(ctx, "showHighEnergyProgress", !PrefUtil.getBoolean(ctx, "showHighEnergyProgress", true))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("高能进度条", "showHighEnergyProgress", true, pos)
                 },
                 SettingRow("跳过片头片尾", onOff(PrefUtil.getBoolean(ctx, "skipIntroOutro", true))) { pos ->
-                    PrefUtil.putBoolean(ctx, "skipIntroOutro", !PrefUtil.getBoolean(ctx, "skipIntroOutro", true))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("跳过片头片尾", "skipIntroOutro", true, pos)
                 }
             )
 
-            // 3. 弹幕设置 (9 items matching original BBLL)
+            // 3. 弹幕设置
             2 -> listOf(
                 SettingRow("弹幕开关", onOff(PrefUtil.getBoolean(ctx, "dmSwitch", true))) { pos ->
-                    PrefUtil.putBoolean(ctx, "dmSwitch", !PrefUtil.getBoolean(ctx, "dmSwitch", true))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("弹幕开关", "dmSwitch", true, pos)
                 },
                 SettingRow("弹幕透明度", String.format(Locale.US, "%.2f", PrefUtil.getFloat(ctx, "dmAlpha", 1.0f))) { pos ->
                     val opts = listOf(0.4f, 0.6f, 0.8f, 1.0f)
                     val cur = PrefUtil.getFloat(ctx, "dmAlpha", 1.0f)
-                    val next = opts[(opts.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f } + 1) % opts.size]
-                    PrefUtil.putFloat(ctx, "dmAlpha", next)
-                    refreshRow(pos)
+                    val curIdx = opts.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f }
+                    showOptionDialog("弹幕透明度", opts.map { String.format(Locale.US, "%.2f", it) }, curIdx) { idx ->
+                        PrefUtil.putFloat(ctx, "dmAlpha", opts[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("弹幕字体大小", PrefUtil.getInt(ctx, "dmFontSize", 43).toString()) { pos ->
                     val opts = listOf(32, 38, 43, 48, 56)
                     val cur = PrefUtil.getInt(ctx, "dmFontSize", 43)
-                    val next = opts[(opts.indexOf(cur) + 1) % opts.size]
-                    PrefUtil.putInt(ctx, "dmFontSize", next)
-                    PrefUtil.putFloat(ctx, "dmTextScale", next / 43f)
-                    refreshRow(pos)
+                    showOptionDialog("弹幕字体大小", opts.map { it.toString() }, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putInt(ctx, "dmFontSize", opts[idx])
+                        PrefUtil.putFloat(ctx, "dmTextScale", opts[idx] / 43f)
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("弹幕占屏比", PrefUtil.getString(ctx, "dmScreenArea", "1/4")) { pos ->
                     val opts = listOf("1/4", "1/2", "3/4", "全屏")
                     val cur = PrefUtil.getString(ctx, "dmScreenArea", "1/4")
-                    PrefUtil.putString(ctx, "dmScreenArea", opts[(opts.indexOf(cur) + 1) % opts.size])
-                    refreshRow(pos)
+                    showOptionDialog("弹幕占屏比", opts, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putString(ctx, "dmScreenArea", opts[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("弹幕速度", PrefUtil.getInt(ctx, "dmSpeed", 4).toString()) { pos ->
                     val opts = listOf(1, 2, 3, 4, 5)
                     val cur = PrefUtil.getInt(ctx, "dmSpeed", 4)
-                    PrefUtil.putInt(ctx, "dmSpeed", opts[(opts.indexOf(cur) + 1) % opts.size])
-                    refreshRow(pos)
+                    showOptionDialog("弹幕速度", opts.map { it.toString() }, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putInt(ctx, "dmSpeed", opts[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("允许顶部悬停弹幕", onOff(PrefUtil.getBoolean(ctx, "dmAllowTop", false))) { pos ->
-                    PrefUtil.putBoolean(ctx, "dmAllowTop", !PrefUtil.getBoolean(ctx, "dmAllowTop", false))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("允许顶部悬停弹幕", "dmAllowTop", false, pos)
                 },
                 SettingRow("允许底部悬停弹幕", onOff(PrefUtil.getBoolean(ctx, "dmAllowBottom", false))) { pos ->
-                    PrefUtil.putBoolean(ctx, "dmAllowBottom", !PrefUtil.getBoolean(ctx, "dmAllowBottom", false))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("允许底部悬停弹幕", "dmAllowBottom", false, pos)
                 },
                 SettingRow("弹幕智能屏蔽等级", dmBlockLabel(PrefUtil.getInt(ctx, "dmBlockLevel", 0))) { pos ->
                     val opts = listOf(0, 1, 3, 5, 7, 9)
                     val cur = PrefUtil.getInt(ctx, "dmBlockLevel", 0)
-                    PrefUtil.putInt(ctx, "dmBlockLevel", opts[(opts.indexOf(cur) + 1) % opts.size])
-                    refreshRow(pos)
+                    showOptionDialog("弹幕智能屏蔽等级", opts.map { dmBlockLabel(it) }, opts.indexOf(cur)) { idx ->
+                        PrefUtil.putInt(ctx, "dmBlockLevel", opts[idx])
+                        refreshRow(pos)
+                    }
                 },
                 SettingRow("允许会员彩色弹幕", onOff(PrefUtil.getBoolean(ctx, "dmAllowColor", false))) { pos ->
-                    PrefUtil.putBoolean(ctx, "dmAllowColor", !PrefUtil.getBoolean(ctx, "dmAllowColor", false))
-                    refreshRow(pos)
+                    showBooleanOptionDialog("允许会员彩色弹幕", "dmAllowColor", false, pos)
                 }
             )
 
-            // 4. 设备信息 (6 items matching original BBLL)
+            // 4. 设备信息
             else -> {
                 val dm = resources.displayMetrics
                 val ipStr = runCatching {
@@ -354,6 +493,8 @@ class SettingsFragment : Fragment() {
         bytes >= 1024 -> String.format(Locale.US, "%.1fK", bytes / 1024.0)
         else -> "${bytes}B"
     }
+
+    private class OptionVH(val tv: TextView) : RecyclerView.ViewHolder(tv)
 
     private class SettingAdapter(private val rows: List<SettingRow>) : RecyclerView.Adapter<SettingAdapter.VH>() {
         class VH(view: View) : RecyclerView.ViewHolder(view) {

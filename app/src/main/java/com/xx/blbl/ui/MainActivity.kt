@@ -35,6 +35,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tabBarView: TabBarView
     private lateinit var divideView: View
+    private lateinit var mainBackgroundImage: View
+    private lateinit var rootLayout: View
     private var lastBackPressMs = 0L
     private var pendingTabAfterLogin: TabBarView.Tab? = null
 
@@ -44,6 +46,9 @@ class MainActivity : AppCompatActivity() {
 
         tabBarView = findViewById(R.id.myTabView)
         divideView = findViewById(R.id.divide)
+        mainBackgroundImage = findViewById(R.id.mainBackgroundImage)
+        rootLayout = mainBackgroundImage.parent as View
+        applyTheme()
 
         tabBarView.updateAvatar(appState.avatar)
         tabBarView.onTabSelected = { tab -> handleTabSelection(tab) }
@@ -61,6 +66,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         initSession()
+    }
+
+    fun applyTheme() {
+        val theme = PrefUtil.getString(this, "appTheme", "粉红")
+        if (theme == "黑色") {
+            mainBackgroundImage.visibility = View.GONE
+            rootLayout.setBackgroundColor(android.graphics.Color.BLACK)
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+        } else {
+            mainBackgroundImage.visibility = View.VISIBLE
+            rootLayout.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        }
     }
 
     private fun handleTabSelection(tab: TabBarView.Tab) {
