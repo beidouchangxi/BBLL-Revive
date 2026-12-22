@@ -105,16 +105,17 @@ class MyPlayerControlView @JvmOverloads constructor(
         positionView = findViewById(R.id.exo_position)
         durationView = findViewById(R.id.exo_duration)
 
-        // Match original BBLL 9-button control bar for standard videos:
-        // play, comment, dm_switch, settings, more, up_info, related, repeat, close
+        // Match original BBLL control bar + keep one-click danmaku toggle & episode picker:
+        // play, comment, dm_switch, settings, choose_episode, more (triple), up_info, related, repeat, close
         listOf(
             buttonPrevious, buttonNext, buttonRewind, buttonFastForward,
-            buttonChooseEpisode, buttonSubtitle, buttonLiveSettings
+            buttonSubtitle, buttonLiveSettings
         ).forEach { it.visibility = View.GONE }
 
         val visibleButtons = listOf(
             buttonPlay, buttonComment, buttonDmSwitch, buttonSettings,
-            buttonMore, buttonUpInfo, buttonRelated, buttonRepeat, buttonClose
+            buttonChooseEpisode, buttonMore, buttonUpInfo, buttonRelated,
+            buttonRepeat, buttonClose
         )
         visibleButtons.forEach { it.visibility = View.VISIBLE }
         visibleButtons.forEachIndexed { idx, btn ->

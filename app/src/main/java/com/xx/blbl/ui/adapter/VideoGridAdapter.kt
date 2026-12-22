@@ -27,6 +27,7 @@ data class MediaCardItem(
 )
 
 class VideoGridAdapter(
+    private val itemWidthPx: Int = 0,
     private val onClick: (MediaCardItem) -> Unit
 ) : RecyclerView.Adapter<VideoGridAdapter.VH>() {
 
@@ -46,6 +47,9 @@ class VideoGridAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.cell_video, parent, false)
+        if (itemWidthPx > 0) {
+            view.layoutParams = RecyclerView.LayoutParams(itemWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
         val vh = VH(view)
         val radiusPx = 8f * parent.resources.displayMetrics.density
         vh.image.outlineProvider = object : ViewOutlineProvider() {

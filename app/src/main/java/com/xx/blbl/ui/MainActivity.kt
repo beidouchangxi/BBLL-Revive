@@ -20,6 +20,7 @@ import com.xx.blbl.ui.fragment.HomeFragment
 import com.xx.blbl.ui.fragment.SearchFragment
 import com.xx.blbl.ui.fragment.SettingsFragment
 import com.xx.blbl.ui.fragment.SignInFragment
+import com.xx.blbl.ui.fragment.UpSpaceFragment
 import com.xx.blbl.ui.fragment.VideoFeedFragment
 import com.xx.blbl.ui.player.VideoPlayerFragment
 import com.xx.blbl.ui.view.TabBarView
@@ -182,6 +183,14 @@ class MainActivity : AppCompatActivity() {
         pendingTabAfterLogin = TabBarView.Tab.HOME
         tabBarView.selectTab(TabBarView.Tab.AVATAR)
         showMainFragment(SignInFragment())
+    }
+
+    fun openUpSpace(mid: String, name: String, face: String = "") {
+        // Close player overlay if currently open
+        if (currentPlayerFragment() != null) {
+            supportFragmentManager.popBackStack()
+        }
+        showMainFragment(UpSpaceFragment.newInstance(mid, name, face))
     }
 
     fun openVideoPlayer(bvid: String, aid: Long = 0L, cid: Long = 0L, title: String = "", upName: String = "") {

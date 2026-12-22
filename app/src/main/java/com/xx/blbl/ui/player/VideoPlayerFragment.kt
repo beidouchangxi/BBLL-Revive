@@ -1,5 +1,6 @@
 package com.xx.blbl.ui.player
 
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -8,10 +9,12 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.appcompat.widget.LinearLayoutCompat
 import androidx.fragment.app.Fragment
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -43,10 +46,17 @@ import com.xx.blbl.network.NetworkManager
 import com.xx.blbl.network.chat.WebSocketEcho
 import com.xx.blbl.network.response.BaseResponse
 import com.xx.blbl.network.response.ChatRoomWrapper
+import com.xx.blbl.ui.dialog.EpisodePickerDialog
+import com.xx.blbl.ui.dialog.VideoActionDialog
 import com.xx.blbl.ui.view.exoplayer.MyPlayerSettingView
 import com.xx.blbl.ui.view.exoplayer.MyPlayerView
 import com.xx.blbl.util.PrefUtil
+import org.json.JSONObject
 import org.koin.android.ext.android.inject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 
 @OptIn(UnstableApi::class)
 class VideoPlayerFragment : Fragment() {
@@ -68,8 +78,14 @@ class VideoPlayerFragment : Fragment() {
     private var currentCid: Long = 0L
     private var currentTitle: String = ""
     private var currentUpName: String = ""
+    private var currentUpMid: String = ""
+    private var currentUpFace: String = ""
+    private var currentVideoDetail: VideoDetailModel? = null
     private var isLive: Boolean = false
     private var liveRoomId: Long = 0L
+
+    private var commentSort: Int = 2 // 2=hot, 0=new
+    private var commentPage: Int = 1
 
     private var currentPlayInfo: PlayInfoModel? = null
     private var selectedQuality: Int = 80 // 1080P default
@@ -126,8 +142,10 @@ class VideoPlayerFragment : Fragment() {
             loadLiveStream(liveRoomId)
         } else if (currentCid > 0L) {
             loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+            // Also fetch video detail in background for episodes, UP mid, and triple action
+            loadVideoDetail(autoPlayIfMissingCid = false)
         } else if (currentBvid.isNotEmpty() || currentAid > 0L) {
-            loadVideoDetailThenPlay()
+            loadVideoDetail(autoPlayIfMissingCid = true)
         }
     }
 
@@ -189,20 +207,31 @@ class VideoPlayerFragment : Fragment() {
             ctrl.hide()
             openPlayerSettings()
         }
+        ctrl.buttonChooseEpisode.setOnClickListener {
+            ctrl.hide()
+            openEpisodePicker()
+        }
         ctrl.buttonComment.setOnClickListener {
             ctrl.hide()
-            val panel = view?.findViewById<View>(R.id.view_comments_panel)
-            if (panel != null) {
-                panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            }
+            openCommentsPanel()
         }
         ctrl.buttonMore.setOnClickListener {
             ctrl.hide()
-            openPlayerSettings()
+            VideoActionDialog(
+                requireContext(),
+                networkManager,
+                appState,
+                currentAid,
+                currentBvid
+            ).show()
         }
         ctrl.buttonUpInfo.setOnClickListener {
-            Toast.makeText(requireContext(), "UP主: ${currentUpName.ifEmpty { "未知" }}", Toast.LENGTH_SHORT).show()
-            ctrl.resetAutoHide()
+            if (currentUpMid.isNotEmpty()) {
+                ctrl.hide()
+                (activity as? com.xx.blbl.ui.MainActivity)?.openUpSpace(currentUpMid, currentUpName, currentUpFace)
+            } else {
+                Toast.makeText(requireContext(), "正在获取 UP 主信息，请稍后再试", Toast.LENGTH_SHORT).show()
+            }
         }
         ctrl.buttonRelated.setOnClickListener {
             ctrl.hide()
@@ -226,12 +255,188 @@ class VideoPlayerFragment : Fragment() {
         view?.findViewById<View>(R.id.button_close_comments)?.setOnClickListener {
             view?.findViewById<View>(R.id.view_comments_panel)?.visibility = View.GONE
         }
+        view?.findViewById<View>(R.id.button_comment_hot)?.setOnClickListener {
+            commentSort = 2
+            commentPage = 1
+            loadComments()
+        }
+        view?.findViewById<View>(R.id.button_comment_new)?.setOnClickListener {
+            commentSort = 0
+            commentPage = 1
+            loadComments()
+        }
+        view?.findViewById<View>(R.id.button_comment_prev_page)?.setOnClickListener {
+            if (commentPage > 1) {
+                commentPage--
+                loadComments()
+            }
+        }
+        view?.findViewById<View>(R.id.button_comment_next_page)?.setOnClickListener {
+            commentPage++
+            loadComments()
+        }
         view?.findViewById<View>(R.id.button_close_related)?.setOnClickListener {
             view?.findViewById<View>(R.id.view_related)?.visibility = View.GONE
         }
         playerView.setOnClickListener {
             if (ctrl.isControllerVisible()) ctrl.hide() else ctrl.show()
         }
+    }
+
+    private fun openEpisodePicker() {
+        val detail = currentVideoDetail?.view
+        val episodes = mutableListOf<EpisodePickerDialog.EpisodeItem>()
+        val pages = detail?.pages.orEmpty()
+        if (pages.size > 1) {
+            pages.forEachIndexed { idx, p ->
+                val part = p.part.orEmpty().ifEmpty { "第 ${idx + 1} P" }
+                episodes.add(
+                    EpisodePickerDialog.EpisodeItem(
+                        label = "P${idx + 1}  $part",
+                        aid = currentAid,
+                        bvid = currentBvid,
+                        cid = p.cid
+                    )
+                )
+            }
+        }
+        val sections = detail?.ugc_season?.sections.orEmpty()
+        if (episodes.isEmpty() && sections.isNotEmpty()) {
+            sections.forEach { sec ->
+                sec.episodes.orEmpty().forEachIndexed { idx, ep ->
+                    episodes.add(
+                        EpisodePickerDialog.EpisodeItem(
+                            label = "${idx + 1}. ${ep.title.orEmpty()}",
+                            aid = ep.aid,
+                            bvid = ep.bvid.orEmpty(),
+                            cid = ep.cid
+                        )
+                    )
+                }
+            }
+        }
+        if (episodes.isEmpty()) {
+            episodes.add(
+                EpisodePickerDialog.EpisodeItem(
+                    label = "P1  ${currentTitle.ifEmpty { "当前视频" }}",
+                    aid = currentAid,
+                    bvid = currentBvid,
+                    cid = currentCid
+                )
+            )
+        }
+        val dialogTitle = detail?.ugc_season?.title?.takeIf { it.isNotEmpty() } ?: "选集 (${episodes.size})"
+        EpisodePickerDialog(requireContext(), dialogTitle, episodes, currentCid) { ep ->
+            currentAid = ep.aid
+            currentBvid = ep.bvid
+            currentCid = ep.cid
+            currentTitle = ep.label
+            playerView.controller.textTitle.text = currentTitle
+            loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+        }.show()
+    }
+
+    private fun openCommentsPanel() {
+        val panel = view?.findViewById<View>(R.id.view_comments_panel) ?: return
+        panel.setBackgroundColor(Color.parseColor("#E614161E"))
+        panel.visibility = View.VISIBLE
+        commentPage = 1
+        view?.findViewById<View>(R.id.button_comment_hot)?.requestFocus()
+        loadComments()
+    }
+
+    private fun loadComments() {
+        val root = view ?: return
+        val listLayout = root.findViewById<LinearLayoutCompat>(R.id.view_comments_list) ?: return
+        val pager = root.findViewById<View>(R.id.view_comments_pager)
+        val pageInfo = root.findViewById<TextView>(R.id.text_comment_page_info)
+        val oid = currentAid
+        if (oid <= 0L) {
+            listLayout.removeAllViews()
+            listLayout.addView(makeCommentMessage("正在加载视频信息，请稍后重试..."))
+            return
+        }
+        listLayout.removeAllViews()
+        listLayout.addView(makeCommentMessage("正在加载评论..."))
+        val urlStr = "https://api.bilibili.com/x/v2/reply?type=1&oid=$oid&sort=$commentSort&pn=$commentPage&ps=20"
+        Thread {
+            try {
+                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 6000
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", networkManager.currentUA)
+                    setRequestProperty("Referer", "https://www.bilibili.com")
+                }
+                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
+                conn.disconnect()
+                val data = JSONObject(body).optJSONObject("data")
+                val replies = data?.optJSONArray("replies")
+                val totalCount = data?.optJSONObject("page")?.optInt("count", 0) ?: 0
+                val totalPages = ((totalCount + 19) / 20).coerceAtLeast(1)
+                val parsed = mutableListOf<Triple<String, Int, String>>()
+                if (replies != null) {
+                    for (i in 0 until replies.length()) {
+                        val r = replies.optJSONObject(i) ?: continue
+                        val author = r.optJSONObject("member")?.optString("uname").orEmpty()
+                        val likes = r.optInt("like", 0)
+                        val msg = r.optJSONObject("content")?.optString("message").orEmpty()
+                        if (msg.isNotEmpty()) {
+                            parsed.add(Triple(author, likes, msg))
+                        }
+                    }
+                }
+                handler.post {
+                    if (!isAdded) return@post
+                    listLayout.removeAllViews()
+                    if (parsed.isEmpty()) {
+                        listLayout.addView(makeCommentMessage("暂无评论"))
+                    } else {
+                        parsed.forEach { (author, likes, msg) ->
+                            val card = LinearLayout(requireContext()).apply {
+                                orientation = LinearLayout.VERTICAL
+                                setPadding(18, 14, 18, 14)
+                                isFocusable = true
+                                setBackgroundResource(R.drawable.cell_background)
+                                layoutParams = LinearLayoutCompat.LayoutParams(
+                                    LinearLayoutCompat.LayoutParams.MATCH_PARENT,
+                                    LinearLayoutCompat.LayoutParams.WRAP_CONTENT
+                                ).apply { setMargins(0, 6, 0, 6) }
+                            }
+                            val headerTv = TextView(requireContext()).apply {
+                                text = "$author  ·  👍 $likes"
+                                textSize = 14f
+                                setTextColor(Color.parseColor("#FFFB7299"))
+                            }
+                            val msgTv = TextView(requireContext()).apply {
+                                text = msg
+                                textSize = 16f
+                                setTextColor(Color.WHITE)
+                                setPadding(0, 6, 0, 0)
+                            }
+                            card.addView(headerTv)
+                            card.addView(msgTv)
+                            listLayout.addView(card)
+                        }
+                    }
+                    pager?.visibility = View.VISIBLE
+                    pageInfo?.text = "$commentPage / $totalPages"
+                }
+            } catch (e: Exception) {
+                handler.post {
+                    if (!isAdded) return@post
+                    listLayout.removeAllViews()
+                    listLayout.addView(makeCommentMessage("评论加载失败: ${e.message}"))
+                }
+            }
+        }.start()
+    }
+
+    private fun makeCommentMessage(text: String): TextView = TextView(requireContext()).apply {
+        this.text = text
+        textSize = 16f
+        setTextColor(Color.parseColor("#CCFFFFFF"))
+        setPadding(16, 24, 16, 24)
     }
 
     private fun toggleRelatedVideos() {
@@ -247,7 +452,8 @@ class VideoPlayerFragment : Fragment() {
             androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL,
             false
         )
-        val relatedAdapter = com.xx.blbl.ui.adapter.VideoGridAdapter { item ->
+        val cardWidth = (resources.displayMetrics.widthPixels * 0.24f).toInt()
+        val relatedAdapter = com.xx.blbl.ui.adapter.VideoGridAdapter(itemWidthPx = cardWidth) { item ->
             relatedContainer.visibility = View.GONE
             (activity as? com.xx.blbl.ui.MainActivity)?.let { act ->
                 parentFragmentManager.popBackStack()
@@ -333,7 +539,7 @@ class VideoPlayerFragment : Fragment() {
         else -> "${qn}P"
     }
 
-    private fun loadVideoDetailThenPlay() {
+    private fun loadVideoDetail(autoPlayIfMissingCid: Boolean) {
         networkManager.getVideoDetail(
             currentAid.takeIf { it > 0L },
             currentBvid.takeIf { it.isNotEmpty() },
@@ -341,26 +547,35 @@ class VideoPlayerFragment : Fragment() {
                 override fun onResponse(response: BaseResponse<VideoDetailModel>?) {
                     if (!isAdded) return
                     val detail = response?.data ?: return
+                    currentVideoDetail = detail
                     val viewInfo = detail.view
                     if (viewInfo != null) {
                         if (currentTitle.isEmpty()) currentTitle = viewInfo.title
                         if (currentAid == 0L) currentAid = viewInfo.aid
                         if (currentBvid.isEmpty()) currentBvid = viewInfo.bvid
                         if (currentCid == 0L) currentCid = viewInfo.cid
-                        if (currentUpName.isEmpty()) currentUpName = viewInfo.owner?.name.orEmpty()
+                        viewInfo.owner?.let { owner ->
+                            if (currentUpName.isEmpty()) currentUpName = owner.name.orEmpty()
+                            if (!owner.mid.isNullOrEmpty()) currentUpMid = owner.mid
+                            if (!owner.face.isNullOrEmpty()) currentUpFace = owner.face
+                        }
                         playerView.controller.textTitle.text = currentTitle
                         playerView.controller.textSubTitle.text = currentUpName
                     }
-                    if (currentCid > 0L) {
-                        loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
-                    } else {
-                        playerView.showError("无法获取视频 CID")
+                    if (autoPlayIfMissingCid) {
+                        if (currentCid > 0L) {
+                            loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+                        } else {
+                            playerView.showError("无法获取视频 CID")
+                        }
                     }
                 }
 
                 override fun onFailure(th: Throwable?) {
                     if (!isAdded) return
-                    playerView.showError("获取视频详情失败: ${th?.message}")
+                    if (autoPlayIfMissingCid) {
+                        playerView.showError("获取视频详情失败: ${th?.message}")
+                    }
                 }
             }
         )
