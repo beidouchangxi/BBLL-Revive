@@ -62,13 +62,19 @@ class DynamicFragment : Fragment() {
 
         leftRecycler.layoutManager = LinearLayoutManager(requireContext())
         upAdapter = UpListAdapter(leftRecycler) { entry ->
-            if (selectedUid != entry.uid) {
-                selectedUid = entry.uid
-                currentPage = 1
-                currentOffset = null
-                hasMore = true
-                loadVideos(append = false)
+            val isRefresh = (selectedUid == entry.uid)
+            selectedUid = entry.uid
+            currentPage = 1
+            currentOffset = null
+            hasMore = true
+            rightRecycler.scrollToPosition(0)
+            if (isRefresh) {
+                Toast.makeText(requireContext(), "正在刷新...", Toast.LENGTH_SHORT).show()
+                if (entry.uid == null) {
+                    loadFollowingUps()
+                }
             }
+            loadVideos(append = false)
         }
         leftRecycler.adapter = upAdapter
 

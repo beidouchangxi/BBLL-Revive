@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.xx.blbl.AppState
 import com.xx.blbl.R
 import com.xx.blbl.model.video.VideoModel
 import com.xx.blbl.network.NetResultCallback
@@ -22,10 +23,11 @@ import org.koin.android.ext.android.inject
 class VideoFeedFragment : Fragment() {
 
     enum class FeedType {
-        RECOMMEND, HOT, BANGUMI, CINEMA, RANKING, HISTORY, LATER_WATCH, DYNAMIC, LIVE
+        RECOMMEND, HOT, BANGUMI, CINEMA, RANKING, HISTORY, FAVORITE, FOLLOWING_BANGUMI, FOLLOWING_CINEMA, LATER_WATCH, DYNAMIC, LIVE
     }
 
     private val networkManager: NetworkManager by inject()
+    private val appState: AppState by inject()
     private lateinit var recyclerView: RecyclerView
     private lateinit var adapter: VideoGridAdapter
 
@@ -83,9 +85,18 @@ class VideoFeedFragment : Fragment() {
         loadData(append = false)
     }
 
+    fun refresh() {
+        if (!isAdded || loading) return
+        page = 1
+        recyclerView.scrollToPosition(0)
+        Toast.makeText(requireContext(), "正在刷新...", Toast.LENGTH_SHORT).show()
+        loadData(append = false)
+    }
+
     private fun supportsPagination(): Boolean =
         feedType == FeedType.RECOMMEND || feedType == FeedType.HOT || feedType == FeedType.DYNAMIC ||
-            feedType == FeedType.BANGUMI || feedType == FeedType.CINEMA
+            feedType == FeedType.BANGUMI || feedType == FeedType.CINEMA ||
+            feedType == FeedType.FOLLOWING_BANGUMI || feedType == FeedType.FOLLOWING_CINEMA
 
     private fun loadData(append: Boolean) {
         loading = true
@@ -192,6 +203,96 @@ class VideoFeedFragment : Fragment() {
                         )
                     }
                     adapter.submitList(list, false)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.FAVORITE -> {
+                if (appState.userMid <= 0L) {
+                    loading = false
+                    return
+                }
+                networkManager.getFavoriteFolders(appState.userMid, object : NetResultCallback<BaseResponse<FavoriteFoldersWrapper>> {
+                    override fun onResponse(response: BaseResponse<FavoriteFoldersWrapper>?) {
+                        if (!isAdded) { loading = false; return }
+                        val firstFolder = response?.data?.list?.firstOrNull()
+                        if (firstFolder == null) {
+                            loading = false
+                            adapter.submitList(emptyList(), false)
+                            return
+                        }
+                        appState.defaultFavoriteId = firstFolder.id
+                        networkManager.getFavoriteFolderDetail(firstFolder.id, page, 20, object : NetResultCallback<BaseResponse<FavoriteFolderDetailWrapper>> {
+                            override fun onResponse(detailResp: BaseResponse<FavoriteFolderDetailWrapper>?) {
+                                loading = false
+                                if (!isAdded) return
+                                val list = detailResp?.data?.medias.orEmpty().map { m ->
+                                    MediaCardItem(
+                                        title = m.title.orEmpty(),
+                                        coverUrl = m.cover.orEmpty(),
+                                        upName = m.author_name.orEmpty(),
+                                        durationText = VideoGridAdapter.formatDuration(m.duration),
+                                        bvid = m.bvid.orEmpty(),
+                                        aid = m.history?.oid ?: 0L
+                                    )
+                                }
+                                adapter.submitList(list, append)
+                            }
+
+                            override fun onFailure(th: Throwable?) {
+                                loading = false
+                                showError(th)
+                            }
+                        })
+                    }
+
+                    override fun onFailure(th: Throwable?) {
+                        loading = false
+                        showError(th)
+                    }
+                })
+            }
+
+            FeedType.FOLLOWING_BANGUMI -> networkManager.getMyFollowingSeries(1, page, 20, appState.userMid, object : NetResultCallback<BaseResponse<MyFollowingResponseWrapper>> {
+                override fun onResponse(response: BaseResponse<MyFollowingResponseWrapper>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.list.orEmpty().map { s ->
+                        MediaCardItem(
+                            title = s.title.orEmpty(),
+                            coverUrl = s.horizontal_cover_16_9.orEmpty().ifEmpty { s.cover.orEmpty() },
+                            upName = s.progress.orEmpty().ifEmpty { s.new_ep?.index_show.orEmpty() },
+                            durationText = s.badge.orEmpty(),
+                            aid = s.first_ep
+                        )
+                    }
+                    adapter.submitList(list, append)
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    loading = false
+                    showError(th)
+                }
+            })
+
+            FeedType.FOLLOWING_CINEMA -> networkManager.getMyFollowingSeries(2, page, 20, appState.userMid, object : NetResultCallback<BaseResponse<MyFollowingResponseWrapper>> {
+                override fun onResponse(response: BaseResponse<MyFollowingResponseWrapper>?) {
+                    loading = false
+                    if (!isAdded) return
+                    val list = response?.data?.list.orEmpty().map { s ->
+                        MediaCardItem(
+                            title = s.title.orEmpty(),
+                            coverUrl = s.horizontal_cover_16_9.orEmpty().ifEmpty { s.cover.orEmpty() },
+                            upName = s.progress.orEmpty().ifEmpty { s.new_ep?.index_show.orEmpty() },
+                            durationText = s.badge.orEmpty(),
+                            aid = s.first_ep
+                        )
+                    }
+                    adapter.submitList(list, append)
                 }
 
                 override fun onFailure(th: Throwable?) {

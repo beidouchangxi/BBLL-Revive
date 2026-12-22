@@ -1,6 +1,7 @@
 package com.xx.blbl.ui.fragment
 
 import android.os.Bundle
+import android.util.SparseArray
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +19,8 @@ class HomeFragment : Fragment() {
         "番剧" to VideoFeedFragment.FeedType.BANGUMI,
         "影视" to VideoFeedFragment.FeedType.CINEMA
     )
+
+    private val registeredFragments = SparseArray<VideoFeedFragment>()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -37,8 +40,27 @@ class HomeFragment : Fragment() {
             override fun getCount(): Int = tabs.size
             override fun getItem(position: Int): Fragment = VideoFeedFragment.newInstance(tabs[position].second)
             override fun getPageTitle(position: Int): CharSequence = tabs[position].first
+
+            override fun instantiateItem(container: ViewGroup, position: Int): Any {
+                val f = super.instantiateItem(container, position) as VideoFeedFragment
+                registeredFragments.put(position, f)
+                return f
+            }
+
+            override fun destroyItem(container: ViewGroup, position: Int, `object`: Any) {
+                registeredFragments.remove(position)
+                super.destroyItem(container, position, `object`)
+            }
         }
         viewPager.offscreenPageLimit = 2
         tabLayout.setupWithViewPager(viewPager)
+        tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab?) {}
+            override fun onTabUnselected(tab: TabLayout.Tab?) {}
+            override fun onTabReselected(tab: TabLayout.Tab?) {
+                val pos = tab?.position ?: return
+                registeredFragments.get(pos)?.refresh()
+            }
+        })
     }
 }

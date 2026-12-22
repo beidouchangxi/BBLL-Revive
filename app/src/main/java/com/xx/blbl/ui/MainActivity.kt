@@ -17,6 +17,7 @@ import com.xx.blbl.ui.dialog.UserInfoDialog
 import com.xx.blbl.ui.fragment.CategoryFragment
 import com.xx.blbl.ui.fragment.DynamicFragment
 import com.xx.blbl.ui.fragment.HomeFragment
+import com.xx.blbl.ui.fragment.MeFragment
 import com.xx.blbl.ui.fragment.SearchFragment
 import com.xx.blbl.ui.fragment.SettingsFragment
 import com.xx.blbl.ui.fragment.SignInFragment
@@ -78,7 +79,7 @@ class MainActivity : AppCompatActivity() {
             TabBarView.Tab.LIVE -> showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.LIVE))
             TabBarView.Tab.ME -> {
                 if (appState.isLogin) {
-                    showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.HISTORY))
+                    showMainFragment(MeFragment())
                 } else {
                     pendingTabAfterLogin = TabBarView.Tab.ME
                     showMainFragment(SignInFragment())
@@ -103,7 +104,7 @@ class MainActivity : AppCompatActivity() {
             appState = appState,
             onViewSpace = {
                 tabBarView.selectTab(TabBarView.Tab.ME)
-                showMainFragment(VideoFeedFragment.newInstance(VideoFeedFragment.FeedType.HISTORY))
+                showMainFragment(MeFragment())
             },
             onSignedOut = {
                 tabBarView.updateAvatar(null)
@@ -177,6 +178,14 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.beginTransaction()
             .replace(R.id.container, fragment)
             .commit()
+    }
+
+    fun openUserInfoOrSignIn() {
+        if (appState.isLogin) {
+            showUserInfoDialog()
+        } else {
+            openSignIn()
+        }
     }
 
     fun openSignIn() {

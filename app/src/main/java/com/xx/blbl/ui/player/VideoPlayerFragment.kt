@@ -1,7 +1,9 @@
 package com.xx.blbl.ui.player
 
+import android.app.Dialog
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -12,10 +14,12 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
@@ -31,6 +35,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.model.GlideUrl
+import com.bumptech.glide.load.model.LazyHeaders
 import com.bumptech.glide.request.RequestOptions
 import com.kuaishou.akdanmaku.DanmakuConfig
 import com.kuaishou.akdanmaku.data.DanmakuItemData
@@ -44,6 +50,7 @@ import com.xx.blbl.model.dm.DmModel
 import com.xx.blbl.model.live.LivePlayUrlDataModel
 import com.xx.blbl.model.player.DashMediaModel
 import com.xx.blbl.model.player.PlayInfoModel
+import com.xx.blbl.model.player.WatchingTotalNumberModel
 import com.xx.blbl.model.video.VideoModel
 import com.xx.blbl.model.video.detail.VideoDetailModel
 import com.xx.blbl.model.video.quality.FnvalGenerator
@@ -53,6 +60,7 @@ import com.xx.blbl.network.NetworkManager
 import com.xx.blbl.network.chat.WebSocketEcho
 import com.xx.blbl.network.response.BaseResponse
 import com.xx.blbl.network.response.ChatRoomWrapper
+import com.xx.blbl.ui.adapter.VideoGridAdapter
 import com.xx.blbl.ui.dialog.EpisodePickerDialog
 import com.xx.blbl.ui.dialog.OwnerVideosDialog
 import com.xx.blbl.ui.dialog.VideoActionDialog
@@ -65,6 +73,9 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(UnstableApi::class)
 class VideoPlayerFragment : Fragment() {
@@ -88,12 +99,17 @@ class VideoPlayerFragment : Fragment() {
     private var currentUpName: String = ""
     private var currentUpMid: String = ""
     private var currentUpFace: String = ""
+    private var currentViewCount: Long = 0L
+    private var currentPubDate: Long = 0L
+    private var currentWatchingTotal: String = ""
     private var currentVideoDetail: VideoDetailModel? = null
     private var isLive: Boolean = false
     private var liveRoomId: Long = 0L
 
     private var commentSort: Int = 2 // 2=hot, 0=new
     private var commentPage: Int = 1
+    private var activeThreadRoot: CommentEntry? = null
+    private var threadPage: Int = 1
 
     private var currentPlayInfo: PlayInfoModel? = null
     private var selectedQuality: Int = 80 // 1080P default
@@ -261,27 +277,43 @@ class VideoPlayerFragment : Fragment() {
             parentFragmentManager.popBackStack()
         }
         view?.findViewById<View>(R.id.button_close_comments)?.setOnClickListener {
+            activeThreadRoot = null
             view?.findViewById<View>(R.id.view_comments_panel)?.visibility = View.GONE
         }
+        view?.findViewById<View>(R.id.button_comment_back_thread)?.setOnClickListener {
+            exitCommentThread()
+        }
         view?.findViewById<View>(R.id.button_comment_hot)?.setOnClickListener {
+            activeThreadRoot = null
             commentSort = 2
             commentPage = 1
             loadComments()
         }
         view?.findViewById<View>(R.id.button_comment_new)?.setOnClickListener {
+            activeThreadRoot = null
             commentSort = 0
             commentPage = 1
             loadComments()
         }
         view?.findViewById<View>(R.id.button_comment_prev_page)?.setOnClickListener {
-            if (commentPage > 1) {
+            if (activeThreadRoot != null) {
+                if (threadPage > 1) {
+                    threadPage--
+                    loadCommentThread(activeThreadRoot!!)
+                }
+            } else if (commentPage > 1) {
                 commentPage--
                 loadComments()
             }
         }
         view?.findViewById<View>(R.id.button_comment_next_page)?.setOnClickListener {
-            commentPage++
-            loadComments()
+            if (activeThreadRoot != null) {
+                threadPage++
+                loadCommentThread(activeThreadRoot!!)
+            } else {
+                commentPage++
+                loadComments()
+            }
         }
         view?.findViewById<View>(R.id.button_close_related)?.setOnClickListener {
             view?.findViewById<View>(R.id.view_related)?.visibility = View.GONE
@@ -391,11 +423,25 @@ class VideoPlayerFragment : Fragment() {
             panel.layoutParams = lp
         }
         panel.visibility = View.VISIBLE
+        activeThreadRoot = null
         commentPage = 1
+        root.findViewById<View>(R.id.button_comment_back_thread)?.visibility = View.GONE
+        root.findViewById<View>(R.id.button_comment_hot)?.visibility = View.VISIBLE
+        root.findViewById<View>(R.id.button_comment_new)?.visibility = View.VISIBLE
         updateCommentTabStyle()
         panel.post {
             root.findViewById<View>(R.id.button_comment_hot)?.requestFocus()
         }
+        loadComments()
+    }
+
+    private fun exitCommentThread() {
+        val root = view ?: return
+        activeThreadRoot = null
+        root.findViewById<View>(R.id.button_comment_back_thread)?.visibility = View.GONE
+        root.findViewById<View>(R.id.button_comment_hot)?.visibility = View.VISIBLE
+        root.findViewById<View>(R.id.button_comment_new)?.visibility = View.VISIBLE
+        root.findViewById<View>(R.id.button_comment_hot)?.requestFocus()
         loadComments()
     }
 
@@ -408,6 +454,7 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private data class CommentEntry(
+        val rpid: Long,
         val author: String,
         val avatar: String,
         val level: Int,
@@ -419,6 +466,187 @@ class VideoPlayerFragment : Fragment() {
         val subReplies: List<Pair<String, String>>,
         val subReplyCount: Int
     )
+
+    private fun biliGlideUrl(rawUrl: String): Any {
+        val norm = when {
+            rawUrl.startsWith("//") -> "https:$rawUrl"
+            rawUrl.startsWith("http://") -> rawUrl.replaceFirst("http://", "https://")
+            else -> rawUrl
+        }
+        return GlideUrl(
+            norm,
+            LazyHeaders.Builder()
+                .addHeader("Referer", "https://www.bilibili.com")
+                .addHeader("User-Agent", networkManager.currentUA)
+                .build()
+        )
+    }
+
+    private fun showFullImageDialog(picUrl: String) {
+        val ctx = context ?: return
+        val dlg = Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#EE000000")))
+        val container = FrameLayout(ctx).apply {
+            isFocusable = true
+            isClickable = true
+            setOnClickListener { dlg.dismiss() }
+            setOnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN &&
+                    (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
+                ) {
+                    dlg.dismiss()
+                    true
+                } else false
+            }
+        }
+        val iv = ImageView(ctx).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        Glide.with(this).load(biliGlideUrl(picUrl)).fitCenter().into(iv)
+        container.addView(iv)
+        dlg.setContentView(container)
+        dlg.show()
+        container.requestFocus()
+    }
+
+    private fun parseReplyObj(r: JSONObject, pinned: Boolean): CommentEntry? {
+        val member = r.optJSONObject("member")
+        val content = r.optJSONObject("content")
+        val msg = content?.optString("message").orEmpty()
+        if (msg.isEmpty()) return null
+        val pics = mutableListOf<String>()
+        val picArr = content?.optJSONArray("pictures")
+        if (picArr != null) {
+            for (k in 0 until picArr.length().coerceAtMost(3)) {
+                val src = picArr.optJSONObject(k)?.optString("img_src").orEmpty()
+                if (src.isNotEmpty()) pics.add(src)
+            }
+        }
+        val subs = mutableListOf<Pair<String, String>>()
+        val subArr = r.optJSONArray("replies")
+        if (subArr != null) {
+            for (k in 0 until subArr.length().coerceAtMost(2)) {
+                val sr = subArr.optJSONObject(k) ?: continue
+                val sName = sr.optJSONObject("member")?.optString("uname").orEmpty()
+                val sMsg = sr.optJSONObject("content")?.optString("message").orEmpty()
+                if (sMsg.isNotEmpty()) subs.add(sName to sMsg)
+            }
+        }
+        return CommentEntry(
+            rpid = r.optLong("rpid", 0L),
+            author = member?.optString("uname").orEmpty(),
+            avatar = member?.optString("avatar").orEmpty(),
+            level = member?.optJSONObject("level_info")?.optInt("current_level", 0) ?: 0,
+            isTop = pinned,
+            ctime = r.optLong("ctime", 0L),
+            likes = r.optInt("like", 0),
+            message = msg,
+            pictures = pics,
+            subReplies = subs,
+            subReplyCount = r.optInt("rcount", subs.size)
+        )
+    }
+
+    private fun loadCommentThread(rootComment: CommentEntry) {
+        val rootView = view ?: return
+        val listLayout = rootView.findViewById<LinearLayoutCompat>(R.id.view_comments_list) ?: return
+        val titleTv = rootView.findViewById<TextView>(R.id.text_comments_title)
+        val pager = rootView.findViewById<View>(R.id.view_comments_pager)
+        val pageInfo = rootView.findViewById<TextView>(R.id.text_comment_page_info)
+        val backBtn = rootView.findViewById<View>(R.id.button_comment_back_thread)
+        val scrollView = rootView.findViewById<ScrollView>(R.id.scroll_comments)
+
+        activeThreadRoot = rootComment
+        backBtn?.visibility = View.VISIBLE
+        rootView.findViewById<View>(R.id.button_comment_hot)?.visibility = View.GONE
+        rootView.findViewById<View>(R.id.button_comment_new)?.visibility = View.GONE
+        titleTv?.text = "回复详情 (${rootComment.subReplyCount})"
+        listLayout.removeAllViews()
+        listLayout.addView(makeCommentMessage("正在加载楼中楼回复..."))
+
+        val urlStr = "https://api.bilibili.com/x/v2/reply/reply?type=1&oid=$currentAid&root=${rootComment.rpid}&pn=$threadPage&ps=20"
+        Thread {
+            try {
+                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 6000
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", networkManager.currentUA)
+                    setRequestProperty("Referer", "https://www.bilibili.com")
+                }
+                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
+                conn.disconnect()
+                val data = JSONObject(body).optJSONObject("data")
+                val replies = data?.optJSONArray("replies")
+                val totalCount = data?.optJSONObject("page")?.optInt("count", 0) ?: 0
+                val totalPages = ((totalCount + 19) / 20).coerceAtLeast(1)
+
+                val parsed = mutableListOf<CommentEntry>()
+                if (threadPage == 1) {
+                    parsed.add(rootComment.copy(subReplies = emptyList(), subReplyCount = 0))
+                }
+                if (replies != null) {
+                    for (i in 0 until replies.length()) {
+                        val r = replies.optJSONObject(i) ?: continue
+                        parseReplyObj(r, false)?.let { parsed.add(it) }
+                    }
+                }
+                handler.post {
+                    if (!isAdded || activeThreadRoot?.rpid != rootComment.rpid) return@post
+                    titleTv?.text = "回复详情 (${totalCount}条)"
+                    renderCommentCards(parsed, isThreadMode = true, topAnchorId = R.id.button_comment_back_thread)
+                    scrollView?.scrollTo(0, 0)
+                    pager?.visibility = View.VISIBLE
+                    pageInfo?.text = "$threadPage / $totalPages"
+                }
+            } catch (e: Exception) {
+                handler.post {
+                    if (!isAdded) return@post
+                    listLayout.removeAllViews()
+                    listLayout.addView(makeCommentMessage("楼中楼加载失败: ${e.message}"))
+                }
+            }
+        }.start()
+    }
+
+    private fun renderCommentCards(entries: List<CommentEntry>, isThreadMode: Boolean, topAnchorId: Int) {
+        val rootView = view ?: return
+        val listLayout = rootView.findViewById<LinearLayoutCompat>(R.id.view_comments_list) ?: return
+        val prevBtn = rootView.findViewById<View>(R.id.button_comment_prev_page)
+        val nextBtn = rootView.findViewById<View>(R.id.button_comment_next_page)
+        listLayout.removeAllViews()
+        if (entries.isEmpty()) {
+            listLayout.addView(makeCommentMessage("暂无评论"))
+            return
+        }
+        val dp = resources.displayMetrics.density
+        val cards = entries.map { entry -> buildCommentCard(entry, dp, isThreadMode) }
+        cards.forEachIndexed { idx, card ->
+            card.id = View.generateViewId()
+            listLayout.addView(card)
+        }
+        // Deterministic vertical focus chain inside ScrollView so focus NEVER escapes
+        cards.forEachIndexed { idx, card ->
+            card.nextFocusLeftId = card.id
+            card.nextFocusRightId = card.id
+            card.nextFocusUpId = if (idx > 0) cards[idx - 1].id else topAnchorId
+            card.nextFocusDownId = if (idx < cards.lastIndex) cards[idx + 1].id else R.id.button_comment_next_page
+        }
+        rootView.findViewById<View>(topAnchorId)?.nextFocusDownId = cards.first().id
+        if (!isThreadMode) {
+            rootView.findViewById<View>(R.id.button_comment_new)?.nextFocusDownId = cards.first().id
+        }
+        prevBtn?.nextFocusUpId = cards.last().id
+        nextBtn?.nextFocusUpId = cards.last().id
+        prevBtn?.nextFocusDownId = prevBtn?.id ?: View.NO_ID
+        nextBtn?.nextFocusDownId = nextBtn?.id ?: View.NO_ID
+        cards.first().requestFocus()
+    }
 
     private fun formatRelativeTime(ctimeSec: Long): String {
         val diff = (System.currentTimeMillis() / 1000L - ctimeSec).coerceAtLeast(0L)
@@ -465,43 +693,6 @@ class VideoPlayerFragment : Fragment() {
                 val totalCount = data?.optJSONObject("page")?.optInt("count", 0) ?: 0
                 val totalPages = ((totalCount + 19) / 20).coerceAtLeast(1)
 
-                fun parseReplyObj(r: JSONObject, pinned: Boolean): CommentEntry? {
-                    val member = r.optJSONObject("member")
-                    val content = r.optJSONObject("content")
-                    val msg = content?.optString("message").orEmpty()
-                    if (msg.isEmpty()) return null
-                    val pics = mutableListOf<String>()
-                    val picArr = content?.optJSONArray("pictures")
-                    if (picArr != null) {
-                        for (k in 0 until picArr.length().coerceAtMost(3)) {
-                            val src = picArr.optJSONObject(k)?.optString("img_src").orEmpty()
-                            if (src.isNotEmpty()) pics.add(src)
-                        }
-                    }
-                    val subs = mutableListOf<Pair<String, String>>()
-                    val subArr = r.optJSONArray("replies")
-                    if (subArr != null) {
-                        for (k in 0 until subArr.length().coerceAtMost(2)) {
-                            val sr = subArr.optJSONObject(k) ?: continue
-                            val sName = sr.optJSONObject("member")?.optString("uname").orEmpty()
-                            val sMsg = sr.optJSONObject("content")?.optString("message").orEmpty()
-                            if (sMsg.isNotEmpty()) subs.add(sName to sMsg)
-                        }
-                    }
-                    return CommentEntry(
-                        author = member?.optString("uname").orEmpty(),
-                        avatar = member?.optString("avatar").orEmpty(),
-                        level = member?.optJSONObject("level_info")?.optInt("current_level", 0) ?: 0,
-                        isTop = pinned,
-                        ctime = r.optLong("ctime", 0L),
-                        likes = r.optInt("like", 0),
-                        message = msg,
-                        pictures = pics,
-                        subReplies = subs,
-                        subReplyCount = r.optInt("rcount", subs.size)
-                    )
-                }
-
                 val parsed = mutableListOf<CommentEntry>()
                 if (commentPage == 1 && upperTop != null) {
                     parseReplyObj(upperTop, true)?.let { parsed.add(it) }
@@ -514,17 +705,10 @@ class VideoPlayerFragment : Fragment() {
                 }
 
                 handler.post {
-                    if (!isAdded) return@post
+                    if (!isAdded || activeThreadRoot != null) return@post
                     titleTv?.text = "${totalCount}条回复"
-                    listLayout.removeAllViews()
-                    if (parsed.isEmpty()) {
-                        listLayout.addView(makeCommentMessage("暂无评论"))
-                    } else {
-                        val dp = resources.displayMetrics.density
-                        parsed.forEach { entry ->
-                            listLayout.addView(buildCommentCard(entry, dp))
-                        }
-                    }
+                    renderCommentCards(parsed, isThreadMode = false, topAnchorId = R.id.button_comment_hot)
+                    root.findViewById<ScrollView>(R.id.scroll_comments)?.scrollTo(0, 0)
                     pager?.visibility = View.VISIBLE
                     pageInfo?.text = "$commentPage / $totalPages"
                 }
@@ -538,7 +722,7 @@ class VideoPlayerFragment : Fragment() {
         }.start()
     }
 
-    private fun buildCommentCard(entry: CommentEntry, dp: Float): View {
+    private fun buildCommentCard(entry: CommentEntry, dp: Float, isThreadMode: Boolean): View {
         val ctx = requireContext()
         val normalBg = GradientDrawable().apply {
             setColor(Color.parseColor("#99282C38"))
@@ -566,6 +750,17 @@ class VideoPlayerFragment : Fragment() {
             setOnFocusChangeListener { v, hasFocus ->
                 v.background = if (hasFocus) focusBg else normalBg
             }
+            setOnClickListener {
+                when {
+                    !isThreadMode && entry.subReplyCount > 0 && entry.rpid > 0L -> {
+                        threadPage = 1
+                        loadCommentThread(entry)
+                    }
+                    entry.pictures.isNotEmpty() -> {
+                        showFullImageDialog(entry.pictures.first())
+                    }
+                }
+            }
         }
 
         // Header row: Avatar + Name + LV badge + Top badge + Relative time
@@ -577,14 +772,9 @@ class VideoPlayerFragment : Fragment() {
         val avatarIv = ImageView(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(avatarSize, avatarSize)
         }
-        val normAvatar = when {
-            entry.avatar.startsWith("//") -> "https:${entry.avatar}"
-            entry.avatar.startsWith("http://") -> entry.avatar.replaceFirst("http://", "https://")
-            else -> entry.avatar
-        }
-        if (normAvatar.isNotEmpty()) {
+        if (entry.avatar.isNotEmpty()) {
             Glide.with(this)
-                .load(normAvatar)
+                .load(biliGlideUrl(entry.avatar))
                 .apply(RequestOptions.circleCropTransform())
                 .placeholder(R.mipmap.default_avatar)
                 .into(avatarIv)
@@ -671,9 +861,13 @@ class VideoPlayerFragment : Fragment() {
                     layoutParams = LinearLayout.LayoutParams(thumbW, thumbH).apply {
                         marginEnd = (8f * dp).toInt()
                     }
+                    setOnClickListener { showFullImageDialog(picUrl) }
                 }
-                val normPic = if (picUrl.startsWith("http://")) picUrl.replaceFirst("http://", "https://") else picUrl
-                Glide.with(this).load(normPic).centerCrop().into(iv)
+                Glide.with(this)
+                    .load(biliGlideUrl(picUrl))
+                    .placeholder(R.drawable.video_placeholder_bg)
+                    .centerCrop()
+                    .into(iv)
                 imgRow.addView(iv)
             }
             card.addView(imgRow)
@@ -715,9 +909,14 @@ class VideoPlayerFragment : Fragment() {
             card.addView(subBox)
         }
 
-        // Footer likes
+        // Footer likes + hint
+        val hintText = when {
+            !isThreadMode && entry.subReplyCount > 0 -> "👍 ${entry.likes}   ·   按确定键查看全部回复"
+            entry.pictures.isNotEmpty() -> "👍 ${entry.likes}   ·   按确定键查看大图"
+            else -> "👍 ${entry.likes}"
+        }
         val likeTv = TextView(ctx).apply {
-            text = "👍 ${entry.likes}"
+            text = hintText
             textSize = 12f
             setTextColor(Color.parseColor("#AAFFFFFF"))
             setPadding(0, (4f * dp).toInt(), 0, 0)
@@ -854,8 +1053,13 @@ class VideoPlayerFragment : Fragment() {
                             if (!owner.mid.isNullOrEmpty()) currentUpMid = owner.mid
                             if (!owner.face.isNullOrEmpty()) currentUpFace = owner.face
                         }
+                        currentViewCount = viewInfo.stat?.view ?: 0L
+                        currentPubDate = viewInfo.pubdate
                         playerView.controller.textTitle.text = currentTitle
-                        playerView.controller.textSubTitle.text = currentUpName
+                        updatePlayerSubtitle()
+                        if (currentCid > 0L) {
+                            fetchWatchingNumber()
+                        }
                     }
                     if (autoPlayIfMissingCid) {
                         if (currentCid > 0L) {
@@ -874,6 +1078,39 @@ class VideoPlayerFragment : Fragment() {
                 }
             }
         )
+    }
+
+    private fun fetchWatchingNumber() {
+        if (currentCid <= 0L) return
+        networkManager.getWatchingNumber(
+            currentAid.takeIf { it > 0L },
+            currentBvid.takeIf { it.isNotEmpty() },
+            currentCid,
+            object : NetResultCallback<BaseResponse<WatchingTotalNumberModel>> {
+                override fun onResponse(response: BaseResponse<WatchingTotalNumberModel>?) {
+                    if (!isAdded) return
+                    val total = response?.data?.total.orEmpty()
+                    if (total.isNotEmpty()) {
+                        currentWatchingTotal = total
+                        updatePlayerSubtitle()
+                    }
+                }
+
+                override fun onFailure(th: Throwable?) {}
+            }
+        )
+    }
+
+    private fun updatePlayerSubtitle() {
+        val parts = mutableListOf<String>()
+        if (currentUpName.isNotEmpty()) parts.add(currentUpName)
+        if (currentViewCount > 0L) parts.add("${VideoGridAdapter.formatCount(currentViewCount)}次观看")
+        if (currentPubDate > 0L) {
+            val fmt = SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(currentPubDate * 1000L))
+            parts.add("发布于: $fmt")
+        }
+        if (currentWatchingTotal.isNotEmpty()) parts.add("${currentWatchingTotal}人正在看")
+        playerView.controller.textSubTitle.text = parts.joinToString(" · ")
     }
 
     private fun loadVideoPlayUrl(aid: Long?, bvid: String?, cid: Long) {
@@ -1069,11 +1306,15 @@ class VideoPlayerFragment : Fragment() {
             }
         }
 
-        // When comments panel is visible: let D-Pad & ENTER navigate comments freely; BACK closes panel
+        // When comments panel is visible: BACK exits thread first, then closes panel
         if (comments?.visibility == View.VISIBLE) {
             return if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                comments.visibility = View.GONE
-                ctrl.show()
+                if (activeThreadRoot != null) {
+                    exitCommentThread()
+                } else {
+                    comments.visibility = View.GONE
+                    ctrl.show()
+                }
                 true
             } else {
                 false
