@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left antenna -->
+    <path
+        android:pathData="M36,27 L46,37"
+        android:strokeWidth="4.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- Right antenna -->
+    <path
+        android:pathData="M72,27 L62,37"
+        android:strokeWidth="4.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- TV body rounded rectangle -->
+    <path
+        android:pathData="M30,37 H78 A8,8 0 0,1 86,45 V71 A8,8 0 0,1 78,79 H30 A8,8 0 0,1 22,71 V45 A8,8 0 0,1 30,37 Z"
+        android:strokeWidth="4.5"
+        android:strokeColor="#FFFFFFFF"
+        android:fillColor="#22FFFFFF" />
+    <!-- Play triangle inside TV -->
+    <path
+        android:pathData="M48,49 L66,58 L48,67 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

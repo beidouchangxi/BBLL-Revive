@@ -1,8 +1,10 @@
 package com.xx.blbl.ui.adapter
 
+import android.graphics.Outline
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.recyclerview.widget.RecyclerView
@@ -44,7 +46,15 @@ class VideoGridAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.cell_video, parent, false)
-        return VH(view)
+        val vh = VH(view)
+        val radiusPx = 8f * parent.resources.displayMetrics.density
+        vh.image.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: Outline) {
+                outline.setRoundRect(0, 0, v.width, v.height, radiusPx)
+            }
+        }
+        vh.image.clipToOutline = true
+        return vh
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {

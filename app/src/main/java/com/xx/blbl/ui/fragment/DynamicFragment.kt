@@ -1,5 +1,6 @@
 package com.xx.blbl.ui.fragment
 
+import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -215,13 +216,23 @@ class DynamicFragment : Fragment() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val entry = items[position]
+            val isActive = (position == selectedPos)
             holder.name.text = entry.name
-            holder.indicator.visibility = if (position == selectedPos) View.VISIBLE else View.INVISIBLE
-            holder.clickView.isSelected = (position == selectedPos)
+            holder.indicator.visibility = if (isActive) View.VISIBLE else View.INVISIBLE
+            holder.clickView.isSelected = false
+            holder.name.setTextColor(
+                when {
+                    isActive -> Color.parseColor("#FFFF80AB")
+                    entry.uid == null -> Color.WHITE
+                    else -> Color.parseColor("#DDFFFFFF")
+                }
+            )
 
             if (entry.uid == null) {
                 holder.avatar.setImageResource(R.drawable.tab_dynamic)
+                holder.avatar.setColorFilter(if (isActive) Color.parseColor("#FFFF80AB") else Color.WHITE)
             } else {
+                holder.avatar.clearColorFilter()
                 val url = when {
                     entry.avatarUrl.isNullOrEmpty() -> ""
                     entry.avatarUrl.startsWith("//") -> "https:${entry.avatarUrl}"

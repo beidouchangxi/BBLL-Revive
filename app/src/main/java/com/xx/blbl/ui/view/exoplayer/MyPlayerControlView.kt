@@ -105,6 +105,23 @@ class MyPlayerControlView @JvmOverloads constructor(
         positionView = findViewById(R.id.exo_position)
         durationView = findViewById(R.id.exo_duration)
 
+        // Hide unused buttons by default to keep TV control bar clean & match original BBLL
+        listOf(
+            buttonPrevious, buttonNext, buttonComment, buttonRewind, buttonFastForward,
+            buttonChooseEpisode, buttonMore, buttonUpInfo, buttonSubtitle,
+            buttonRelated, buttonRepeat, buttonLiveSettings
+        ).forEach { it.visibility = View.GONE }
+
+        // Deterministic left/right/up/down focus chain so focus never vanishes
+        val visibleButtons = listOf(buttonPlay, buttonDmSwitch, buttonSettings, buttonClose)
+        visibleButtons.forEachIndexed { idx, btn ->
+            btn.nextFocusLeftId = if (idx > 0) visibleButtons[idx - 1].id else btn.id
+            btn.nextFocusRightId = if (idx < visibleButtons.lastIndex) visibleButtons[idx + 1].id else btn.id
+            btn.nextFocusUpId = R.id.exo_progress
+            btn.nextFocusDownId = btn.id
+        }
+        timeBar.nextFocusDownId = buttonPlay.id
+
         buttonPlay.setOnClickListener {
             val p = player ?: return@setOnClickListener
             if (p.isPlaying) p.pause() else p.play()
