@@ -124,6 +124,7 @@ class SearchFragment : Fragment() {
                         title = cleanTitle,
                         coverUrl = s.pic.orEmpty(),
                         upName = s.author.orEmpty(),
+                        pubTimeText = VideoGridAdapter.formatRelativeTime(s.pubdate),
                         playCountText = VideoGridAdapter.formatCount(s.play),
                         danmakuText = VideoGridAdapter.formatCount(s.video_review),
                         durationText = s.duration.orEmpty(),

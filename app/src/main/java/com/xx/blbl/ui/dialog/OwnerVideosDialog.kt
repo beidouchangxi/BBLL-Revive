@@ -197,6 +197,7 @@ class OwnerVideosDialog(
                         title = v.title.orEmpty(),
                         coverUrl = if (!v.pic.isNullOrEmpty()) v.pic else v.cover.orEmpty(),
                         upName = v.owner?.name.orEmpty().ifEmpty { upName },
+                        pubTimeText = VideoGridAdapter.formatRelativeTime(if (v.pubdate > 0L) v.pubdate else v.pub_time),
                         playCountText = VideoGridAdapter.formatCount(v.stat?.view ?: 0L),
                         danmakuText = VideoGridAdapter.formatCount(v.stat?.danmaku ?: 0L),
                         durationText = VideoGridAdapter.formatDuration(v.duration),

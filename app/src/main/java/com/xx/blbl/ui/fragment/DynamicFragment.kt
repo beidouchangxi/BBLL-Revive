@@ -206,6 +206,7 @@ class DynamicFragment : Fragment() {
         title = this.title.orEmpty(),
         coverUrl = if (!this.pic.isNullOrEmpty()) this.pic else this.cover.orEmpty(),
         upName = this.owner?.name.orEmpty(),
+        pubTimeText = VideoGridAdapter.formatRelativeTime(if (this.pubdate > 0L) this.pubdate else this.pub_time),
         playCountText = VideoGridAdapter.formatCount(this.stat?.view ?: 0L),
         danmakuText = VideoGridAdapter.formatCount(this.stat?.danmaku ?: 0L),
         durationText = VideoGridAdapter.formatDuration(this.duration),

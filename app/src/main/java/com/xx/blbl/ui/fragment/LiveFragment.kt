@@ -177,8 +177,8 @@ class LiveFragment : Fragment() {
         private fun loadRooms(append: Boolean) {
             loading = true
             networkManager.getLiveCategoryDetailList(
-                parentAreaId,
                 0L,
+                parentAreaId,
                 page,
                 object : NetResultCallback<BaseResponse<LiveCategoryDetailListWrapper>> {
                     override fun onResponse(response: BaseResponse<LiveCategoryDetailListWrapper>?) {
@@ -204,9 +204,11 @@ class LiveFragment : Fragment() {
                         if (!isAdded) return
                         if (!append && parentAreaId == 0L) {
                             loadFallbackRecommendRooms()
+                        } else if (append) {
+                            hasMore = false
                         } else {
                             recyclerView.animate().alpha(1f).translationY(0f).setDuration(150L).start()
-                            Toast.makeText(requireContext(), "加载直播失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(requireContext(), "加载直播失败，请稍后重试", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

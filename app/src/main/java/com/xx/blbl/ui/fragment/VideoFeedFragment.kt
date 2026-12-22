@@ -221,6 +221,7 @@ class VideoFeedFragment : Fragment() {
                             title = h.title.orEmpty(),
                             coverUrl = h.cover.orEmpty(),
                             upName = h.author_name.orEmpty(),
+                            pubTimeText = VideoGridAdapter.formatRelativeTime(h.view_at),
                             durationText = VideoGridAdapter.formatDuration(h.duration),
                             bvid = h.history?.bvid.orEmpty(),
                             aid = h.history?.oid ?: 0L,
@@ -261,6 +262,7 @@ class VideoFeedFragment : Fragment() {
                                         title = m.title.orEmpty(),
                                         coverUrl = m.cover.orEmpty(),
                                         upName = m.author_name.orEmpty(),
+                                        pubTimeText = VideoGridAdapter.formatRelativeTime(m.fav_time),
                                         durationText = VideoGridAdapter.formatDuration(m.duration),
                                         bvid = m.bvid.orEmpty(),
                                         aid = m.history?.oid ?: 0L
@@ -390,6 +392,7 @@ class VideoFeedFragment : Fragment() {
         title = this.title.orEmpty(),
         coverUrl = if (!this.pic.isNullOrEmpty()) this.pic else this.cover.orEmpty(),
         upName = this.owner?.name.orEmpty(),
+        pubTimeText = VideoGridAdapter.formatRelativeTime(if (this.pubdate > 0L) this.pubdate else this.pub_time),
         playCountText = VideoGridAdapter.formatCount(this.stat?.view ?: 0L),
         danmakuText = VideoGridAdapter.formatCount(this.stat?.danmaku ?: 0L),
         durationText = VideoGridAdapter.formatDuration(this.duration),

@@ -854,6 +854,7 @@ public final class NetworkManager {
         Intrinsics.checkNotNullParameter(callback, "callback");
         HashMap<String, String> map = new HashMap<>();
         map.put("id", String.valueOf(j7));
+        map.put("type", "0");
         this.netService.getLiveChatRoomUrlWithWbi(this.wbiGenerator.generatorWbi(map, this.wbiImageKey, this.wbiSubKey)).enqueue(new Callback<BaseResponse<ChatRoomWrapper>>() { // from class: com.xx.blbl.network.NetworkManager.getLiveChatRoomUrl.1
             @Override // retrofit2.Callback
             public void onFailure(Call<BaseResponse<ChatRoomWrapper>> call, Throwable t7) {

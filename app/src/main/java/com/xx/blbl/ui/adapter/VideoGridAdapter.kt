@@ -10,12 +10,16 @@ import androidx.appcompat.widget.AppCompatTextView
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.xx.blbl.R
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 data class MediaCardItem(
     val title: String,
     val coverUrl: String,
     val upName: String,
+    val pubTimeText: String = "",
     val playCountText: String = "",
     val danmakuText: String = "",
     val durationText: String = "",
@@ -64,7 +68,11 @@ class VideoGridAdapter(
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = items[position]
         holder.title.text = item.title
-        holder.owner.text = item.upName
+        holder.owner.text = if (item.pubTimeText.isNotEmpty() && item.upName.isNotEmpty()) {
+            "${item.upName} · ${item.pubTimeText}"
+        } else {
+            item.upName.ifEmpty { item.pubTimeText }
+        }
         holder.playCount.text = item.playCountText
         holder.danmakuCount.text = item.danmakuText
         holder.duration.text = item.durationText
@@ -114,6 +122,19 @@ class VideoGridAdapter(
             val s = sec % 60
             return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
             else String.format(Locale.US, "%02d:%02d", m, s)
+        }
+
+        fun formatRelativeTime(epochSec: Long): String {
+            if (epochSec <= 0L) return ""
+            val nowSec = System.currentTimeMillis() / 1000L
+            val diff = nowSec - epochSec
+            if (diff < 60L) return "刚刚"
+            if (diff < 3600L) return "${diff / 60L}分钟前"
+            if (diff < 86400L) return "${diff / 3600L}小时前"
+            val nowCal = Calendar.getInstance()
+            val itemCal = Calendar.getInstance().apply { timeInMillis = epochSec * 1000L }
+            val pattern = if (nowCal.get(Calendar.YEAR) == itemCal.get(Calendar.YEAR)) "MM-dd" else "yyyy-MM-dd"
+            return SimpleDateFormat(pattern, Locale.CHINA).format(Date(epochSec * 1000L))
         }
     }
 }

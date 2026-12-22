@@ -154,11 +154,14 @@ public class WebSocketEcho extends WebSocketListener {
         this.client = new OkHttpClient.Builder()
             .readTimeout(0L, TimeUnit.MILLISECONDS)
             .build();
-        Request request = new Request.Builder()
+        Request.Builder reqBuilder = new Request.Builder()
             .url(url)
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-            .header("Origin", "https://live.bilibili.com")
-            .build();
+            .header("Origin", "https://live.bilibili.com");
+        if (!this.buvid.isEmpty()) {
+            reqBuilder.header("Cookie", "buvid3=" + this.buvid);
+        }
+        Request request = reqBuilder.build();
         this.handler = new Handler(Looper.getMainLooper());
         this.heartBeatRunnable = () -> {
             if (this.wSocket != null) {
@@ -199,7 +202,8 @@ public class WebSocketEcho extends WebSocketListener {
     public void onOpen(WebSocket webSocket, Response response) {
         try {
             JSONObject auth = new JSONObject();
-            auth.put("uid", this.userId != null ? this.userId : 0L);
+            long effectiveUid = (!this.token.isEmpty() && this.userId != null) ? this.userId : 0L;
+            auth.put("uid", effectiveUid);
             auth.put("roomid", this.roomId != null ? this.roomId : 0L);
             auth.put("protover", 2);
             auth.put("platform", "web");

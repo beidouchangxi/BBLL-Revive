@@ -385,8 +385,9 @@ class SettingsFragment : Fragment() {
                     val opts = (30..55).toList()
                     val cur = PrefUtil.getInt(ctx, "dmFontSize", 43).coerceIn(30, 55)
                     showOptionDialog("弹幕字体大小", opts.map { it.toString() }, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putInt(ctx, "dmFontSize", opts[idx])
-                        PrefUtil.putFloat(ctx, "dmTextScale", opts[idx] / 43f)
+                        val size = opts[idx]
+                        PrefUtil.putInt(ctx, "dmFontSize", size)
+                        PrefUtil.putFloat(ctx, "dmTextScale", dmFontSizeToScale(size))
                         refreshRow(pos)
                     }
                 },
@@ -521,5 +522,57 @@ class SettingsFragment : Fragment() {
         }
 
         override fun getItemCount(): Int = rows.size
+    }
+
+    companion object {
+        /**
+         * Exact original BBLL mapping from dmFontSize (30..55) to AkDanmaku textSizeScale.
+         */
+        fun dmFontSizeToScale(size: Int): Float = when (size) {
+            30 -> 0.55f
+            31 -> 0.60f
+            32 -> 0.65f
+            33 -> 0.70f
+            34 -> 0.75f
+            35 -> 0.80f
+            36 -> 0.85f
+            37 -> 0.90f
+            38 -> 0.95f
+            39 -> 1.00f
+            40 -> 1.14f
+            41 -> 1.30f
+            42 -> 1.40f
+            43 -> 1.50f
+            44 -> 1.60f
+            45 -> 1.70f
+            46 -> 1.80f
+            47 -> 2.00f
+            48 -> 2.10f
+            49 -> 2.20f
+            50 -> 2.30f
+            51 -> 2.40f
+            52 -> 2.50f
+            53 -> 2.60f
+            54 -> 2.70f
+            55 -> 2.80f
+            else -> if (size < 30) 0.55f else 2.80f
+        }
+
+        fun dmSpeedToDurationMs(speed: Int): Long = when (speed) {
+            1 -> 6200L
+            2 -> 5200L
+            3 -> 4500L
+            4 -> 3800L
+            5 -> 3200L
+            else -> 3800L
+        }
+
+        fun dmAreaToScreenPart(area: String): Float = when (area) {
+            "1/4" -> 0.25f
+            "1/2" -> 0.50f
+            "3/4" -> 0.75f
+            "全屏" -> 1.00f
+            else -> 0.25f
+        }
     }
 }

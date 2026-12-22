@@ -182,7 +182,7 @@ class MyPlayerControlView @JvmOverloads constructor(
             buttonRelated, buttonRepeat
         ).forEach { it.visibility = View.GONE }
 
-        val liveButtons = listOf(buttonPlay, buttonDmSwitch, buttonLiveSettings, buttonUpInfo, buttonClose)
+        val liveButtons = listOf(buttonPlay, buttonDmSwitch, buttonUpInfo, buttonLiveSettings, buttonClose)
         liveButtons.forEach { it.visibility = View.VISIBLE }
         liveButtons.forEachIndexed { idx, btn ->
             btn.nextFocusLeftId = if (idx > 0) liveButtons[idx - 1].id else btn.id
