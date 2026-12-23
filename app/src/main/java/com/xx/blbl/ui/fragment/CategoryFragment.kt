@@ -11,7 +11,9 @@ import androidx.viewpager.widget.ViewPager
 import com.google.android.material.tabs.TabLayout
 import com.xx.blbl.R
 
-class CategoryFragment : Fragment() {
+class CategoryFragment : Fragment(), com.xx.blbl.ui.view.Refreshable {
+
+    private lateinit var viewPager: ViewPager
 
     private val zones = listOf(
         "全站" to 0,
@@ -43,7 +45,7 @@ class CategoryFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val tabLayout = view.findViewById<TabLayout>(R.id.tabLayout)
-        val viewPager = view.findViewById<ViewPager>(R.id.viewPager)
+        viewPager = view.findViewById(R.id.viewPager)
 
         viewPager.adapter = object : FragmentStatePagerAdapter(
             childFragmentManager,
@@ -72,9 +74,13 @@ class CategoryFragment : Fragment() {
             override fun onTabSelected(tab: TabLayout.Tab?) {}
             override fun onTabUnselected(tab: TabLayout.Tab?) {}
             override fun onTabReselected(tab: TabLayout.Tab?) {
-                val pos = tab?.position ?: return
-                registeredFragments.get(pos)?.refresh()
+                refreshCurrentPage()
             }
         })
+    }
+
+    override fun refreshCurrentPage() {
+        if (!isAdded || !::viewPager.isInitialized) return
+        registeredFragments.get(viewPager.currentItem)?.refresh()
     }
 }

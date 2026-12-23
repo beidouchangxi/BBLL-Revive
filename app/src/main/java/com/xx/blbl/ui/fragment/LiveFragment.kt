@@ -25,7 +25,9 @@ import com.xx.blbl.ui.adapter.MediaCardItem
 import com.xx.blbl.ui.adapter.VideoGridAdapter
 import org.koin.android.ext.android.inject
 
-class LiveFragment : Fragment() {
+class LiveFragment : Fragment(), com.xx.blbl.ui.view.Refreshable {
+
+    private lateinit var viewPager: ViewPager
 
     private val areas = listOf(
         "推荐" to 0L,
@@ -51,7 +53,7 @@ class LiveFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val tabLayout = view.findViewById<TabLayout>(R.id.tabLayout)
-        val viewPager = view.findViewById<ViewPager>(R.id.viewPager)
+        viewPager = view.findViewById(R.id.viewPager)
 
         viewPager.adapter = object : FragmentStatePagerAdapter(
             childFragmentManager,
@@ -80,10 +82,14 @@ class LiveFragment : Fragment() {
             override fun onTabSelected(tab: TabLayout.Tab?) {}
             override fun onTabUnselected(tab: TabLayout.Tab?) {}
             override fun onTabReselected(tab: TabLayout.Tab?) {
-                val pos = tab?.position ?: return
-                registeredFragments.get(pos)?.refresh()
+                refreshCurrentPage()
             }
         })
+    }
+
+    override fun refreshCurrentPage() {
+        if (!isAdded || !::viewPager.isInitialized) return
+        registeredFragments.get(viewPager.currentItem)?.refresh()
     }
 
     class LiveCategoryFeedFragment : Fragment() {

@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootLayout: View
     private var lastBackPressMs = 0L
     private var pendingTabAfterLogin: TabBarView.Tab? = null
+    private var activeTab: TabBarView.Tab? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +83,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleTabSelection(tab: TabBarView.Tab) {
+        if (tab == activeTab && tab != TabBarView.Tab.AVATAR && tab != TabBarView.Tab.SETTING && tab != TabBarView.Tab.SEARCH) {
+            val current = supportFragmentManager.findFragmentById(R.id.container)
+            if (current is com.xx.blbl.ui.view.Refreshable) {
+                current.refreshCurrentPage()
+                return
+            }
+        }
+        if (tab != TabBarView.Tab.AVATAR) {
+            activeTab = tab
+        }
         when (tab) {
             TabBarView.Tab.SEARCH -> showMainFragment(SearchFragment())
             TabBarView.Tab.HOME -> showMainFragment(HomeFragment())

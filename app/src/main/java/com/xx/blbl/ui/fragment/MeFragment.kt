@@ -17,7 +17,9 @@ import com.xx.blbl.R
 import com.xx.blbl.ui.MainActivity
 import org.koin.android.ext.android.inject
 
-class MeFragment : Fragment() {
+class MeFragment : Fragment(), com.xx.blbl.ui.view.Refreshable {
+
+    private lateinit var viewPager: ViewPager
 
     private val appState: AppState by inject()
 
@@ -41,7 +43,7 @@ class MeFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         val avatarIv = view.findViewById<AppCompatImageView>(R.id.image_avatar)
         val tabLayout = view.findViewById<TabLayout>(R.id.tabLayout)
-        val viewPager = view.findViewById<ViewPager>(R.id.viewPager)
+        viewPager = view.findViewById(R.id.viewPager)
 
         val avatarUrl = when {
             appState.avatar.startsWith("//") -> "https:${appState.avatar}"
@@ -86,9 +88,13 @@ class MeFragment : Fragment() {
             override fun onTabSelected(tab: TabLayout.Tab?) {}
             override fun onTabUnselected(tab: TabLayout.Tab?) {}
             override fun onTabReselected(tab: TabLayout.Tab?) {
-                val pos = tab?.position ?: return
-                registeredFragments.get(pos)?.refresh()
+                refreshCurrentPage()
             }
         })
+    }
+
+    override fun refreshCurrentPage() {
+        if (!isAdded || !::viewPager.isInitialized) return
+        registeredFragments.get(viewPager.currentItem)?.refresh()
     }
 }

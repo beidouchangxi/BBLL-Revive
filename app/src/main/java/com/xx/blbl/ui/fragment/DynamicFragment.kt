@@ -29,7 +29,7 @@ import com.xx.blbl.ui.adapter.MediaCardItem
 import com.xx.blbl.ui.adapter.VideoGridAdapter
 import org.koin.android.ext.android.inject
 
-class DynamicFragment : Fragment() {
+class DynamicFragment : Fragment(), com.xx.blbl.ui.view.Refreshable {
 
     private val networkManager: NetworkManager by inject()
 
@@ -107,6 +107,19 @@ class DynamicFragment : Fragment() {
         // Initial entry: "全部动态"
         upAdapter.submitList(listOf(UpEntry(null, "全部动态", null)))
         loadFollowingUps()
+        loadVideos(append = false)
+    }
+
+    override fun refreshCurrentPage() {
+        if (!isAdded || !::rightRecycler.isInitialized) return
+        currentPage = 1
+        currentOffset = null
+        hasMore = true
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
+        rightRecycler.scrollToPosition(0)
+        if (selectedUid == null) {
+            loadFollowingUps()
+        }
         loadVideos(append = false)
     }
 
