@@ -127,7 +127,13 @@ class VideoFeedFragment : Fragment() {
                 override fun onResponse(response: BaseResponse<RecommendListDataModel<VideoModel>>?) {
                     loading = false
                     if (!isAdded) return
-                    val list = response?.data?.item.orEmpty().map { it.toCard() }
+                    val list = response?.data?.item.orEmpty()
+                        .filter { v ->
+                            !v.title.isNullOrBlank() &&
+                                (!v.bvid.isNullOrBlank() || v.aid > 0L || v.id > 0L) &&
+                                (!v.pic.isNullOrBlank() || !v.cover.isNullOrBlank())
+                        }
+                        .map { it.toCard() }
                     adapter.submitList(list, append)
                     animateListIn(append)
                 }
