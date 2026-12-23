@@ -106,6 +106,8 @@ class VideoPlayerFragment : Fragment() {
     private var currentPubDate: Long = 0L
     private var currentWatchingTotal: String = ""
     private var currentVideoDetail: VideoDetailModel? = null
+    private var relatedAdapter: com.xx.blbl.ui.adapter.VideoGridAdapter? = null
+    private var relatedLoaded: Boolean = false
     private var isLive: Boolean = false
     private var liveRoomId: Long = 0L
     private var liveQuality: Int = 10000
@@ -182,10 +184,12 @@ class VideoPlayerFragment : Fragment() {
             loadLiveStream(liveRoomId)
         } else if (currentCid > 0L) {
             loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
-            // Also fetch video detail in background for episodes, UP mid, and triple action
+            // Also fetch video detail & related videos in background for instant open
             loadVideoDetail(autoPlayIfMissingCid = false)
+            preloadRelatedVideos()
         } else if (currentBvid.isNotEmpty() || currentAid > 0L) {
             loadVideoDetail(autoPlayIfMissingCid = true)
+            preloadRelatedVideos()
         }
     }
 
@@ -1169,55 +1173,109 @@ class VideoPlayerFragment : Fragment() {
         setPadding(16, 24, 16, 24)
     }
 
-    private fun toggleRelatedVideos() {
-        val relatedContainer = view?.findViewById<View>(R.id.view_related) ?: return
-        if (relatedContainer.visibility == View.VISIBLE) {
-            relatedContainer.visibility = View.GONE
-            return
-        }
-        relatedContainer.visibility = View.VISIBLE
-        val rv = view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recyclerViewRelated) ?: return
+    private fun ensureRelatedAdapter(): com.xx.blbl.ui.adapter.VideoGridAdapter? {
+        relatedAdapter?.let { return it }
+        val relatedContainer = view?.findViewById<View>(R.id.view_related) ?: return null
+        val rv = view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recyclerViewRelated) ?: return null
         rv.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(
             requireContext(),
             androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL,
             false
         )
+        rv.setHasFixedSize(true)
+        rv.setItemViewCacheSize(10)
         val cardWidth = (resources.displayMetrics.widthPixels * 0.24f).toInt()
-        val relatedAdapter = com.xx.blbl.ui.adapter.VideoGridAdapter(itemWidthPx = cardWidth) { item ->
+        val adapter = com.xx.blbl.ui.adapter.VideoGridAdapter(itemWidthPx = cardWidth) { item ->
             relatedContainer.visibility = View.GONE
             (activity as? com.xx.blbl.ui.MainActivity)?.let { act ->
                 parentFragmentManager.popBackStack()
                 act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
             }
         }
-        rv.adapter = relatedAdapter
+        rv.adapter = adapter
+        relatedAdapter = adapter
+        return adapter
+    }
+
+    private fun preloadRelatedVideos() {
+        if (isLive || relatedLoaded) return
+        if (currentAid <= 0L && currentBvid.isEmpty()) return
+        val adapter = ensureRelatedAdapter() ?: return
         networkManager.getRelatedVideo(
             currentAid.takeIf { it > 0L },
             currentBvid.takeIf { it.isNotEmpty() },
             object : NetResultCallback<BaseResponse<List<VideoModel>>> {
                 override fun onResponse(response: BaseResponse<List<VideoModel>>?) {
                     if (!isAdded) return
-                    val cards = response?.data.orEmpty().map { v ->
-                        com.xx.blbl.ui.adapter.MediaCardItem(
-                            title = v.title.orEmpty(),
-                            coverUrl = if (!v.pic.isNullOrEmpty()) v.pic else v.cover.orEmpty(),
-                            upName = v.owner?.name.orEmpty(),
-                            pubTimeText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatRelativeTime(if (v.pubdate > 0L) v.pubdate else v.pub_time),
-                            playCountText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatCount(v.stat?.view ?: 0L),
-                            danmakuText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatCount(v.stat?.danmaku ?: 0L),
-                            durationText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatDuration(v.duration),
-                            bvid = v.bvid.orEmpty(),
-                            aid = v.aid,
-                            cid = v.cid
-                        )
+                    val cards = response?.data.orEmpty()
+                        .filter { !it.title.isNullOrBlank() }
+                        .map { v ->
+                            com.xx.blbl.ui.adapter.MediaCardItem(
+                                title = v.title.orEmpty(),
+                                coverUrl = if (!v.pic.isNullOrEmpty()) v.pic else v.cover.orEmpty(),
+                                upName = v.owner?.name.orEmpty(),
+                                pubTimeText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatRelativeTime(if (v.pubdate > 0L) v.pubdate else v.pub_time),
+                                playCountText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatCount(v.stat?.view ?: 0L),
+                                danmakuText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatCount(v.stat?.danmaku ?: 0L),
+                                durationText = com.xx.blbl.ui.adapter.VideoGridAdapter.formatDuration(v.duration),
+                                bvid = v.bvid.orEmpty(),
+                                aid = v.aid,
+                                cid = v.cid
+                            )
+                        }
+                    if (cards.isNotEmpty()) {
+                        relatedLoaded = true
+                        adapter.submitList(cards, false)
+                        // Pre-warm first 5 thumbnails into Glide cache so opening related bar is instant
+                        cards.take(5).forEach { c ->
+                            val raw = when {
+                                c.coverUrl.startsWith("//") -> "https:${c.coverUrl}"
+                                c.coverUrl.startsWith("http://") -> c.coverUrl.replaceFirst("http://", "https://")
+                                else -> c.coverUrl
+                            }
+                            if (raw.isNotEmpty()) {
+                                val thumb = if (raw.contains("hdslb.com") && !raw.contains("@")) "${raw}@672w_378h_1c.webp" else raw
+                                Glide.with(this@VideoPlayerFragment).load(thumb).override(672, 378).preload()
+                            }
+                        }
+                        val relatedContainer = view?.findViewById<View>(R.id.view_related)
+                        if (relatedContainer?.visibility == View.VISIBLE) {
+                            val rv = view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recyclerViewRelated)
+                            rv?.post { rv.getChildAt(0)?.requestFocus() }
+                        }
                     }
-                    relatedAdapter.submitList(cards, false)
-                    rv.post { rv.getChildAt(0)?.requestFocus() }
                 }
 
                 override fun onFailure(th: Throwable?) {}
             }
         )
+    }
+
+    private fun toggleRelatedVideos() {
+        val relatedContainer = view?.findViewById<View>(R.id.view_related) ?: return
+        if (relatedContainer.visibility == View.VISIBLE) {
+            relatedContainer.visibility = View.GONE
+            return
+        }
+        ensureRelatedAdapter()
+        relatedContainer.alpha = 0f
+        relatedContainer.translationY = 24f
+        relatedContainer.visibility = View.VISIBLE
+        relatedContainer.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(140L)
+            .withLayer()
+            .start()
+        val rv = view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recyclerViewRelated)
+        if (relatedLoaded) {
+            rv?.post {
+                rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                    ?: rv.getChildAt(0)?.requestFocus()
+            }
+        } else {
+            preloadRelatedVideos()
+        }
     }
 
     private fun openLiveQualitySettings() {
