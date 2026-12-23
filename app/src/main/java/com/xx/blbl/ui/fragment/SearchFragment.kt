@@ -556,12 +556,12 @@ class SearchFragment : Fragment() {
                 cornerRadius = 999f * dp
             }
             val tv = TextView(parent.context).apply {
-                textSize = 17f
+                textSize = 20f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.WHITE)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding((18f * dp).toInt(), (9f * dp).toInt(), (18f * dp).toInt(), (9f * dp).toInt())
+                setPadding((22f * dp).toInt(), (11f * dp).toInt(), (22f * dp).toInt(), (11f * dp).toInt())
                 isFocusable = true
                 isClickable = true
                 isLongClickable = (onLongClick != null)
@@ -569,7 +569,7 @@ class SearchFragment : Fragment() {
                 layoutParams = RecyclerView.LayoutParams(
                     RecyclerView.LayoutParams.WRAP_CONTENT,
                     RecyclerView.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, (5f * dp).toInt(), 0, (5f * dp).toInt()) }
+                ).apply { setMargins(0, (7f * dp).toInt(), 0, (7f * dp).toInt()) }
                 setOnFocusChangeListener { v, hasFocus ->
                     v.background = if (hasFocus) focusedBg else normalBg
                 }
