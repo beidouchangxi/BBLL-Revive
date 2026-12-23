@@ -29,16 +29,26 @@ data class MediaCardItem(
     val aid: Long = 0L,
     val cid: Long = 0L,
     val resumeSec: Long = 0L,
+    val seasonId: Long = 0L,
+    val extraId: String = "",
     val isLive: Boolean = false,
     val roomId: Long = 0L
 )
 
 class VideoGridAdapter(
     private val itemWidthPx: Int = 0,
+    private val onLongClick: ((MediaCardItem, Int) -> Boolean)? = null,
     private val onClick: (MediaCardItem) -> Unit
 ) : RecyclerView.Adapter<VideoGridAdapter.VH>() {
 
     private val items = mutableListOf<MediaCardItem>()
+
+    fun removeItemAt(position: Int) {
+        if (position in items.indices) {
+            items.removeAt(position)
+            notifyItemRemoved(position)
+        }
+    }
 
     fun submitList(newItems: List<MediaCardItem>, append: Boolean = false) {
         if (!append) {
@@ -106,6 +116,15 @@ class VideoGridAdapter(
             .into(holder.image)
 
         holder.clickView.setOnClickListener { onClick(item) }
+        holder.clickView.isLongClickable = (onLongClick != null)
+        if (onLongClick != null) {
+            holder.clickView.setOnLongClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) onLongClick.invoke(items[pos], pos) else false
+            }
+        } else {
+            holder.clickView.setOnLongClickListener(null)
+        }
         holder.clickView.setOnFocusChangeListener { v, hasFocus ->
             val scale = if (hasFocus) 1.05f else 1.0f
             v.animate().scaleX(scale).scaleY(scale).setDuration(90).withLayer().start()

@@ -1,20 +1,37 @@
 package com.xx.blbl.ui.fragment
 
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.xx.blbl.AppState
 import com.xx.blbl.R
+import com.xx.blbl.model.series.FollowSeriesResult
 import com.xx.blbl.model.video.VideoModel
 import com.xx.blbl.network.NetResultCallback
 import com.xx.blbl.network.NetworkManager
 import com.xx.blbl.network.response.*
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 import com.xx.blbl.ui.MainActivity
 import com.xx.blbl.ui.adapter.MediaCardItem
 import com.xx.blbl.ui.adapter.VideoGridAdapter
@@ -62,7 +79,18 @@ class VideoFeedFragment : Fragment() {
         recyclerView.setHasFixedSize(true)
         recyclerView.setItemViewCacheSize(16)
 
-        adapter = VideoGridAdapter { item ->
+        val supportsDelete = feedType == FeedType.HISTORY ||
+            feedType == FeedType.FAVORITE ||
+            feedType == FeedType.FOLLOWING_BANGUMI ||
+            feedType == FeedType.FOLLOWING_CINEMA ||
+            feedType == FeedType.LATER_WATCH
+
+        adapter = VideoGridAdapter(
+            onLongClick = if (supportsDelete) { item, pos ->
+                showDeleteConfirmDialog(item, pos)
+                true
+            } else null
+        ) { item ->
             val act = activity as? MainActivity ?: return@VideoGridAdapter
             if (item.isLive) {
                 act.openLivePlayer(item.roomId, item.title, item.upName)
@@ -90,28 +118,14 @@ class VideoFeedFragment : Fragment() {
     fun refresh() {
         if (!isAdded || loading) return
         page = 1
-        recyclerView.animate().cancel()
-        recyclerView.animate()
-            .alpha(0.12f)
-            .setDuration(120L)
-            .withEndAction {
-                if (!isAdded) return@withEndAction
-                recyclerView.scrollToPosition(0)
-                loadData(append = false)
-            }
-            .start()
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
+        recyclerView.scrollToPosition(0)
+        loadData(append = false)
     }
 
     private fun animateListIn(append: Boolean) {
         if (!append && isAdded) {
-            recyclerView.animate().cancel()
-            recyclerView.alpha = 0f
-            recyclerView.translationY = 18f
-            recyclerView.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(220L)
-                .start()
+            com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
         }
     }
 
@@ -240,7 +254,8 @@ class VideoFeedFragment : Fragment() {
                             bvid = h.history?.bvid.orEmpty(),
                             aid = h.history?.oid ?: 0L,
                             cid = h.history?.cid ?: 0L,
-                            resumeSec = resume
+                            resumeSec = resume,
+                            extraId = "archive_${h.history?.oid ?: h.kid}"
                         )
                     }
                     adapter.submitList(list, false)
@@ -311,7 +326,8 @@ class VideoFeedFragment : Fragment() {
                             coverUrl = s.horizontal_cover_16_9.orEmpty().ifEmpty { s.cover.orEmpty() },
                             upName = s.progress.orEmpty().ifEmpty { s.new_ep?.index_show.orEmpty() },
                             durationText = s.badge.orEmpty(),
-                            aid = s.first_ep
+                            aid = s.first_ep,
+                            seasonId = s.season_id
                         )
                     }
                     adapter.submitList(list, append)
@@ -334,7 +350,8 @@ class VideoFeedFragment : Fragment() {
                             coverUrl = s.horizontal_cover_16_9.orEmpty().ifEmpty { s.cover.orEmpty() },
                             upName = s.progress.orEmpty().ifEmpty { s.new_ep?.index_show.orEmpty() },
                             durationText = s.badge.orEmpty(),
-                            aid = s.first_ep
+                            aid = s.first_ep,
+                            seasonId = s.season_id
                         )
                     }
                     adapter.submitList(list, append)
@@ -416,9 +433,171 @@ class VideoFeedFragment : Fragment() {
         cid = this.cid
     )
 
+    private fun showDeleteConfirmDialog(item: MediaCardItem, position: Int) {
+        val ctx = context ?: return
+        val dp = resources.displayMetrics.density
+        val actionLabel = when (feedType) {
+            FeedType.HISTORY -> "删除历史记录"
+            FeedType.FAVORITE -> "移出收藏夹"
+            FeedType.FOLLOWING_BANGUMI -> "取消追番"
+            FeedType.FOLLOWING_CINEMA -> "取消追剧"
+            FeedType.LATER_WATCH -> "移出稍后观看"
+            else -> return
+        }
+        val dlg = Dialog(ctx)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F02A2D34"))
+                cornerRadius = 12f * dp
+            }
+            val p = (24f * dp).toInt()
+            setPadding(p, p, p, p)
+            layoutParams = ViewGroup.LayoutParams((460f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val titleTv = TextView(ctx).apply {
+            text = actionLabel
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        }
+        val msgTv = TextView(ctx).apply {
+            text = "确定要将「${item.title}」$actionLabel 吗？"
+            textSize = 15f
+            setTextColor(Color.parseColor("#CCFFFFFF"))
+            setPadding(0, (10f * dp).toInt(), 0, (18f * dp).toInt())
+        }
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        fun makeBtn(label: String, danger: Boolean): TextView = TextView(ctx).apply {
+            text = label
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            isFocusable = true
+            isClickable = true
+            setPadding((20f * dp).toInt(), (10f * dp).toInt(), (20f * dp).toInt(), (10f * dp).toInt())
+            val normal = GradientDrawable().apply {
+                setColor(Color.parseColor(if (danger) "#66E53935" else "#44FFFFFF"))
+                cornerRadius = 8f * dp
+            }
+            val focused = GradientDrawable().apply {
+                setColor(Color.parseColor(if (danger) "#FFE53935" else "#FF9575CD"))
+                cornerRadius = 8f * dp
+            }
+            background = normal
+            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focused else normal }
+        }
+        val cancelBtn = makeBtn("取消", danger = false).apply {
+            setOnClickListener { dlg.dismiss() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (12f * dp).toInt() }
+        }
+        val confirmBtn = makeBtn("确定", danger = true).apply {
+            setOnClickListener {
+                dlg.dismiss()
+                executeDeleteItem(item, position, actionLabel)
+            }
+        }
+        row.addView(cancelBtn)
+        row.addView(confirmBtn)
+        container.addView(titleTv)
+        container.addView(msgTv)
+        container.addView(row)
+        dlg.setContentView(container)
+        dlg.show()
+        confirmBtn.requestFocus()
+    }
+
+    private fun executeDeleteItem(item: MediaCardItem, position: Int, actionLabel: String) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        fun onSuccess() {
+            if (!isAdded) return
+            adapter.removeItemAt(position)
+            Toast.makeText(requireContext(), "已$actionLabel", Toast.LENGTH_SHORT).show()
+            if (adapter.itemCount > 0) {
+                val targetPos = position.coerceIn(0, adapter.itemCount - 1)
+                recyclerView.post {
+                    recyclerView.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+                        ?: recyclerView.getChildAt(0)?.requestFocus()
+                }
+            }
+        }
+
+        if (feedType == FeedType.FOLLOWING_BANGUMI || feedType == FeedType.FOLLOWING_CINEMA) {
+            if (item.seasonId <= 0L) return
+            networkManager.cancelFollowSeries(item.seasonId, object : NetResultCallback<Base2Response<FollowSeriesResult>> {
+                override fun onResponse(response: Base2Response<FollowSeriesResult>?) {
+                    if (!isAdded) return
+                    if (response != null && response.code == 0) {
+                        onSuccess()
+                    } else {
+                        Toast.makeText(requireContext(), response?.message ?: "操作失败", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    if (isAdded) Toast.makeText(requireContext(), "操作失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                }
+            })
+            return
+        }
+
+        val cookies = networkManager.cookiePersistor.loadAll()
+        val csrf = cookies.firstOrNull { it.name == "bili_jct" }?.value.orEmpty()
+        if (csrf.isEmpty()) {
+            Toast.makeText(requireContext(), "请先登录", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val cookieHeader = cookies.joinToString("; ") { "${it.name}=${it.value}" }
+        val (urlStr, formBody) = when (feedType) {
+            FeedType.HISTORY -> "https://api.bilibili.com/x/v2/history/delete" to "kid=${item.extraId}&csrf=$csrf"
+            FeedType.FAVORITE -> "https://api.bilibili.com/x/v3/fav/resource/batch-del" to "resources=${item.aid}:2&media_id=${appState.defaultFavoriteId}&csrf=$csrf"
+            FeedType.LATER_WATCH -> "https://api.bilibili.com/x/v2/history/toview/del" to "aid=${item.aid}&csrf=$csrf"
+            else -> return
+        }
+        Thread {
+            try {
+                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 6000
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                    setRequestProperty("User-Agent", networkManager.currentUA)
+                    setRequestProperty("Referer", "https://www.bilibili.com")
+                    setRequestProperty("Cookie", cookieHeader)
+                }
+                conn.outputStream.use { it.write(formBody.toByteArray(Charsets.UTF_8)) }
+                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
+                conn.disconnect()
+                val json = JSONObject(body)
+                val code = json.optInt("code", -1)
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    if (code == 0) {
+                        onSuccess()
+                    } else {
+                        Toast.makeText(requireContext(), json.optString("message", "操作失败 ($code)"), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    if (isAdded) Toast.makeText(requireContext(), "操作失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
+    }
+
     private fun showError(th: Throwable?) {
         if (!isAdded) return
-        recyclerView.animate().alpha(1f).translationY(0f).setDuration(150L).start()
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
         Toast.makeText(requireContext(), "加载失败: ${th?.message ?: "网络异常"}", Toast.LENGTH_SHORT).show()
     }
 

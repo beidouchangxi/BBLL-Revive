@@ -109,28 +109,14 @@ class SeriesLaneFragment : Fragment() {
         if (!isAdded || !::recyclerView.isInitialized) return
         nextCursor = 0L
         hasNext = true
-        recyclerView.animate().cancel()
-        recyclerView.animate()
-            .alpha(0.12f)
-            .setDuration(120L)
-            .withEndAction {
-                if (!isAdded) return@withEndAction
-                recyclerView.scrollToPosition(0)
-                loadInitial()
-            }
-            .start()
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
+        recyclerView.scrollToPosition(0)
+        loadInitial()
     }
 
     private fun animateIn() {
         if (!isAdded) return
-        recyclerView.animate().cancel()
-        recyclerView.alpha = 0f
-        recyclerView.translationY = 18f
-        recyclerView.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(220L)
-            .start()
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
     }
 
     private fun loadInitial() {

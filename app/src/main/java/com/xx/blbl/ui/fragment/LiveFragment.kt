@@ -151,28 +151,14 @@ class LiveFragment : Fragment() {
             if (!isAdded || loading) return
             page = 1
             hasMore = true
-            recyclerView.animate().cancel()
-            recyclerView.animate()
-                .alpha(0.12f)
-                .setDuration(120L)
-                .withEndAction {
-                    if (!isAdded) return@withEndAction
-                    recyclerView.scrollToPosition(0)
-                    loadRooms(append = false)
-                }
-                .start()
+            com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
+            recyclerView.scrollToPosition(0)
+            loadRooms(append = false)
         }
 
         private fun animateIn(append: Boolean) {
             if (!append && isAdded) {
-                recyclerView.animate().cancel()
-                recyclerView.alpha = 0f
-                recyclerView.translationY = 18f
-                recyclerView.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .setDuration(220L)
-                    .start()
+                com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
             }
         }
 

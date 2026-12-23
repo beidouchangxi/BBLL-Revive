@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.SoundEffectConstants
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
@@ -67,19 +68,12 @@ class DynamicFragment : Fragment() {
             currentPage = 1
             currentOffset = null
             hasMore = true
-            rightRecycler.animate().cancel()
-            rightRecycler.animate()
-                .alpha(0.12f)
-                .setDuration(120L)
-                .withEndAction {
-                    if (!isAdded) return@withEndAction
-                    rightRecycler.scrollToPosition(0)
-                    if (isRefresh && entry.uid == null) {
-                        loadFollowingUps()
-                    }
-                    loadVideos(append = false)
-                }
-                .start()
+            com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
+            rightRecycler.scrollToPosition(0)
+            if (isRefresh && entry.uid == null) {
+                loadFollowingUps()
+            }
+            loadVideos(append = false)
         }
         leftRecycler.adapter = upAdapter
 
@@ -194,14 +188,7 @@ class DynamicFragment : Fragment() {
     }
 
     private fun animateRightIn() {
-        rightRecycler.animate().cancel()
-        rightRecycler.alpha = 0f
-        rightRecycler.translationY = 18f
-        rightRecycler.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(220L)
-            .start()
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
     }
 
     private fun VideoModel.toCard(): MediaCardItem = MediaCardItem(
@@ -274,7 +261,7 @@ class DynamicFragment : Fragment() {
                 }
             }
 
-            holder.clickView.setOnKeyListener { _, keyCode, event ->
+            holder.clickView.setOnKeyListener { view, keyCode, event ->
                 if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
                 val pos = holder.bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION) return@setOnKeyListener false
@@ -282,6 +269,7 @@ class DynamicFragment : Fragment() {
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
                         val nextPos = pos + 1
                         if (nextPos < items.size) {
+                            view.playSoundEffect(SoundEffectConstants.NAVIGATION_DOWN)
                             focusPosition(nextPos)
                         }
                         true
@@ -289,6 +277,7 @@ class DynamicFragment : Fragment() {
                     KeyEvent.KEYCODE_DPAD_UP -> {
                         val prevPos = pos - 1
                         if (prevPos >= 0) {
+                            view.playSoundEffect(SoundEffectConstants.NAVIGATION_UP)
                             focusPosition(prevPos)
                         }
                         true

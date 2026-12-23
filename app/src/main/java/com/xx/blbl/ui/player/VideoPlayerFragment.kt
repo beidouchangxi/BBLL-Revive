@@ -132,8 +132,9 @@ class VideoPlayerFragment : Fragment() {
     private val handler = Handler(Looper.getMainLooper())
     private var pendingSeekTargetMs: Long = -1L
     private var pendingSeekDeltaSec: Int = 0
-    private var seekHudContainer: LinearLayout? = null
-    private var seekHudIcon: TextView? = null
+    private var seekHudContainer: FrameLayout? = null
+    private var seekHudRipple: View? = null
+    private var seekHudChevrons: List<TextView> = emptyList()
     private var seekHudDelta: TextView? = null
     private var seekHudTime: TextView? = null
     private val hideSeekHudRunnable = Runnable {
@@ -289,6 +290,11 @@ class VideoPlayerFragment : Fragment() {
 
     private fun initControls() {
         val ctrl = playerView.controller
+        ctrl.onVisibilityChange = { visible ->
+            if (!isLive && PrefUtil.getBoolean(requireContext(), "showBottomProgressBar", true)) {
+                bottomProgressBar.visibility = if (visible) View.GONE else View.VISIBLE
+            }
+        }
         ctrl.buttonDmSwitch.setImageResource(if (dmEnabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable)
         ctrl.buttonDmSwitch.setOnClickListener {
             dmEnabled = !dmEnabled
@@ -2188,84 +2194,139 @@ class VideoPlayerFragment : Fragment() {
         val root = view as? ViewGroup ?: return
         val ctx = requireContext()
         val dp = resources.displayMetrics.density
-        val hud = seekHudContainer ?: LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#CC1A1C24"))
-                cornerRadius = 18f * dp
-                setStroke((1.5f * dp).toInt(), Color.parseColor("#44FFFFFF"))
-            }
-            val padH = (28f * dp).toInt()
-            val padV = (18f * dp).toInt()
-            setPadding(padH, padV, padH, padV)
+        val halfW = (resources.displayMetrics.widthPixels * 0.44f).toInt()
+        val arcR = resources.displayMetrics.heightPixels * 0.55f
 
-            val icon = TextView(ctx).apply {
-                textSize = 26f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#FFFB7299"))
+        val hud = seekHudContainer ?: FrameLayout(ctx).apply {
+            clipChildren = true
+            val ripple = View(ctx).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#55FFFFFF"))
+                }
+                alpha = 0f
+                val sz = (240f * dp).toInt()
+                layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
+            }
+            addView(ripple)
+            seekHudRipple = ripple
+
+            val contentCol = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            }
+            val chevronRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
+            val chevrons = List(3) {
+                TextView(ctx).apply {
+                    textSize = 36f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    setPadding((4f * dp).toInt(), 0, (4f * dp).toInt(), 0)
+                    alpha = 0.35f
+                }
+            }
+            chevrons.forEach { chevronRow.addView(it) }
+            seekHudChevrons = chevrons
+
             val delta = TextView(ctx).apply {
-                textSize = 20f
+                textSize = 24f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
-                setPadding(0, (4f * dp).toInt(), 0, (4f * dp).toInt())
+                setPadding(0, (8f * dp).toInt(), 0, (4f * dp).toInt())
             }
             val time = TextView(ctx).apply {
-                textSize = 15f
-                setTextColor(Color.parseColor("#CCFFFFFF"))
+                textSize = 16f
+                setTextColor(Color.parseColor("#DDFFFFFF"))
                 gravity = Gravity.CENTER
             }
-            addView(icon)
-            addView(delta)
-            addView(time)
-            seekHudIcon = icon
+            contentCol.addView(chevronRow)
+            contentCol.addView(delta)
+            contentCol.addView(time)
+            addView(contentCol)
+
             seekHudDelta = delta
             seekHudTime = time
             seekHudContainer = this
             root.addView(
                 this,
                 FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER_VERTICAL or Gravity.END
-                ).apply {
-                    marginStart = (64f * dp).toInt()
-                    marginEnd = (64f * dp).toInt()
-                }
+                    halfW,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    Gravity.END
+                )
             )
         }
 
+        // Half-screen curved arc background (curved inner edge, flat outer edge — classic YouTube/BBLL style)
+        hud.background = GradientDrawable().apply {
+            setColor(Color.parseColor("#66000000"))
+            cornerRadii = if (forward) {
+                floatArrayOf(arcR, arcR, 0f, 0f, 0f, 0f, arcR, arcR)
+            } else {
+                floatArrayOf(0f, 0f, arcR, arcR, arcR, arcR, 0f, 0f)
+            }
+        }
         val lp = hud.layoutParams as? FrameLayout.LayoutParams
         if (lp != null) {
-            val desiredGravity = Gravity.CENTER_VERTICAL or (if (forward) Gravity.END else Gravity.START)
+            val desiredGravity = if (forward) Gravity.END else Gravity.START
             if (lp.gravity != desiredGravity) {
                 lp.gravity = desiredGravity
                 hud.layoutParams = lp
             }
         }
-        seekHudIcon?.text = if (forward) "» » »" else "« « «"
+
+        val arrowChar = if (forward) "▸" else "◂"
+        seekHudChevrons.forEach { it.text = arrowChar }
         val sign = if (totalDeltaSec >= 0) "+" else ""
-        seekHudDelta?.text = "${sign}${totalDeltaSec}秒"
+        seekHudDelta?.text = "${sign}${totalDeltaSec} 秒"
         seekHudTime?.text = "${VideoGridAdapter.formatDuration(targetMs / 1000L)} / ${VideoGridAdapter.formatDuration(durationMs / 1000L)}"
 
         hud.animate().cancel()
         if (hud.visibility != View.VISIBLE) {
             hud.alpha = 0f
-            hud.scaleX = 0.9f
-            hud.scaleY = 0.9f
             hud.visibility = View.VISIBLE
-            hud.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(120L).withLayer().start()
+            hud.animate().alpha(1f).setDuration(120L).withLayer().start()
         } else {
             hud.alpha = 1f
-            val shift = if (forward) 10f * dp else -10f * dp
-            seekHudIcon?.animate()?.cancel()
-            seekHudIcon?.translationX = 0f
-            seekHudIcon?.animate()?.translationX(shift)?.setDuration(110L)?.withEndAction {
-                seekHudIcon?.animate()?.translationX(0f)?.setDuration(110L)?.start()
-            }?.start()
+        }
+
+        // Expanding press-impact ripple on every single keypress
+        seekHudRipple?.let { r ->
+            r.animate().cancel()
+            r.scaleX = 0.25f
+            r.scaleY = 0.25f
+            r.alpha = 0.65f
+            r.animate()
+                .scaleX(2.6f)
+                .scaleY(2.6f)
+                .alpha(0f)
+                .setDuration(320L)
+                .withLayer()
+                .start()
+        }
+
+        // Staggered 3-chevron directional wave
+        val ordered = if (forward) seekHudChevrons else seekHudChevrons.reversed()
+        ordered.forEachIndexed { idx, tv ->
+            tv.animate().cancel()
+            tv.alpha = 0.3f
+            tv.animate()
+                .alpha(1f)
+                .setStartDelay(idx * 55L)
+                .setDuration(110L)
+                .withEndAction {
+                    tv.animate().alpha(0.35f).setDuration(140L).start()
+                }
+                .start()
         }
     }
 
