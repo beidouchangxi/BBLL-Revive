@@ -495,32 +495,55 @@ class SettingsFragment : Fragment() {
                     setRequestProperty("User-Agent", "BBLL-Revive/${BuildConfig.VERSION_NAME}")
                 }
                 val code = conn.responseCode
-                if (code != 200) {
-                    conn.disconnect()
-                    mainHandler.post {
-                        if (!isAdded) return@post
-                        Toast.makeText(requireContext(), "检查更新失败 (HTTP $code)", Toast.LENGTH_SHORT).show()
-                    }
-                    return@Thread
-                }
-                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                conn.disconnect()
-                val json = JSONObject(body)
-                val latestTag = json.optString("tag_name", "").trim()
-                val notes = json.optString("body", "").trim()
-                val htmlUrl = json.optString("html_url", "https://github.com/beidouchangxi/BBLL-Revive/releases")
+                var latestTag = ""
+                var notes = ""
+                var htmlUrl = "https://github.com/beidouchangxi/BBLL-Revive/releases"
                 var apkUrl = ""
                 var apkSize = 0L
-                val assets = json.optJSONArray("assets")
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(i) ?: continue
-                        val name = asset.optString("name", "")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = asset.optString("browser_download_url", "")
-                            apkSize = asset.optLong("size", 0L)
-                            break
+
+                if (code == 200) {
+                    val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
+                    conn.disconnect()
+                    val json = JSONObject(body)
+                    latestTag = json.optString("tag_name", "").trim()
+                    notes = json.optString("body", "").trim()
+                    htmlUrl = json.optString("html_url", htmlUrl)
+                    val assets = json.optJSONArray("assets")
+                    if (assets != null) {
+                        for (i in 0 until assets.length()) {
+                            val asset = assets.optJSONObject(i) ?: continue
+                            val name = asset.optString("name", "")
+                            if (name.endsWith(".apk", ignoreCase = true)) {
+                                apkUrl = asset.optString("browser_download_url", "")
+                                apkSize = asset.optLong("size", 0L)
+                                break
+                            }
                         }
+                    }
+                } else {
+                    conn.disconnect()
+                    // Fallback to web /releases/latest 302 redirect (no api.github.com 403 rate limit)
+                    val webConn = (URL("https://github.com/beidouchangxi/BBLL-Revive/releases/latest")
+                        .openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 6000
+                        readTimeout = 8000
+                        instanceFollowRedirects = false
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", "Mozilla/5.0")
+                    }
+                    val webCode = webConn.responseCode
+                    val loc = webConn.getHeaderField("Location").orEmpty()
+                    webConn.disconnect()
+                    if (webCode in 300..399 && loc.contains("/releases/tag/")) {
+                        latestTag = loc.substringAfter("/releases/tag/").substringBefore("?").trim()
+                        htmlUrl = loc
+                        apkUrl = "https://github.com/beidouchangxi/BBLL-Revive/releases/download/$latestTag/BBLL-Revive-$latestTag-release.apk"
+                    } else {
+                        mainHandler.post {
+                            if (!isAdded) return@post
+                            Toast.makeText(requireContext(), "检查更新失败 (HTTP $code / $webCode)", Toast.LENGTH_SHORT).show()
+                        }
+                        return@Thread
                     }
                 }
                 mainHandler.post {
