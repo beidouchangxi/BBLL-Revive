@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,17 +13,35 @@ android {
         applicationId = "tv.bbll.revive"
         minSdk = 21
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.4.2-restored"
+        versionCode = 9
+        versionName = "rv1.5.0"
         multiDexEnabled = true
         vectorDrawables.useSupportLibrary = true
+    }
+
+    val keystorePropsFile = rootProject.file("../tools/release-keystore/keystore.properties")
+    val hasReleaseKeystore = keystorePropsFile.exists()
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                val props = Properties().apply { keystorePropsFile.inputStream().use { load(it) } }
+                storeFile = file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
