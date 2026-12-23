@@ -513,7 +513,8 @@ class VideoPlayerFragment : Fragment() {
         val level: Int,
         val isTop: Boolean,
         val ctime: Long,
-        val likes: Int,
+        var likes: Int,
+        var isLiked: Boolean = false,
         val message: String,
         val pictures: List<String>,
         val subReplies: List<Pair<String, String>>,
@@ -724,6 +725,7 @@ class VideoPlayerFragment : Fragment() {
             isTop = pinned,
             ctime = r.optLong("ctime", 0L),
             likes = r.optInt("like", 0),
+            isLiked = r.optInt("action", 0) == 1,
             message = msg,
             pictures = pics,
             subReplies = subs,
@@ -949,6 +951,7 @@ class VideoPlayerFragment : Fragment() {
             setPadding(padH, padV, padH, padV)
             isFocusable = true
             isClickable = true
+            isLongClickable = true
             background = normalBg
             layoutParams = LinearLayoutCompat.LayoutParams(
                 LinearLayoutCompat.LayoutParams.MATCH_PARENT,
@@ -1145,25 +1148,88 @@ class VideoPlayerFragment : Fragment() {
             card.addView(subBox)
         }
 
-        // Footer likes + hint
-        val hintText = when {
-            !isThreadMode && entry.subReplyCount > 0 && entry.pictures.isNotEmpty() ->
-                "👍 ${entry.likes}   ·   确定: 楼中楼  ·  右键: 选图"
-            !isThreadMode && entry.subReplyCount > 0 ->
-                "👍 ${entry.likes}   ·   按确定键查看全部回复"
-            entry.pictures.isNotEmpty() ->
-                "👍 ${entry.likes}   ·   右键选图 / 确定查看大图"
-            else -> "👍 ${entry.likes}"
-        }
+        // Footer likes + hint (supports long-press DPAD_CENTER to like/unlike)
         val likeTv = TextView(ctx).apply {
-            text = hintText
             textSize = 12f
-            setTextColor(Color.parseColor("#AAFFFFFF"))
             setPadding(0, (4f * dp).toInt(), 0, 0)
+        }
+        fun refreshLikeFooter() {
+            val likePrefix = if (entry.isLiked) "👍 ${entry.likes} (已赞)" else "👍 ${entry.likes}"
+            val longHint = if (entry.isLiked) "长按取消赞" else "长按点赞"
+            likeTv.text = when {
+                !isThreadMode && entry.subReplyCount > 0 && entry.pictures.isNotEmpty() ->
+                    "$likePrefix   ·   确定: 楼中楼  ·  右键: 选图  ·  $longHint"
+                !isThreadMode && entry.subReplyCount > 0 ->
+                    "$likePrefix   ·   确定: 楼中楼  ·  $longHint"
+                entry.pictures.isNotEmpty() ->
+                    "$likePrefix   ·   右键选图 / 确定大图  ·  $longHint"
+                else -> "$likePrefix   ·   $longHint"
+            }
+            likeTv.setTextColor(
+                if (entry.isLiked) Color.parseColor("#FFFB7299") else Color.parseColor("#AAFFFFFF")
+            )
+        }
+        refreshLikeFooter()
+        card.setOnLongClickListener {
+            toggleCommentLike(entry) { refreshLikeFooter() }
+            true
         }
         card.addView(likeTv)
 
         return card to thumbViews
+    }
+
+    private fun toggleCommentLike(entry: CommentEntry, onUpdated: () -> Unit) {
+        if (entry.rpid <= 0L || currentAid <= 0L) return
+        val cookies = networkManager.cookiePersistor.loadAll()
+        val csrf = cookies.firstOrNull { it.name == "bili_jct" }?.value.orEmpty()
+        if (csrf.isEmpty()) {
+            Toast.makeText(requireContext(), "请先登录后再点赞", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val cookieHeader = cookies.joinToString("; ") { "${it.name}=${it.value}" }
+        val targetAction = if (entry.isLiked) 0 else 1
+        val formBody = "type=1&oid=$currentAid&rpid=${entry.rpid}&action=$targetAction&csrf=$csrf"
+        Thread {
+            try {
+                val conn = (URL("https://api.bilibili.com/x/v2/reply/action").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 6000
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                    setRequestProperty("User-Agent", networkManager.currentUA)
+                    setRequestProperty("Referer", "https://www.bilibili.com")
+                    setRequestProperty("Cookie", cookieHeader)
+                }
+                conn.outputStream.use { it.write(formBody.toByteArray(Charsets.UTF_8)) }
+                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
+                conn.disconnect()
+                val json = JSONObject(body)
+                val code = json.optInt("code", -1)
+                handler.post {
+                    if (!isAdded) return@post
+                    if (code == 0) {
+                        entry.isLiked = (targetAction == 1)
+                        entry.likes = (entry.likes + if (targetAction == 1) 1 else -1).coerceAtLeast(0)
+                        onUpdated()
+                        Toast.makeText(
+                            requireContext(),
+                            if (entry.isLiked) "已点赞" else "已取消点赞",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        val msg = json.optString("message", "操作失败 ($code)")
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                handler.post {
+                    if (!isAdded) return@post
+                    Toast.makeText(requireContext(), "点赞失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
     }
 
     private fun makeCommentMessage(text: String): TextView = TextView(requireContext()).apply {
