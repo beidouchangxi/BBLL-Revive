@@ -2,13 +2,17 @@ package com.xx.blbl.ui.fragment
 
 import android.app.Dialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -16,9 +20,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -28,8 +34,14 @@ import com.xx.blbl.R
 import com.xx.blbl.network.NetworkManager
 import com.xx.blbl.ui.MainActivity
 import com.xx.blbl.util.PrefUtil
+import org.json.JSONObject
 import org.koin.android.ext.android.inject
+import java.io.BufferedReader
 import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 
 class SettingsFragment : Fragment() {
@@ -225,7 +237,7 @@ class SettingsFragment : Fragment() {
                     }
                 },
                 SettingRow("检查更新", BuildConfig.VERSION_NAME) {
-                    Toast.makeText(ctx, "当前已是最新版 ${BuildConfig.VERSION_NAME}", Toast.LENGTH_SHORT).show()
+                    checkForGitHubUpdate()
                 },
                 SettingRow("默认启动页面", PrefUtil.getString(ctx, "startPage", "推荐")) { pos ->
                     val opts = listOf("推荐", "热门", "番剧", "影视", "分区", "动态", "历史", "稍后观看")
@@ -364,6 +376,9 @@ class SettingsFragment : Fragment() {
                 },
                 SettingRow("跳过片头片尾", onOff(PrefUtil.getBoolean(ctx, "skipIntroOutro", true))) { pos ->
                     showBooleanOptionDialog("跳过片头片尾", "skipIntroOutro", true, pos)
+                },
+                SettingRow("播放时显示时间", onOff(PrefUtil.getBoolean(ctx, "showClockInPlayer", false))) { pos ->
+                    showBooleanOptionDialog("播放时显示时间", "showClockInPlayer", false, pos)
                 }
             )
 
@@ -464,6 +479,272 @@ class SettingsFragment : Fragment() {
     }
 
     private fun dmBlockLabel(level: Int) = if (level == 0) "关" else "LV$level"
+
+    private fun checkForGitHubUpdate() {
+        val ctx = context ?: return
+        val mainHandler = Handler(Looper.getMainLooper())
+        Toast.makeText(ctx, "正在检查 GitHub 最新版本...", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val conn = (URL("https://api.github.com/repos/beidouchangxi/BBLL-Revive/releases/latest")
+                    .openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 8000
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "BBLL-Revive/${BuildConfig.VERSION_NAME}")
+                }
+                val code = conn.responseCode
+                if (code != 200) {
+                    conn.disconnect()
+                    mainHandler.post {
+                        if (!isAdded) return@post
+                        Toast.makeText(requireContext(), "检查更新失败 (HTTP $code)", Toast.LENGTH_SHORT).show()
+                    }
+                    return@Thread
+                }
+                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
+                conn.disconnect()
+                val json = JSONObject(body)
+                val latestTag = json.optString("tag_name", "").trim()
+                val notes = json.optString("body", "").trim()
+                val htmlUrl = json.optString("html_url", "https://github.com/beidouchangxi/BBLL-Revive/releases")
+                var apkUrl = ""
+                var apkSize = 0L
+                val assets = json.optJSONArray("assets")
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        val name = asset.optString("name", "")
+                        if (name.endsWith(".apk", ignoreCase = true)) {
+                            apkUrl = asset.optString("browser_download_url", "")
+                            apkSize = asset.optLong("size", 0L)
+                            break
+                        }
+                    }
+                }
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    if (latestTag.isEmpty()) {
+                        Toast.makeText(requireContext(), "未获取到版本信息", Toast.LENGTH_SHORT).show()
+                    } else if (isRemoteVersionNewer(latestTag, BuildConfig.VERSION_NAME)) {
+                        showUpdateDialog(latestTag, notes, apkUrl, apkSize, htmlUrl)
+                    } else {
+                        Toast.makeText(
+                            requireContext(),
+                            "当前已是最新版本 (${BuildConfig.VERSION_NAME})",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    Toast.makeText(
+                        requireContext(),
+                        "检查更新失败: ${e.message ?: "网络异常"}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun isRemoteVersionNewer(remoteTag: String, localVersion: String): Boolean {
+        val remoteNums = Regex("\\d+").findAll(remoteTag).map { it.value.toIntOrNull() ?: 0 }.toList()
+        val localNums = Regex("\\d+").findAll(localVersion).map { it.value.toIntOrNull() ?: 0 }.toList()
+        val maxLen = maxOf(remoteNums.size, localNums.size)
+        for (i in 0 until maxLen) {
+            val r = remoteNums.getOrElse(i) { 0 }
+            val l = localNums.getOrElse(i) { 0 }
+            if (r != l) return r > l
+        }
+        return false
+    }
+
+    private fun showUpdateDialog(
+        latestTag: String,
+        notes: String,
+        apkUrl: String,
+        apkSize: Long,
+        htmlUrl: String
+    ) {
+        val ctx = context ?: return
+        val dp = resources.displayMetrics.density
+        val dialog = Dialog(ctx)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F02A2D34"))
+                cornerRadius = 12f * dp
+            }
+            val p = (24f * dp).toInt()
+            setPadding(p, p, p, p)
+            layoutParams = ViewGroup.LayoutParams((560f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        val sizeInfo = if (apkSize > 0L) "  (${formatSize(apkSize)})" else ""
+        val titleTv = TextView(ctx).apply {
+            text = "发现新版本 $latestTag$sizeInfo"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        }
+        container.addView(titleTv)
+
+        val subTv = TextView(ctx).apply {
+            text = "当前版本：${BuildConfig.VERSION_NAME}"
+            textSize = 14f
+            setTextColor(Color.parseColor("#B0FFFFFF"))
+            setPadding(0, (6f * dp).toInt(), 0, (12f * dp).toInt())
+        }
+        container.addView(subTv)
+
+        val scroll = ScrollView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (220f * dp).toInt()
+            )
+        }
+        val notesTv = TextView(ctx).apply {
+            text = notes.ifEmpty { "点击下方按钮下载并安装最新版本。" }
+            textSize = 14f
+            setTextColor(Color.parseColor("#E6FFFFFF"))
+            setLineSpacing(0f, 1.3f)
+        }
+        scroll.addView(notesTv)
+        container.addView(scroll)
+
+        val statusTv = TextView(ctx).apply {
+            textSize = 14f
+            setTextColor(Color.parseColor("#FFFB7299"))
+            visibility = View.GONE
+            setPadding(0, (10f * dp).toInt(), 0, 0)
+        }
+        container.addView(statusTv)
+
+        val btnRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, (16f * dp).toInt(), 0, 0)
+        }
+
+        fun makeActionBtn(label: String): TextView = TextView(ctx).apply {
+            text = label
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            isFocusable = true
+            isClickable = true
+            setPadding((22f * dp).toInt(), (10f * dp).toInt(), (22f * dp).toInt(), (10f * dp).toInt())
+            val normal = GradientDrawable().apply {
+                setColor(Color.parseColor("#44FFFFFF"))
+                cornerRadius = 8f * dp
+            }
+            val focused = GradientDrawable().apply {
+                setColor(Color.parseColor("#FF9575CD"))
+                cornerRadius = 8f * dp
+            }
+            background = normal
+            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focused else normal }
+        }
+
+        val laterBtn = makeActionBtn("稍后再说").apply {
+            setOnClickListener { dialog.dismiss() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (12f * dp).toInt() }
+        }
+        val downloadBtn = makeActionBtn(if (apkUrl.isNotEmpty()) "立即下载安装" else "打开下载页").apply {
+            setOnClickListener {
+                if (apkUrl.isNotEmpty()) {
+                    isEnabled = false
+                    downloadAndInstallApk(apkUrl, statusTv, this, dialog)
+                } else {
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                    }
+                    dialog.dismiss()
+                }
+            }
+        }
+        btnRow.addView(laterBtn)
+        btnRow.addView(downloadBtn)
+        container.addView(btnRow)
+
+        dialog.setContentView(container)
+        dialog.show()
+        downloadBtn.requestFocus()
+    }
+
+    private fun downloadAndInstallApk(
+        apkUrl: String,
+        statusTv: TextView,
+        downloadBtn: TextView,
+        dialog: Dialog
+    ) {
+        val ctx = context ?: return
+        val mainHandler = Handler(Looper.getMainLooper())
+        statusTv.visibility = View.VISIBLE
+        statusTv.text = "正在下载安装包..."
+        Thread {
+            try {
+                val outFile = File(ctx.cacheDir, "bbll_revive_update.apk")
+                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 20000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "BBLL-Revive/${BuildConfig.VERSION_NAME}")
+                }
+                val total = conn.contentLengthLong
+                var downloaded = 0L
+                var lastPct = -1
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        var n: Int
+                        while (input.read(buf).also { n = it } >= 0) {
+                            output.write(buf, 0, n)
+                            downloaded += n
+                            if (total > 0L) {
+                                val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                if (pct != lastPct && pct % 2 == 0) {
+                                    lastPct = pct
+                                    mainHandler.post {
+                                        if (dialog.isShowing) {
+                                            statusTv.text = "正在下载安装包... $pct%"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                conn.disconnect()
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    dialog.dismiss()
+                    val apkUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", outFile)
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(apkUri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    runCatching { startActivity(intent) }.onFailure {
+                        Toast.makeText(requireContext(), "无法调起安装器: ${it.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    downloadBtn.isEnabled = true
+                    statusTv.text = "下载失败: ${e.message ?: "网络异常"}"
+                }
+            }
+        }.start()
+    }
 
     private fun qualityLabel(qn: Int): String = when (qn) {
         127 -> "8K"

@@ -155,6 +155,8 @@ class VideoPlayerFragment : Fragment() {
 
         debugContainer.visibility = if (PrefUtil.getBoolean(requireContext(), "showDebug", false)) View.VISIBLE else View.GONE
         bottomProgressBar.visibility = if (PrefUtil.getBoolean(requireContext(), "showBottomProgressBar", true)) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.text_clock)?.visibility =
+            if (PrefUtil.getBoolean(requireContext(), "showClockInPlayer", false)) View.VISIBLE else View.GONE
         dmEnabled = PrefUtil.getBoolean(requireContext(), "dmSwitch", true)
         selectedQuality = PrefUtil.getInt(requireContext(), "defaultQuality", 80)
         selectedSpeed = PrefUtil.getFloat(requireContext(), "defaultPlaySpeed", 1.0f)
