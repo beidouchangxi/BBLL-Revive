@@ -130,14 +130,36 @@ class VideoPlayerFragment : Fragment() {
     private var repeatMode: Int = 0 // 0=order, 1=loop one, 2=stop after play
 
     private val handler = Handler(Looper.getMainLooper())
+    private var pendingSeekTargetMs: Long = -1L
+    private var pendingSeekDeltaSec: Int = 0
+    private var seekHudContainer: LinearLayout? = null
+    private var seekHudIcon: TextView? = null
+    private var seekHudDelta: TextView? = null
+    private var seekHudTime: TextView? = null
+    private val hideSeekHudRunnable = Runnable {
+        seekHudContainer?.animate()?.alpha(0f)?.setDuration(200L)?.withEndAction {
+            seekHudContainer?.visibility = View.GONE
+        }?.start()
+    }
+    private val commitSeekRunnable = Runnable {
+        val target = pendingSeekTargetMs
+        pendingSeekTargetMs = -1L
+        pendingSeekDeltaSec = 0
+        if (target >= 0L) {
+            exoPlayer?.seekTo(target)
+            danmakuPlayer?.seekTo(target)
+        }
+        handler.removeCallbacks(hideSeekHudRunnable)
+        handler.postDelayed(hideSeekHudRunnable, 350L)
+    }
     private val bottomBarTicker = object : Runnable {
         override fun run() {
             val p = exoPlayer
-            if (p != null && p.duration > 0) {
-                val pct = ((p.currentPosition * 100L) / p.duration).toInt().coerceIn(0, 100)
+            if (p != null && p.duration > 0 && pendingSeekTargetMs < 0L) {
+                val pct = ((p.currentPosition * 10000L) / p.duration).toInt().coerceIn(0, 10000)
                 bottomProgressBar.progress = pct
             }
-            handler.postDelayed(this, 1000L)
+            handler.postDelayed(this, 250L)
         }
     }
 
@@ -155,6 +177,7 @@ class VideoPlayerFragment : Fragment() {
         bottomProgressBar = view.findViewById(R.id.bottom_progress_bar)
 
         debugContainer.visibility = if (PrefUtil.getBoolean(requireContext(), "showDebug", false)) View.VISIBLE else View.GONE
+        bottomProgressBar.max = 10000
         bottomProgressBar.visibility = if (PrefUtil.getBoolean(requireContext(), "showBottomProgressBar", true)) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.text_clock)?.visibility =
             if (PrefUtil.getBoolean(requireContext(), "showClockInPlayer", false)) View.VISIBLE else View.GONE
@@ -2122,19 +2145,14 @@ class VideoPlayerFragment : Fragment() {
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (!ctrl.isControllerVisible() && !isLive) {
                     val stepSec = PrefUtil.getInt(requireContext(), "seekIntervalSec", 10)
-                    exoPlayer?.let { it.seekTo((it.currentPosition - stepSec * 1000L).coerceAtLeast(0L)) }
-                    Toast.makeText(requireContext(), "快退 ${stepSec} 秒", Toast.LENGTH_SHORT).show()
+                    triggerSmoothSeek(-stepSec)
                     true
                 } else false
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 if (!ctrl.isControllerVisible() && !isLive) {
                     val stepSec = PrefUtil.getInt(requireContext(), "seekIntervalSec", 10)
-                    exoPlayer?.let {
-                        val dur = it.duration.coerceAtLeast(0L)
-                        it.seekTo((it.currentPosition + stepSec * 1000L).coerceAtMost(dur))
-                    }
-                    Toast.makeText(requireContext(), "快进 ${stepSec} 秒", Toast.LENGTH_SHORT).show()
+                    triggerSmoothSeek(stepSec)
                     true
                 } else false
             }
@@ -2145,6 +2163,109 @@ class VideoPlayerFragment : Fragment() {
                 } else false
             }
             else -> false
+        }
+    }
+
+    private fun triggerSmoothSeek(deltaSec: Int) {
+        val player = exoPlayer ?: return
+        val dur = player.duration.coerceAtLeast(0L)
+        if (dur <= 0L) return
+        val base = if (pendingSeekTargetMs >= 0L) pendingSeekTargetMs else player.currentPosition
+        val target = (base + deltaSec * 1000L).coerceIn(0L, dur)
+        pendingSeekTargetMs = target
+        pendingSeekDeltaSec += deltaSec
+
+        val pct = ((target * 10000L) / dur).toInt().coerceIn(0, 10000)
+        bottomProgressBar.progress = pct
+        showSeekHud(deltaSec > 0, pendingSeekDeltaSec, target, dur)
+
+        handler.removeCallbacks(hideSeekHudRunnable)
+        handler.removeCallbacks(commitSeekRunnable)
+        handler.postDelayed(commitSeekRunnable, 420L)
+    }
+
+    private fun showSeekHud(forward: Boolean, totalDeltaSec: Int, targetMs: Long, durationMs: Long) {
+        val root = view as? ViewGroup ?: return
+        val ctx = requireContext()
+        val dp = resources.displayMetrics.density
+        val hud = seekHudContainer ?: LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#CC1A1C24"))
+                cornerRadius = 18f * dp
+                setStroke((1.5f * dp).toInt(), Color.parseColor("#44FFFFFF"))
+            }
+            val padH = (28f * dp).toInt()
+            val padV = (18f * dp).toInt()
+            setPadding(padH, padV, padH, padV)
+
+            val icon = TextView(ctx).apply {
+                textSize = 26f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#FFFB7299"))
+                gravity = Gravity.CENTER
+            }
+            val delta = TextView(ctx).apply {
+                textSize = 20f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(0, (4f * dp).toInt(), 0, (4f * dp).toInt())
+            }
+            val time = TextView(ctx).apply {
+                textSize = 15f
+                setTextColor(Color.parseColor("#CCFFFFFF"))
+                gravity = Gravity.CENTER
+            }
+            addView(icon)
+            addView(delta)
+            addView(time)
+            seekHudIcon = icon
+            seekHudDelta = delta
+            seekHudTime = time
+            seekHudContainer = this
+            root.addView(
+                this,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER_VERTICAL or Gravity.END
+                ).apply {
+                    marginStart = (64f * dp).toInt()
+                    marginEnd = (64f * dp).toInt()
+                }
+            )
+        }
+
+        val lp = hud.layoutParams as? FrameLayout.LayoutParams
+        if (lp != null) {
+            val desiredGravity = Gravity.CENTER_VERTICAL or (if (forward) Gravity.END else Gravity.START)
+            if (lp.gravity != desiredGravity) {
+                lp.gravity = desiredGravity
+                hud.layoutParams = lp
+            }
+        }
+        seekHudIcon?.text = if (forward) "» » »" else "« « «"
+        val sign = if (totalDeltaSec >= 0) "+" else ""
+        seekHudDelta?.text = "${sign}${totalDeltaSec}秒"
+        seekHudTime?.text = "${VideoGridAdapter.formatDuration(targetMs / 1000L)} / ${VideoGridAdapter.formatDuration(durationMs / 1000L)}"
+
+        hud.animate().cancel()
+        if (hud.visibility != View.VISIBLE) {
+            hud.alpha = 0f
+            hud.scaleX = 0.9f
+            hud.scaleY = 0.9f
+            hud.visibility = View.VISIBLE
+            hud.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(120L).withLayer().start()
+        } else {
+            hud.alpha = 1f
+            val shift = if (forward) 10f * dp else -10f * dp
+            seekHudIcon?.animate()?.cancel()
+            seekHudIcon?.translationX = 0f
+            seekHudIcon?.animate()?.translationX(shift)?.setDuration(110L)?.withEndAction {
+                seekHudIcon?.animate()?.translationX(0f)?.setDuration(110L)?.start()
+            }?.start()
         }
     }
 

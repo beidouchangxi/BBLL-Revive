@@ -132,6 +132,7 @@ class MyPlayerControlView @JvmOverloads constructor(
             btn.nextFocusDownId = btn.id
         }
         timeBar.nextFocusDownId = buttonPlay.id
+        timeBar.setKeyTimeIncrement(5_000L)
 
         buttonPlay.setOnClickListener {
             val p = player ?: return@setOnClickListener
