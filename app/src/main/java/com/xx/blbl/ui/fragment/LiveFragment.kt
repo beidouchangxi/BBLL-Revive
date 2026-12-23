@@ -150,7 +150,13 @@ class LiveFragment : Fragment(), com.xx.blbl.ui.view.Refreshable {
                 }
             })
 
+            com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
             loadRooms(append = false)
+        }
+
+        override fun onDestroyView() {
+            super.onDestroyView()
+            com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
         }
 
         fun refresh() {

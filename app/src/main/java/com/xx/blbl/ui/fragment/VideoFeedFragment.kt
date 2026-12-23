@@ -112,7 +112,13 @@ class VideoFeedFragment : Fragment() {
             }
         })
 
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
         loadData(append = false)
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
     }
 
     fun refresh() {

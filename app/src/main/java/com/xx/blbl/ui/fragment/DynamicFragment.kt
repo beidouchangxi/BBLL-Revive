@@ -106,8 +106,14 @@ class DynamicFragment : Fragment(), com.xx.blbl.ui.view.Refreshable {
 
         // Initial entry: "全部动态"
         upAdapter.submitList(listOf(UpEntry(null, "全部动态", null)))
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
         loadFollowingUps()
         loadVideos(append = false)
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
     }
 
     override fun refreshCurrentPage() {

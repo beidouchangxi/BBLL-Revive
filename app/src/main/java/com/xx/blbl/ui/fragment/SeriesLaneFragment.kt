@@ -102,7 +102,13 @@ class SeriesLaneFragment : Fragment() {
             }
         })
 
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
         loadInitial()
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
     }
 
     fun refresh() {
