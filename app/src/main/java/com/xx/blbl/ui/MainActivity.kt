@@ -8,6 +8,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import com.xx.blbl.AppState
 import com.xx.blbl.R
+import com.xx.blbl.cast.CastDebugLog
+import com.xx.blbl.cast.CastManager
+import com.xx.blbl.cast.CastPlayRequest
+import com.xx.blbl.cast.CastPlaybackState
+import com.xx.blbl.cast.CastPlayerBridge
 import com.xx.blbl.model.user.UserDetailInfoModel
 import com.xx.blbl.network.NetResultCallback
 import com.xx.blbl.network.NetworkManager
@@ -30,10 +35,11 @@ import com.xx.blbl.ui.view.TabBarView
 import com.xx.blbl.util.PrefUtil
 import org.koin.android.ext.android.inject
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), CastPlayerBridge {
 
     private val networkManager: NetworkManager by inject()
     private val appState: AppState by inject()
+    private val castManager: CastManager by inject()
 
     private lateinit var tabBarView: TabBarView
     private lateinit var divideView: View
@@ -69,6 +75,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         initSession()
+        castManager.attachBridge(this)
+        castManager.startIfEnabled()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        castManager.detachBridge(this)
+        castManager.stop()
     }
 
     fun applyTheme() {
@@ -241,12 +255,107 @@ class MainActivity : AppCompatActivity() {
             .commit()
     }
 
+    fun openPgcPlayer(epId: Long, seasonId: Long = 0L, cid: Long = 0L, aid: Long = 0L, title: String = "", resumeSec: Long = 0L) {
+        val player = VideoPlayerFragment.forPgc(epId, seasonId, cid, aid, title, resumeSec)
+        supportFragmentManager.beginTransaction()
+            .add(android.R.id.content, player, TAG_PLAYER)
+            .addToBackStack(TAG_PLAYER)
+            .commit()
+    }
+
     fun openLivePlayer(roomId: Long, title: String, upName: String = "", upMid: String = "") {
         val player = VideoPlayerFragment.forLive(roomId, title, upName, upMid)
         supportFragmentManager.beginTransaction()
             .add(android.R.id.content, player, TAG_PLAYER)
             .addToBackStack(TAG_PLAYER)
             .commit()
+    }
+
+    override fun onCastPlay(request: CastPlayRequest) {
+        if (isFinishing || isDestroyed) return
+        if (currentPlayerFragment() != null) {
+            runCatching { supportFragmentManager.popBackStackImmediate() }
+        }
+        val label = request.title.ifEmpty {
+            when {
+                request.roomId > 0L -> "直播间 ${request.roomId}"
+                request.epId > 0L -> "番剧 ep${request.epId}"
+                request.bvid.isNotEmpty() -> request.bvid
+                else -> "av${request.aid}"
+            }
+        }
+        CastDebugLog.log("PLAYER", "启动投屏播放: $label")
+        Toast.makeText(this, "收到投屏: $label", Toast.LENGTH_SHORT).show()
+
+        when {
+            request.isLive && request.roomId > 0L -> {
+                openLivePlayer(request.roomId, request.title)
+            }
+            request.isPgc && request.epId > 0L -> {
+                openPgcPlayer(
+                    epId = request.epId,
+                    seasonId = request.seasonId,
+                    cid = request.cid,
+                    aid = request.aid,
+                    title = request.title,
+                    resumeSec = request.startPosSec
+                )
+            }
+            else -> {
+                openVideoPlayer(
+                    bvid = request.bvid,
+                    aid = request.aid,
+                    cid = request.cid,
+                    title = request.title,
+                    upName = "",
+                    resumeSec = request.startPosSec
+                )
+            }
+        }
+        request.danmaku?.let { dm ->
+            window.decorView.postDelayed({ currentPlayerFragment()?.castSetDanmaku(dm) }, 400L)
+        }
+    }
+
+    override fun onCastPause() {
+        CastDebugLog.log("PLAYER", "投屏指令: 暂停")
+        currentPlayerFragment()?.castPause()
+    }
+
+    override fun onCastResume() {
+        CastDebugLog.log("PLAYER", "投屏指令: 继续播放")
+        currentPlayerFragment()?.castResume()
+    }
+
+    override fun onCastSeek(positionMs: Long) {
+        CastDebugLog.log("PLAYER", "投屏指令: Seek -> ${positionMs}ms")
+        currentPlayerFragment()?.castSeekTo(positionMs)
+    }
+
+    override fun onCastStop() {
+        CastDebugLog.log("PLAYER", "投屏指令: 停止并退出播放器")
+        if (currentPlayerFragment() != null && !isFinishing && !isDestroyed) {
+            runCatching { supportFragmentManager.popBackStack() }
+        }
+    }
+
+    override fun onCastSetSpeed(speed: Float) {
+        CastDebugLog.log("PLAYER", "投屏指令: 倍速 -> ${speed}x")
+        currentPlayerFragment()?.castSetSpeed(speed)
+    }
+
+    override fun onCastSetDanmaku(enabled: Boolean) {
+        CastDebugLog.log("PLAYER", "投屏指令: 弹幕 -> $enabled")
+        currentPlayerFragment()?.castSetDanmaku(enabled)
+    }
+
+    override fun onCastSetQuality(qn: Int) {
+        CastDebugLog.log("PLAYER", "投屏指令: 清晰度 -> qn=$qn")
+        currentPlayerFragment()?.castSetQuality(qn)
+    }
+
+    override fun getCastPlaybackState(): CastPlaybackState {
+        return currentPlayerFragment()?.getCastPlaybackState() ?: CastPlaybackState()
     }
 
     fun openAllSeries(seasonType: Int) {

@@ -1,6 +1,7 @@
 package com.xx.blbl
 
 import androidx.multidex.MultiDexApplication
+import com.xx.blbl.cast.CastManager
 import com.xx.blbl.network.NetworkManager
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -17,6 +18,7 @@ class AppController : MultiDexApplication() {
                 module {
                     single { NetworkManager() }
                     single { AppState() }
+                    single { CastManager(get()) }
                 }
             )
         }

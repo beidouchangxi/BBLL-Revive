@@ -19,6 +19,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -31,6 +32,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.xx.blbl.AppState
 import com.xx.blbl.BuildConfig
 import com.xx.blbl.R
+import com.xx.blbl.cast.CastDebugLog
+import com.xx.blbl.cast.CastManager
 import com.xx.blbl.network.NetworkManager
 import com.xx.blbl.ui.MainActivity
 import com.xx.blbl.util.PrefUtil
@@ -48,6 +51,7 @@ class SettingsFragment : Fragment() {
 
     private val networkManager: NetworkManager by inject()
     private val appState: AppState by inject()
+    private val castManager: CastManager by inject()
 
     data class SettingRow(val title: String, var value: String, val onClick: (Int) -> Unit)
 
@@ -267,6 +271,36 @@ class SettingsFragment : Fragment() {
                 },
                 SettingRow("以全屏模式运行", onOff(PrefUtil.getBoolean(ctx, "fullScreenMode", true))) { pos ->
                     showBooleanOptionDialog("以全屏模式运行", "fullScreenMode", true, pos)
+                },
+                SettingRow(
+                    "哔哩必连投屏",
+                    if (castManager.isEnabled()) {
+                        if (CastDebugLog.isRunning && CastDebugLog.listenIp.isNotEmpty()) {
+                            "开 (${CastDebugLog.listenIp}:${CastDebugLog.listenPort})"
+                        } else {
+                            "开 (等待网络)"
+                        }
+                    } else {
+                        "关"
+                    }
+                ) { pos ->
+                    showOptionDialog(
+                        "哔哩必连投屏（局域网接收）",
+                        listOf("开", "关"),
+                        if (castManager.isEnabled()) 0 else 1
+                    ) { idx ->
+                        castManager.setEnabled(idx == 0)
+                        refreshRow(pos)
+                    }
+                },
+                SettingRow("投屏设备名称", castManager.getDeviceName()) { pos ->
+                    showCastNameDialog(pos)
+                },
+                SettingRow(
+                    "投屏状态与调试日志",
+                    "SSDP:${CastDebugLog.ssdpSearchCount.get()} NVA:${CastDebugLog.nvaFrameCount.get()}"
+                ) {
+                    showCastDebugDialog()
                 }
             )
 
@@ -445,10 +479,15 @@ class SettingsFragment : Fragment() {
             else -> {
                 val dm = resources.displayMetrics
                 val ipStr = runCatching {
-                    val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-                    @Suppress("DEPRECATION")
-                    val ipInt = wm?.connectionInfo?.ipAddress ?: 0
-                    if (ipInt != 0) Formatter.formatIpAddress(ipInt) else "已连接"
+                    val lanIp = castManager.resolveLanIpv4()
+                    if (lanIp.isNotEmpty()) {
+                        lanIp
+                    } else {
+                        val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                        @Suppress("DEPRECATION")
+                        val ipInt = wm?.connectionInfo?.ipAddress ?: 0
+                        if (ipInt != 0) Formatter.formatIpAddress(ipInt) else "已连接"
+                    }
                 }.getOrDefault("已连接")
                 listOf(
                     SettingRow("CPU", "${Build.HARDWARE} ${Build.SUPPORTED_ABIS.joinToString(" ")}") {},
@@ -462,6 +501,235 @@ class SettingsFragment : Fragment() {
                 )
             }
         }
+    }
+
+    private fun showCastNameDialog(rowPos: Int) {
+        val ctx = requireContext()
+        val dp = resources.displayMetrics.density
+        val dialog = Dialog(ctx)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F22A2D36"))
+                cornerRadius = 12f * dp
+                setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
+            }
+            setPadding((24f * dp).toInt(), (20f * dp).toInt(), (24f * dp).toInt(), (20f * dp).toInt())
+            layoutParams = ViewGroup.LayoutParams((480f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        val titleTv = TextView(ctx).apply {
+            text = "投屏设备名称"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, (12f * dp).toInt())
+        }
+        container.addView(titleTv)
+
+        val input = EditText(ctx).apply {
+            setText(castManager.getDeviceName())
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#88FFFFFF"))
+            hint = "例如: 客厅电视 BBLL"
+            textSize = 17f
+            setSingleLine(true)
+            setPadding((14f * dp).toInt(), (10f * dp).toInt(), (14f * dp).toInt(), (10f * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FF1B1E26"))
+                cornerRadius = 8f * dp
+                setStroke((1f * dp).toInt(), Color.parseColor("#44FFFFFF"))
+            }
+        }
+        container.addView(input)
+
+        val btnRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, (16f * dp).toInt(), 0, 0)
+        }
+
+        fun makeBtn(label: String, accent: Boolean, onClick: () -> Unit): TextView = TextView(ctx).apply {
+            text = label
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            isFocusable = true
+            isClickable = true
+            setPadding((18f * dp).toInt(), (10f * dp).toInt(), (18f * dp).toInt(), (10f * dp).toInt())
+            val normalBg = GradientDrawable().apply {
+                setColor(Color.parseColor(if (accent) "#FFFB7299" else "#FF3C4152"))
+                cornerRadius = 8f * dp
+            }
+            val focusBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#FF9575CD"))
+                cornerRadius = 8f * dp
+            }
+            background = normalBg
+            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focusBg else normalBg }
+            setOnClickListener { onClick() }
+        }
+
+        val cancelBtn = makeBtn("取消", false) { dialog.dismiss() }
+        val saveBtn = makeBtn("保存", true) {
+            val newName = input.text?.toString()?.trim().orEmpty()
+            castManager.setDeviceName(newName)
+            refreshRow(rowPos)
+            dialog.dismiss()
+        }
+        (cancelBtn.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )).apply {
+            marginEnd = (12f * dp).toInt()
+            cancelBtn.layoutParams = this
+        }
+        btnRow.addView(cancelBtn)
+        btnRow.addView(saveBtn)
+        container.addView(btnRow)
+
+        dialog.setContentView(container)
+        dialog.show()
+    }
+
+    private fun showCastDebugDialog() {
+        val ctx = requireContext()
+        val dp = resources.displayMetrics.density
+        val dm = resources.displayMetrics
+        val dialog = Dialog(ctx)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val dialogW = (dm.widthPixels * 0.84f).toInt().coerceAtLeast((560f * dp).toInt())
+        val dialogH = (dm.heightPixels * 0.82f).toInt().coerceAtLeast((380f * dp).toInt())
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F51A1D24"))
+                cornerRadius = 12f * dp
+                setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
+            }
+            setPadding((20f * dp).toInt(), (16f * dp).toInt(), (20f * dp).toInt(), (16f * dp).toInt())
+            layoutParams = ViewGroup.LayoutParams(dialogW, dialogH)
+        }
+
+        val headerRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (10f * dp).toInt())
+        }
+        val titleTv = TextView(ctx).apply {
+            text = "哔哩必连投屏调试台"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFFB7299"))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        headerRow.addView(titleTv)
+
+        fun makeActionBtn(label: String, onClick: () -> Unit): TextView = TextView(ctx).apply {
+            text = label
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            isFocusable = true
+            isClickable = true
+            setPadding((14f * dp).toInt(), (7f * dp).toInt(), (14f * dp).toInt(), (7f * dp).toInt())
+            val normalBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#FF343846"))
+                cornerRadius = 6f * dp
+            }
+            val focusBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#FFFB7299"))
+                cornerRadius = 6f * dp
+            }
+            background = normalBg
+            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focusBg else normalBg }
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = (8f * dp).toInt() }
+        }
+
+        val restartBtn = makeActionBtn("重启服务") {
+            castManager.restart()
+            Toast.makeText(ctx, "投屏服务已重启", Toast.LENGTH_SHORT).show()
+        }
+        val clearBtn = makeActionBtn("清空日志") {
+            CastDebugLog.clear()
+        }
+        val closeBtn = makeActionBtn("关闭") {
+            dialog.dismiss()
+        }
+        headerRow.addView(restartBtn)
+        headerRow.addView(clearBtn)
+        headerRow.addView(closeBtn)
+        container.addView(headerRow)
+
+        val statusTv = TextView(ctx).apply {
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#FFE0E4F0"))
+            setPadding((12f * dp).toInt(), (10f * dp).toInt(), (12f * dp).toInt(), (10f * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FF252936"))
+                cornerRadius = 8f * dp
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10f * dp).toInt() }
+        }
+        container.addView(statusTv)
+
+        val logTv = TextView(ctx).apply {
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#FFB8C0D4"))
+            setLineSpacing(2f * dp, 1f)
+            setPadding((12f * dp).toInt(), (10f * dp).toInt(), (12f * dp).toInt(), (10f * dp).toInt())
+        }
+        val scrollView = ScrollView(ctx).apply {
+            isFocusable = true
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FF0F1117"))
+                cornerRadius = 8f * dp
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            addView(logTv)
+        }
+        container.addView(scrollView)
+
+        val mainHandler = Handler(Looper.getMainLooper())
+        val render: () -> Unit = {
+            mainHandler.post {
+                statusTv.text = CastDebugLog.statusSummary()
+                val lines = CastDebugLog.snapshot()
+                logTv.text = if (lines.isEmpty()) {
+                    "暂无日志。请在手机 B 站 App 中点击「投屏」，或在电脑/手机浏览器打开上方「网页调试」链接查看实时报文。"
+                } else {
+                    lines.joinToString("\n") { it.formatted() }
+                }
+                scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
+
+        CastDebugLog.addListener(render)
+        dialog.setOnDismissListener {
+            CastDebugLog.removeListener(render)
+            showSection(currentSection)
+        }
+
+        dialog.setContentView(container)
+        dialog.show()
+        render()
+        closeBtn.requestFocus()
     }
 
     private fun onOff(v: Boolean) = if (v) "开" else "关"

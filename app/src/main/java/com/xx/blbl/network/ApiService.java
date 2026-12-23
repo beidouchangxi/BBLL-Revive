@@ -168,7 +168,7 @@ public interface ApiService {
     Call<BaseResponse<RecommendListDataModel<VideoModel>>> getRecommendList(@Query("fresh_idx") int i4, @Query("ps") int i7, @Query("feed_version") String str, @Query("fresh_type") int i8, @Query("plat") int i9);
 
     @GET("x/web-interface/archive/related")
-    Call<BaseResponse<List<VideoModel>>> getRelated(@Query("avid") Long l7, @Query("bvid") String str);
+    Call<BaseResponse<List<VideoModel>>> getRelated(@Query("aid") Long l7, @Query("bvid") String str);
 
     @GET
     Call<Base2Response<SearchSuggestWrapper>> getSearchSuggest(@Url String str, @Query("term") String str2, @Query("main_ver") String str3);
@@ -210,7 +210,7 @@ public interface ApiService {
     Call<Dm.DmSegMobileReply> getVideoCommentWbi(@QueryMap Map<String, String> map);
 
     @GET("x/web-interface/view/detail")
-    Call<BaseResponse<VideoDetailModel>> getVideoDetail(@Query("avid") Long l7, @Query("bvid") String str);
+    Call<BaseResponse<VideoDetailModel>> getVideoDetail(@Query("aid") Long l7, @Query("bvid") String str);
 
     @GET("pgc/view/web/season")
     Call<Base2Response<EpisodesDetailModel>> getVideoEpisodes(@Query("season_id") Long l7, @Query("ep_id") Long l8);
@@ -225,25 +225,25 @@ public interface ApiService {
     Call<Base2Response<PlayInfoModel>> getVideoPlayPgcInfo(@Query("avid") Long l7, @Query("bvid") String str, @Query("ep_id") Long l8, @Query("cid") Long l9, @Query("qn") int i4, @Query("fnval") int i7, @Query("fourk") int i8, @Query("fnver") int i9, @Query("") String str2, @Query("from_client") String str3, @Query("drm_tech_type") int i10);
 
     @GET("x/player/pagelist")
-    Call<BaseResponse<List<VideoPvModel>>> getVideoPv(@Query("avid") Long l7, @Query("bvid") String str);
+    Call<BaseResponse<List<VideoPvModel>>> getVideoPv(@Query("aid") Long l7, @Query("bvid") String str);
 
     @GET("x/web-interface/zone")
     Call<BaseResponse<ZoneModel>> getZoneInfo();
 
     @POST("x/web-interface/coin/add")
-    Call<BaseResponse<GiveCoinResultModel>> giveCoin(@Query("avid") Long l7, @Query("bvid") String str, @Query("multiply") int i4, @Query("select_like") int i7, @Query("csrf") String str2);
+    Call<BaseResponse<GiveCoinResultModel>> giveCoin(@Query("aid") Long l7, @Query("bvid") String str, @Query("multiply") int i4, @Query("select_like") int i7, @Query("csrf") String str2);
 
     @GET("x/v2/fav/video/favoured")
     Call<BaseResponse<CheckFavoriteModel>> hasCollection(@Query("aid") String str);
 
     @GET("x/web-interface/archive/coins")
-    Call<BaseResponse<CheckGiveCoinModel>> hasGiveCoin(@Query("avid") Long l7, @Query("bvid") String str);
+    Call<BaseResponse<CheckGiveCoinModel>> hasGiveCoin(@Query("aid") Long l7, @Query("bvid") String str);
 
     @GET("x/web-interface/archive/has/like")
-    Call<BaseResponse<Integer>> hasLike(@Query("avid") Long l7, @Query("bvid") String str);
+    Call<BaseResponse<Integer>> hasLike(@Query("aid") Long l7, @Query("bvid") String str);
 
     @POST("x/web-interface/archive/like")
-    Call<BaseResponse<Integer>> like(@Query("avid") Long l7, @Query("bvid") String str, @Query("like") int i4, @Query("csrf") String str2);
+    Call<BaseResponse<Integer>> like(@Query("aid") Long l7, @Query("bvid") String str, @Query("like") int i4, @Query("csrf") String str2);
 
     @POST("x/click-interface/web/heartbeat")
     Call<BaseResponse<String>> playVideoHeartbeat(@Body RequestBody c8);
@@ -267,11 +267,11 @@ public interface ApiService {
     Call<BaseResponse<SignOutModel>> signOut(@Url String str, @Body RequestBody c8);
 
     @POST("x/web-interface/archive/like/triple")
-    Call<BaseResponse<TripleActionResultModel>> tripleAction(@Query("avid") Long l7, @Query("bvid") String str, @Query("csrf") String str2);
+    Call<BaseResponse<TripleActionResultModel>> tripleAction(@Query("aid") Long l7, @Query("bvid") String str, @Query("csrf") String str2);
 
     @POST("x/relation/modify")
     Call<BaseBaseResponse> userRelationModify(@Body RequestBody c8);
 
     @GET("x/player/online/total")
-    Call<BaseResponse<WatchingTotalNumberModel>> watchingTotalNumber(@Query("avid") Long l7, @Query("bvid") String str, @Query("cid") long j7);
+    Call<BaseResponse<WatchingTotalNumberModel>> watchingTotalNumber(@Query("aid") Long l7, @Query("bvid") String str, @Query("cid") long j7);
 }

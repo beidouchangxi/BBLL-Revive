@@ -1,5 +1,6 @@
 package com.xx.blbl.ui.fragment
 
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -11,10 +12,12 @@ import android.text.Html
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -217,10 +220,13 @@ class SearchFragment : Fragment() {
         })
         resultContainer.addView(resultRecyclerView)
 
+        editText.isFocusable = true
+        editText.isFocusableInTouchMode = true
         editText.setOnClickListener {
             if (resultContainer.visibility == View.VISIBLE) {
                 showKeyboardMode()
             }
+            showSystemKeyboard()
         }
 
         // Wire KeyboardView actions
@@ -267,10 +273,17 @@ class SearchFragment : Fragment() {
             }
         })
 
-        editText.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+        editText.setOnEditorActionListener { _, actionId, event ->
+            val isSearchAction = actionId == EditorInfo.IME_ACTION_SEARCH ||
+                actionId == EditorInfo.IME_ACTION_DONE ||
+                actionId == EditorInfo.IME_ACTION_GO ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            if (isSearchAction) {
                 val q = editText.text.toString().trim()
-                if (q.isNotEmpty()) performSearch(q, append = false)
+                if (q.isNotEmpty()) {
+                    hideSystemKeyboard()
+                    performSearch(q, append = false)
+                }
                 true
             } else false
         }
@@ -278,6 +291,22 @@ class SearchFragment : Fragment() {
         showHistoryInCenter()
         ensureBuvidCookie()
         loadHotWords()
+    }
+
+    private fun showSystemKeyboard() {
+        editText.requestFocus()
+        editText.setSelection(editText.text?.length ?: 0)
+        editText.post {
+            val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return@post
+            imm.restartInput(editText)
+            @Suppress("DEPRECATION")
+            imm.showSoftInput(editText, InputMethodManager.SHOW_FORCED)
+        }
+    }
+
+    private fun hideSystemKeyboard() {
+        val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+        imm.hideSoftInputFromWindow(editText.windowToken, 0)
     }
 
     private fun startLanServer(): String? {

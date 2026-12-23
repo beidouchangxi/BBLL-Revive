@@ -1,7 +1,9 @@
 package com.xx.blbl.model.series;
 
 import com.xx.blbl.model.video.VideoModel;
+import com.xx.blbl.model.video.VideoPvModel;
 import java.io.Serializable;
+import java.util.List;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
 
@@ -26,6 +28,9 @@ public final class UgcEpisodeModel implements Serializable {
     @SerializedName("title")
     private String title = "";
 
+    @SerializedName("pages")
+    private List<VideoPvModel> pages;
+
     public final long getAid() {
         return this.aid;
     }
@@ -48,6 +53,14 @@ public final class UgcEpisodeModel implements Serializable {
 
     public final String getTitle() {
         return this.title;
+    }
+
+    public final List<VideoPvModel> getPages() {
+        return this.pages;
+    }
+
+    public final void setPages(List<VideoPvModel> list) {
+        this.pages = list;
     }
 
     public final void setAid(long j7) {

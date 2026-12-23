@@ -45,6 +45,7 @@ import com.kuaishou.akdanmaku.render.SimpleRenderer
 import com.kuaishou.akdanmaku.ui.DanmakuPlayer
 import com.xx.blbl.AppState
 import com.xx.blbl.R
+import com.xx.blbl.cast.CastPlaybackState
 import com.xx.blbl.fix.HighEnergyProgressBridge
 import com.xx.blbl.fix.SkipIntroOutroBridge
 import com.xx.blbl.model.dm.DmModel
@@ -98,6 +99,8 @@ class VideoPlayerFragment : Fragment() {
     private var currentBvid: String = ""
     private var currentAid: Long = 0L
     private var currentCid: Long = 0L
+    private var currentEpId: Long = 0L
+    private var currentSeasonId: Long = 0L
     private var currentTitle: String = ""
     private var currentUpName: String = ""
     private var pendingResumeMs: Long = 0L
@@ -128,6 +131,8 @@ class VideoPlayerFragment : Fragment() {
     private var selectedScreenRatio: String = "自适应"
     private var dmEnabled: Boolean = true
     private var repeatMode: Int = 0 // 0=order, 1=loop one, 2=stop after play
+    @Volatile
+    private var cachedCastState: CastPlaybackState = CastPlaybackState(status = CastPlaybackState.STATUS_LOADING)
 
     private val handler = Handler(Looper.getMainLooper())
     private var pendingSeekTargetMs: Long = -1L
@@ -160,6 +165,7 @@ class VideoPlayerFragment : Fragment() {
                 val pct = ((p.currentPosition * 10000L) / p.duration).toInt().coerceIn(0, 10000)
                 bottomProgressBar.progress = pct
             }
+            refreshCastStateSnapshot()
             handler.postDelayed(this, 250L)
         }
     }
@@ -190,6 +196,8 @@ class VideoPlayerFragment : Fragment() {
         currentBvid = args?.getString(ARG_BVID).orEmpty()
         currentAid = args?.getLong(ARG_AID, 0L) ?: 0L
         currentCid = args?.getLong(ARG_CID, 0L) ?: 0L
+        currentEpId = args?.getLong(ARG_EP_ID, 0L) ?: 0L
+        currentSeasonId = args?.getLong(ARG_SEASON_ID, 0L) ?: 0L
         currentTitle = args?.getString(ARG_TITLE).orEmpty()
         currentUpName = args?.getString(ARG_UP_NAME).orEmpty()
         currentUpMid = args?.getString(ARG_UP_MID).orEmpty()
@@ -210,6 +218,8 @@ class VideoPlayerFragment : Fragment() {
 
         if (isLive && liveRoomId > 0L) {
             loadLiveStream(liveRoomId)
+        } else if (currentEpId > 0L) {
+            loadPgcPlayUrl(currentEpId, currentSeasonId.takeIf { it > 0L }, currentCid.takeIf { it > 0L }, currentAid.takeIf { it > 0L })
         } else if (currentCid > 0L) {
             loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
             // Also fetch video detail & related videos in background for instant open
@@ -239,9 +249,11 @@ class VideoPlayerFragment : Fragment() {
                 } else {
                     danmakuPlayer?.pause()
                 }
+                refreshCastStateSnapshot()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                refreshCastStateSnapshot()
                 if (playbackState == Player.STATE_ENDED && !isLive) {
                     reportProgress(player.duration / 1000L)
                     if (PrefUtil.getBoolean(requireContext(), "exitPlayerAfterPlay", false)) {
@@ -411,8 +423,89 @@ class VideoPlayerFragment : Fragment() {
 
     private fun openEpisodePicker() {
         val detail = currentVideoDetail?.view
-        val episodes = mutableListOf<EpisodePickerDialog.EpisodeItem>()
         val pages = detail?.pages.orEmpty()
+        val sections = detail?.ugc_season?.sections.orEmpty()
+
+        val allUgcEpisodes = sections.flatMap { it.episodes.orEmpty() }
+        val hasNestedPages = allUgcEpisodes.isNotEmpty() && (
+            pages.size > 1 ||
+                allUgcEpisodes.any { (it.pages?.size ?: 0) > 1 }
+            )
+
+        if (hasNestedPages) {
+            val groups = allUgcEpisodes.map { ep ->
+                val epPages = when {
+                    !ep.pages.isNullOrEmpty() -> ep.pages
+                    ep.aid == currentAid && pages.isNotEmpty() -> pages
+                    else -> emptyList()
+                }
+                val children = epPages.mapIndexed { idx, p ->
+                    val part = p.part.orEmpty().ifEmpty { "第 ${idx + 1} P" }
+                    EpisodePickerDialog.EpisodeItem(
+                        label = "P${idx + 1}  $part",
+                        aid = ep.aid,
+                        bvid = ep.bvid.orEmpty(),
+                        cid = p.cid
+                    )
+                }
+                EpisodePickerDialog.EpisodeGroup(
+                    title = ep.title.orEmpty(),
+                    aid = ep.aid,
+                    bvid = ep.bvid.orEmpty(),
+                    cid = ep.cid,
+                    children = children
+                )
+            }
+            val dialogTitle = detail?.ugc_season?.title?.takeIf { it.isNotEmpty() } ?: "合集选集"
+            EpisodePickerDialog(
+                context = requireContext(),
+                title = dialogTitle,
+                episodes = emptyList(),
+                currentCid = currentCid,
+                currentAid = currentAid,
+                groups = groups,
+                lazyFetchChildren = { group, onLoaded ->
+                    networkManager.getVideoPv(
+                        group.aid.takeIf { it > 0L },
+                        group.bvid.takeIf { it.isNotEmpty() },
+                        object : NetResultCallback<BaseResponse<List<com.xx.blbl.model.video.VideoPvModel>>> {
+                            override fun onResponse(response: BaseResponse<List<com.xx.blbl.model.video.VideoPvModel>>?) {
+                                if (!isAdded) return
+                                val list = response?.data.orEmpty().mapIndexed { idx, p ->
+                                    val part = p.part.orEmpty().ifEmpty { "第 ${idx + 1} P" }
+                                    EpisodePickerDialog.EpisodeItem(
+                                        label = "P${idx + 1}  $part",
+                                        aid = group.aid,
+                                        bvid = group.bvid,
+                                        cid = p.cid
+                                    )
+                                }
+                                onLoaded(list)
+                            }
+
+                            override fun onFailure(th: Throwable?) {
+                                if (!isAdded) return
+                                onLoaded(emptyList())
+                            }
+                        }
+                    )
+                }
+            ) { ep ->
+                val aidChanged = ep.aid != currentAid
+                currentAid = ep.aid
+                currentBvid = ep.bvid
+                currentCid = ep.cid
+                currentTitle = ep.label
+                playerView.controller.textTitle.text = currentTitle
+                loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+                if (aidChanged) {
+                    loadVideoDetail(autoPlayIfMissingCid = false)
+                }
+            }.show()
+            return
+        }
+
+        val episodes = mutableListOf<EpisodePickerDialog.EpisodeItem>()
         if (pages.size > 1) {
             pages.forEachIndexed { idx, p ->
                 val part = p.part.orEmpty().ifEmpty { "第 ${idx + 1} P" }
@@ -426,19 +519,16 @@ class VideoPlayerFragment : Fragment() {
                 )
             }
         }
-        val sections = detail?.ugc_season?.sections.orEmpty()
-        if (episodes.isEmpty() && sections.isNotEmpty()) {
-            sections.forEach { sec ->
-                sec.episodes.orEmpty().forEachIndexed { idx, ep ->
-                    episodes.add(
-                        EpisodePickerDialog.EpisodeItem(
-                            label = "${idx + 1}. ${ep.title.orEmpty()}",
-                            aid = ep.aid,
-                            bvid = ep.bvid.orEmpty(),
-                            cid = ep.cid
-                        )
+        if (episodes.isEmpty() && allUgcEpisodes.isNotEmpty()) {
+            allUgcEpisodes.forEachIndexed { idx, ep ->
+                episodes.add(
+                    EpisodePickerDialog.EpisodeItem(
+                        label = "${idx + 1}. ${ep.title.orEmpty()}",
+                        aid = ep.aid,
+                        bvid = ep.bvid.orEmpty(),
+                        cid = ep.cid
                     )
-                }
+                )
             }
         }
         if (episodes.isEmpty()) {
@@ -453,12 +543,16 @@ class VideoPlayerFragment : Fragment() {
         }
         val dialogTitle = detail?.ugc_season?.title?.takeIf { it.isNotEmpty() } ?: "选集 (${episodes.size})"
         EpisodePickerDialog(requireContext(), dialogTitle, episodes, currentCid) { ep ->
+            val aidChanged = ep.aid != currentAid
             currentAid = ep.aid
             currentBvid = ep.bvid
             currentCid = ep.cid
             currentTitle = ep.label
             playerView.controller.textTitle.text = currentTitle
             loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+            if (aidChanged) {
+                loadVideoDetail(autoPlayIfMissingCid = false)
+            }
         }.show()
     }
 
@@ -1761,6 +1855,10 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun loadVideoPlayUrl(aid: Long?, bvid: String?, cid: Long) {
+        if (currentEpId > 0L) {
+            loadPgcPlayUrl(currentEpId, currentSeasonId.takeIf { it > 0L }, cid.takeIf { it > 0L }, aid)
+            return
+        }
         val vq = VideoQuality.entries.firstOrNull { it.code == selectedQuality } ?: VideoQuality.Q1080P
         val fnval = FnvalGenerator.INSTANCE.getFnval(vq)
         networkManager.getVideoPlayInfo(
@@ -1798,6 +1896,149 @@ class VideoPlayerFragment : Fragment() {
             }
         )
     }
+
+    private fun loadPgcPlayUrl(epId: Long, seasonId: Long?, cid: Long?, aid: Long?) {
+        val vq = VideoQuality.entries.firstOrNull { it.code == selectedQuality } ?: VideoQuality.Q1080P
+        val fnval = FnvalGenerator.INSTANCE.getFnval(vq)
+        networkManager.getVideoPlayPgcInfo(
+            aid,
+            currentBvid.takeIf { it.isNotEmpty() },
+            epId,
+            cid,
+            selectedQuality,
+            fnval,
+            1,
+            object : NetResultCallback<com.xx.blbl.network.response.Base2Response<PlayInfoModel>> {
+                override fun onResponse(response: com.xx.blbl.network.response.Base2Response<PlayInfoModel>?) {
+                    if (!isAdded) return
+                    val info = response?.result
+                    if (info == null) {
+                        playerView.showError("获取番剧播放地址失败: ${response?.message ?: "空响应"}")
+                        return
+                    }
+                    currentPlayInfo = info
+                    playDashOrDurl(info)
+                    if (cid != null && cid > 0L) {
+                        loadDanmaku(cid)
+                    }
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    if (!isAdded) return
+                    playerView.showError("获取番剧播放地址失败: ${th?.message}")
+                }
+            }
+        )
+        // Fetch episode metadata in background to fill title / cid if missing
+        networkManager.getVideoEpisodes(
+            seasonId,
+            epId,
+            object : NetResultCallback<com.xx.blbl.network.response.Base2Response<com.xx.blbl.model.series.EpisodesDetailModel>> {
+                override fun onResponse(response: com.xx.blbl.network.response.Base2Response<com.xx.blbl.model.series.EpisodesDetailModel>?) {
+                    if (!isAdded) return
+                    val detail = response?.result ?: return
+                    val ep = detail.episodes?.firstOrNull { it.id == epId } ?: return
+                    if (currentAid == 0L) currentAid = ep.aid
+                    if (currentBvid.isEmpty()) currentBvid = ep.bvid.orEmpty()
+                    val hadCid = currentCid > 0L
+                    if (currentCid == 0L) currentCid = ep.cid
+                    if (currentTitle.isEmpty()) {
+                        val seasonTitle = detail.season_title.orEmpty()
+                        val epTitle = ep.long_title.orEmpty().ifEmpty { ep.title.orEmpty() }
+                        currentTitle = listOf(seasonTitle, epTitle).filter { it.isNotEmpty() }.joinToString(" - ")
+                        playerView.controller.textTitle.text = currentTitle
+                    }
+                    if (!hadCid && currentCid > 0L) {
+                        loadDanmaku(currentCid)
+                    }
+                }
+
+                override fun onFailure(th: Throwable?) {}
+            }
+        )
+    }
+
+    fun castPause() {
+        exoPlayer?.pause()
+        refreshCastStateSnapshot()
+    }
+
+    fun castResume() {
+        exoPlayer?.play()
+        refreshCastStateSnapshot()
+    }
+
+    fun castSeekTo(positionMs: Long) {
+        val player = exoPlayer ?: return
+        val clamped = if (player.duration > 0L) positionMs.coerceIn(0L, player.duration) else positionMs.coerceAtLeast(0L)
+        player.seekTo(clamped)
+        danmakuPlayer?.seekTo(clamped)
+        refreshCastStateSnapshot()
+    }
+
+    fun castSetSpeed(speed: Float) {
+        selectedSpeed = speed
+        exoPlayer?.setPlaybackParameters(PlaybackParameters(speed))
+        currentDmConfig = buildDanmakuConfig(speedChanged = true)
+        currentDmConfig?.let { danmakuPlayer?.updateConfig(it) }
+        refreshCastStateSnapshot()
+    }
+
+    fun castSetDanmaku(enabled: Boolean) {
+        dmEnabled = enabled
+        if (enabled) {
+            if (exoPlayer?.isPlaying == true) {
+                danmakuPlayer?.start()
+                if (!isLive) {
+                    danmakuPlayer?.seekTo(exoPlayer?.currentPosition ?: 0L)
+                }
+            }
+        } else {
+            danmakuPlayer?.pause()
+        }
+        refreshCastStateSnapshot()
+    }
+
+    fun castSetQuality(qn: Int) {
+        if (qn <= 0 || qn == selectedQuality) return
+        selectedQuality = qn
+        if (isLive && liveRoomId > 0L) {
+            liveQuality = qn
+            loadLiveStream(liveRoomId)
+        } else if (currentEpId > 0L) {
+            pendingResumeMs = exoPlayer?.currentPosition ?: 0L
+            loadPgcPlayUrl(currentEpId, currentSeasonId.takeIf { it > 0L }, currentCid.takeIf { it > 0L }, currentAid.takeIf { it > 0L })
+        } else if (currentCid > 0L) {
+            pendingResumeMs = exoPlayer?.currentPosition ?: 0L
+            loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+        }
+    }
+
+    private fun refreshCastStateSnapshot() {
+        val p = exoPlayer
+        val status = when {
+            p == null -> CastPlaybackState.STATUS_STOPPED
+            p.playbackState == Player.STATE_ENDED -> CastPlaybackState.STATUS_ENDED
+            p.playbackState == Player.STATE_BUFFERING -> CastPlaybackState.STATUS_LOADING
+            p.isPlaying -> CastPlaybackState.STATUS_PLAYING
+            p.playbackState == Player.STATE_READY -> CastPlaybackState.STATUS_PAUSED
+            else -> CastPlaybackState.STATUS_LOADING
+        }
+        cachedCastState = CastPlaybackState(
+            status = status,
+            positionMs = p?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+            durationMs = p?.duration?.coerceAtLeast(0L) ?: 0L,
+            speed = selectedSpeed,
+            danmakuEnabled = dmEnabled,
+            aid = currentAid,
+            bvid = currentBvid,
+            cid = currentCid,
+            epId = currentEpId,
+            title = currentTitle
+        )
+    }
+
+    fun getCastPlaybackState(): CastPlaybackState = cachedCastState
 
     private fun playDashOrDurl(info: PlayInfoModel) {
         val player = exoPlayer ?: return
@@ -2332,6 +2573,7 @@ class VideoPlayerFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        cachedCastState = CastPlaybackState(status = CastPlaybackState.STATUS_STOPPED)
         handler.removeCallbacksAndMessages(null)
         exoPlayer?.let {
             if (!isLive && it.currentPosition > 5000L) {
@@ -2350,6 +2592,8 @@ class VideoPlayerFragment : Fragment() {
         private const val ARG_BVID = "bvid"
         private const val ARG_AID = "aid"
         private const val ARG_CID = "cid"
+        private const val ARG_EP_ID = "ep_id"
+        private const val ARG_SEASON_ID = "season_id"
         private const val ARG_TITLE = "title"
         private const val ARG_UP_NAME = "up_name"
         private const val ARG_UP_MID = "up_mid"
@@ -2385,6 +2629,24 @@ class VideoPlayerFragment : Fragment() {
                     putLong(ARG_RESUME_SEC, resumeSec)
                 }
             }
+
+        fun forPgc(
+            epId: Long,
+            seasonId: Long = 0L,
+            cid: Long = 0L,
+            aid: Long = 0L,
+            title: String = "",
+            resumeSec: Long = 0L
+        ): VideoPlayerFragment = VideoPlayerFragment().apply {
+            arguments = Bundle().apply {
+                putLong(ARG_EP_ID, epId)
+                putLong(ARG_SEASON_ID, seasonId)
+                putLong(ARG_CID, cid)
+                putLong(ARG_AID, aid)
+                putString(ARG_TITLE, title)
+                putLong(ARG_RESUME_SEC, resumeSec)
+            }
+        }
 
         fun forLive(roomId: Long, title: String, upName: String = "", upMid: String = ""): VideoPlayerFragment = VideoPlayerFragment().apply {
             arguments = Bundle().apply {
