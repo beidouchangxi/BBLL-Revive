@@ -20,7 +20,7 @@ class HomeFragment : Fragment() {
         "影视" to VideoFeedFragment.FeedType.CINEMA
     )
 
-    private val registeredFragments = SparseArray<VideoFeedFragment>()
+    private val registeredFragments = SparseArray<Fragment>()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -38,11 +38,15 @@ class HomeFragment : Fragment() {
             BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT
         ) {
             override fun getCount(): Int = tabs.size
-            override fun getItem(position: Int): Fragment = VideoFeedFragment.newInstance(tabs[position].second)
+            override fun getItem(position: Int): Fragment = when (tabs[position].second) {
+                VideoFeedFragment.FeedType.BANGUMI -> SeriesLaneFragment.newInstance(1)
+                VideoFeedFragment.FeedType.CINEMA -> SeriesLaneFragment.newInstance(2)
+                else -> VideoFeedFragment.newInstance(tabs[position].second)
+            }
             override fun getPageTitle(position: Int): CharSequence = tabs[position].first
 
             override fun instantiateItem(container: ViewGroup, position: Int): Any {
-                val f = super.instantiateItem(container, position) as VideoFeedFragment
+                val f = super.instantiateItem(container, position) as Fragment
                 registeredFragments.put(position, f)
                 return f
             }
@@ -59,7 +63,10 @@ class HomeFragment : Fragment() {
             override fun onTabUnselected(tab: TabLayout.Tab?) {}
             override fun onTabReselected(tab: TabLayout.Tab?) {
                 val pos = tab?.position ?: return
-                registeredFragments.get(pos)?.refresh()
+                when (val f = registeredFragments.get(pos)) {
+                    is VideoFeedFragment -> f.refresh()
+                    is SeriesLaneFragment -> f.refresh()
+                }
             }
         })
     }
