@@ -16,6 +16,7 @@ import com.xx.blbl.network.response.GetBiliTicketWrapper
 import com.xx.blbl.ui.dialog.UserInfoDialog
 import com.xx.blbl.ui.fragment.CategoryFragment
 import com.xx.blbl.ui.fragment.DynamicFragment
+import com.xx.blbl.ui.fragment.AllSeriesFragment
 import com.xx.blbl.ui.fragment.HomeFragment
 import com.xx.blbl.ui.fragment.LiveFragment
 import com.xx.blbl.ui.fragment.MeFragment
@@ -248,6 +249,14 @@ class MainActivity : AppCompatActivity() {
             .commit()
     }
 
+    fun openAllSeries(seasonType: Int) {
+        val frag = AllSeriesFragment.newInstance(seasonType)
+        supportFragmentManager.beginTransaction()
+            .add(android.R.id.content, frag, TAG_ALL_SERIES)
+            .addToBackStack(TAG_ALL_SERIES)
+            .commit()
+    }
+
     private fun currentPlayerFragment(): VideoPlayerFragment? =
         supportFragmentManager.findFragmentByTag(TAG_PLAYER) as? VideoPlayerFragment
 
@@ -276,5 +285,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG_PLAYER = "video_player"
+        private const val TAG_ALL_SERIES = "all_series"
     }
 }

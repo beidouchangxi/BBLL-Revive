@@ -2,7 +2,6 @@ package com.xx.blbl.ui.fragment
 
 import android.graphics.Color
 import android.graphics.Outline
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -10,8 +9,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.Toast
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
@@ -20,26 +19,34 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
-import com.xx.blbl.AppState
 import com.xx.blbl.R
+import com.xx.blbl.model.lane.LaneInfoModel
 import com.xx.blbl.model.series.EpisodesDetailModel
+import com.xx.blbl.model.series.SeriesTypeEnum
+import com.xx.blbl.model.series.timeline.SeriesTimeLineModel
+import com.xx.blbl.model.series.timeline.TimeLineADayModel
 import com.xx.blbl.network.NetResultCallback
 import com.xx.blbl.network.NetworkManager
 import com.xx.blbl.network.response.Base2Response
 import com.xx.blbl.network.response.BaseResponse
 import com.xx.blbl.network.response.GetLaneWrapper
-import com.xx.blbl.network.response.MyFollowingResponseWrapper
+import com.xx.blbl.network.response.GetTimeLineWrapper
 import com.xx.blbl.ui.MainActivity
+import com.xx.blbl.ui.view.RefreshSpinnerOverlay
 import org.koin.android.ext.android.inject
+import java.util.regex.Pattern
 
 /**
  * Vertical 3:4 poster lane browser for 番剧 (seriesType=1) and 影视 (seriesType=2),
- * matching original BBLL category rows + 大会员/独家/出品 badges.
+ * faithful to original BBLL:
+ *  - Uses only `getLane` (avoiding duplicate "我的追剧"/"番剧推荐" rows)
+ *  - Focusable/clickable category headers (`番剧推荐 >`, `国创推荐 >`, `电影 >`, etc.) opening AllSeriesFragment
+ *  - Ensures scrolling back up to row 0 always reveals the top category header
+ *  - Inserts interactive 「新番更新表」 day-selector timeline row in 番剧 tab
  */
 class SeriesLaneFragment : Fragment() {
 
     private val networkManager: NetworkManager by inject()
-    private val appState: AppState by inject()
 
     private lateinit var recyclerView: RecyclerView
     private lateinit var laneAdapter: LaneListAdapter
@@ -48,6 +55,8 @@ class SeriesLaneFragment : Fragment() {
     private var nextCursor: Long = 0L
     private var hasNext: Boolean = true
     private var loading: Boolean = false
+    private var timelineInserted: Boolean = false
+    private var pendingTimelineDays: List<TimeLineADayModel>? = null
 
     data class PosterCard(
         val title: String,
@@ -59,10 +68,18 @@ class SeriesLaneFragment : Fragment() {
         val aid: Long
     )
 
-    data class PosterLane(
-        val title: String,
-        val items: List<PosterCard>
-    )
+    sealed class LaneEntry {
+        data class NormalLane(
+            val moduleId: Long,
+            val title: String,
+            val moreSeriesType: Int, // > 0 means clickable to open AllSeriesFragment
+            val items: List<PosterCard>
+        ) : LaneEntry()
+
+        data class TimelineLane(
+            val days: List<TimeLineADayModel> // index 0 = 最近更新, 1..7 = 周一..周日
+        ) : LaneEntry()
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -88,7 +105,14 @@ class SeriesLaneFragment : Fragment() {
         recyclerView.layoutManager = lm
         recyclerView.setItemViewCacheSize(8)
 
-        laneAdapter = LaneListAdapter { card -> openSeriesCard(card) }
+        laneAdapter = LaneListAdapter(
+            onCardClick = { card -> openSeriesCard(card) },
+            onMoreClick = { type -> (activity as? MainActivity)?.openAllSeries(type) },
+            onFirstLaneFocused = {
+                // Guarantee row 0's category header is never clipped off-screen when navigating back up
+                recyclerView.smoothScrollToPosition(0)
+            }
+        )
         recyclerView.adapter = laneAdapter
 
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -102,73 +126,118 @@ class SeriesLaneFragment : Fragment() {
             }
         })
 
-        com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
+        RefreshSpinnerOverlay.show(view)
         loadInitial()
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
+        RefreshSpinnerOverlay.hide(view)
     }
 
     fun refresh() {
         if (!isAdded || !::recyclerView.isInitialized) return
         nextCursor = 0L
         hasNext = true
-        com.xx.blbl.ui.view.RefreshSpinnerOverlay.show(view)
+        timelineInserted = false
+        pendingTimelineDays = null
+        RefreshSpinnerOverlay.show(view)
         recyclerView.scrollToPosition(0)
         loadInitial()
-    }
-
-    private fun animateIn() {
-        if (!isAdded) return
-        com.xx.blbl.ui.view.RefreshSpinnerOverlay.hide(view)
     }
 
     private fun loadInitial() {
         nextCursor = 0L
         hasNext = true
+        timelineInserted = false
+        pendingTimelineDays = null
         laneAdapter.clear()
-        if (appState.isLogin && appState.userMid > 0L) {
-            networkManager.getMyFollowingSeries(
-                seriesType,
-                1,
-                15,
-                appState.userMid,
-                object : NetResultCallback<BaseResponse<MyFollowingResponseWrapper>> {
-                    override fun onResponse(response: BaseResponse<MyFollowingResponseWrapper>?) {
-                        if (!isAdded) return
-                        val cards = response?.data?.list.orEmpty()
-                            .filter { !it.title.isNullOrBlank() && !it.cover.isNullOrBlank() }
-                            .map { s ->
-                                PosterCard(
-                                    title = s.title.orEmpty(),
-                                    subtitle = s.progress.orEmpty().ifEmpty { s.new_ep?.index_show.orEmpty() },
-                                    coverUrl = s.cover.orEmpty(),
-                                    badgeText = s.badge_info?.text.orEmpty().ifEmpty { s.badge.orEmpty() },
-                                    badgeColorHex = s.badge_info?.bg_color.orEmpty(),
-                                    seasonId = s.season_id,
-                                    aid = s.first_ep
-                                )
-                            }
-                        if (cards.isNotEmpty()) {
-                            val title = if (seriesType == 1) "我的追番" else "我的追剧"
-                            laneAdapter.prependLane(PosterLane(title, cards))
+        loadLanes(append = false)
+        if (seriesType == 1) {
+            loadBangumiTimeline()
+        }
+    }
+
+    private fun loadBangumiTimeline() {
+        networkManager.getSeriesTimeLine(object : NetResultCallback<GetTimeLineWrapper> {
+            override fun onResponse(response: GetTimeLineWrapper?) {
+                if (!isAdded) return
+                val rawDays = response?.result.orEmpty()
+                if (rawDays.isEmpty()) return
+
+                // Build 8-slot list: [最近更新, 周一, 周二, 周三, 周四, 周五, 周六, 周日]
+                val recentEpisodes = mutableListOf<SeriesTimeLineModel>()
+                val byWeekday = arrayOfNulls<TimeLineADayModel>(8)
+                for (day in rawDays) {
+                    val dow = day.day_of_week
+                    val eps = day.episodes.orEmpty()
+                    for (ep in eps) {
+                        ep.dayOfWeek = dow
+                        if (ep.published == 1) {
+                            recentEpisodes.add(ep)
                         }
                     }
-
-                    override fun onFailure(th: Throwable?) {}
+                    if (dow in 1..7) {
+                        // Prefer today / latest week entry if multiple weeks exist
+                        if (byWeekday[dow] == null || day.is_today() == 1 || day.date_ts > (byWeekday[dow]?.date_ts ?: 0L)) {
+                            byWeekday[dow] = day
+                        }
+                    }
                 }
-            )
+                recentEpisodes.sortByDescending { it.pub_ts }
+                val recentDay = TimeLineADayModel().apply {
+                    day_of_week = 0
+                    episodes = recentEpisodes.take(20)
+                }
+                val ordered = mutableListOf(recentDay)
+                for (d in 1..7) {
+                    ordered.add(byWeekday[d] ?: TimeLineADayModel().apply {
+                        day_of_week = d
+                        episodes = emptyList()
+                    })
+                }
+                pendingTimelineDays = ordered
+                maybeInsertTimeline()
+            }
+
+            override fun onFailure(th: Throwable?) {}
+        })
+    }
+
+    private fun maybeInsertTimeline() {
+        if (timelineInserted) return
+        val days = pendingTimelineDays ?: return
+        if (laneAdapter.itemCount >= 1) {
+            timelineInserted = true
+            laneAdapter.insertAt(1, LaneEntry.TimelineLane(days))
         }
-        loadLanes(append = false)
+    }
+
+    private fun parseMoreSeriesType(mod: LaneInfoModel): Int {
+        val header = mod.headers?.firstOrNull() ?: return 0
+        val url = header.url.orEmpty()
+        if (!url.contains("index_type")) return 0
+        var type = 0
+        val m = INDEX_TYPE_PATTERN.matcher(url)
+        while (m.find()) {
+            type = m.group().toIntOrNull() ?: type
+        }
+        if (type == SeriesTypeEnum.Anime.type) {
+            val am = AREA_PATTERN.matcher(url)
+            while (am.find()) {
+                if (am.group() == "1,6,7") {
+                    type = SeriesTypeEnum.ChinaAnime.type
+                }
+            }
+        }
+        return type
     }
 
     private fun loadLanes(append: Boolean) {
         loading = true
         networkManager.getLane(
             seriesType,
-            0,
+            if (append) 1 else 0,
             nextCursor,
             object : NetResultCallback<BaseResponse<GetLaneWrapper>> {
                 override fun onResponse(response: BaseResponse<GetLaneWrapper>?) {
@@ -193,20 +262,26 @@ class SeriesLaneFragment : Fragment() {
                                     aid = it.oid
                                 )
                             }
-                        if (items.isEmpty()) null
-                        else PosterLane(
-                            title = mod.title.orEmpty().ifEmpty { if (seriesType == 1) "番剧推荐" else "影视推荐" },
+                        val title = mod.title.orEmpty().trim()
+                        if (items.isEmpty() || title.isEmpty()) null
+                        else LaneEntry.NormalLane(
+                            moduleId = mod.module_id,
+                            title = title,
+                            moreSeriesType = parseMoreSeriesType(mod),
                             items = items
                         )
                     }
                     laneAdapter.appendLanes(lanes)
-                    if (!append) animateIn()
+                    if (!append) {
+                        RefreshSpinnerOverlay.hide(view)
+                        maybeInsertTimeline()
+                    }
                 }
 
                 override fun onFailure(th: Throwable?) {
                     loading = false
                     if (!isAdded) return
-                    recyclerView.animate().alpha(1f).translationY(0f).setDuration(150L).start()
+                    RefreshSpinnerOverlay.hide(view)
                     Toast.makeText(requireContext(), "加载失败: ${th?.message ?: "网络异常"}", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -250,78 +325,204 @@ class SeriesLaneFragment : Fragment() {
     }
 
     private class LaneListAdapter(
-        private val onCardClick: (PosterCard) -> Unit
-    ) : RecyclerView.Adapter<LaneListAdapter.LaneVH>() {
+        private val onCardClick: (PosterCard) -> Unit,
+        private val onMoreClick: (Int) -> Unit,
+        private val onFirstLaneFocused: () -> Unit
+    ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-        private val lanes = mutableListOf<PosterLane>()
+        private val entries = mutableListOf<LaneEntry>()
+        private val seenTitles = HashSet<String>()
         private val sharedPool = RecyclerView.RecycledViewPool()
 
         fun clear() {
-            lanes.clear()
+            entries.clear()
+            seenTitles.clear()
             notifyDataSetChanged()
         }
 
-        fun prependLane(lane: PosterLane) {
-            lanes.add(0, lane)
-            notifyItemInserted(0)
+        fun insertAt(index: Int, entry: LaneEntry) {
+            val safeIdx = index.coerceIn(0, entries.size)
+            entries.add(safeIdx, entry)
+            notifyItemInserted(safeIdx)
         }
 
-        fun appendLanes(newLanes: List<PosterLane>) {
-            if (newLanes.isEmpty()) return
-            val start = lanes.size
-            lanes.addAll(newLanes)
-            notifyItemRangeInserted(start, newLanes.size)
+        fun appendLanes(newLanes: List<LaneEntry.NormalLane>) {
+            val filtered = newLanes.filter { lane ->
+                seenTitles.add(lane.title)
+            }
+            if (filtered.isEmpty()) return
+            val start = entries.size
+            entries.addAll(filtered)
+            notifyItemRangeInserted(start, filtered.size)
         }
 
-        class LaneVH(val root: LinearLayout, val titleTv: TextView, val rowRv: RecyclerView) : RecyclerView.ViewHolder(root)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LaneVH {
-            val ctx = parent.context
-            val dp = ctx.resources.displayMetrics.density
-            val root = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                clipChildren = false
-                clipToPadding = false
-                layoutParams = RecyclerView.LayoutParams(
-                    RecyclerView.LayoutParams.MATCH_PARENT,
-                    RecyclerView.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (14f * dp).toInt() }
-            }
-            val titleTv = TextView(ctx).apply {
-                textSize = 20f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                setPadding((16f * dp).toInt(), (8f * dp).toInt(), (16f * dp).toInt(), (6f * dp).toInt())
-            }
-            val rowRv = RecyclerView(ctx).apply {
-                layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
-                setRecycledViewPool(sharedPool)
-                setHasFixedSize(true)
-                clipChildren = false
-                clipToPadding = false
-                setPadding((8f * dp).toInt(), 0, (24f * dp).toInt(), 0)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            }
-            root.addView(titleTv)
-            root.addView(rowRv)
-            return LaneVH(root, titleTv, rowRv)
+        override fun getItemViewType(position: Int): Int = when (entries[position]) {
+            is LaneEntry.NormalLane -> VIEW_TYPE_NORMAL
+            is LaneEntry.TimelineLane -> VIEW_TYPE_TIMELINE
         }
 
-        override fun onBindViewHolder(holder: LaneVH, position: Int) {
-            val lane = lanes[position]
+        class NormalLaneVH(itemView: View, pool: RecyclerView.RecycledViewPool) : RecyclerView.ViewHolder(itemView) {
+            val titleTv: AppCompatTextView = itemView.findViewById(R.id.top_title)
+            val moreTv: AppCompatTextView = itemView.findViewById(R.id.button_more)
+            val rowRv: RecyclerView = itemView.findViewById(R.id.recyclerView)
+
+            init {
+                val dp = itemView.resources.displayMetrics.density
+                rowRv.layoutManager = LinearLayoutManager(itemView.context, LinearLayoutManager.HORIZONTAL, false)
+                rowRv.setRecycledViewPool(pool)
+                rowRv.setHasFixedSize(true)
+                rowRv.clipChildren = false
+                rowRv.clipToPadding = false
+                rowRv.setPadding((8f * dp).toInt(), 0, (24f * dp).toInt(), (10f * dp).toInt())
+            }
+        }
+
+        class TimelineLaneVH(itemView: View, pool: RecyclerView.RecycledViewPool) : RecyclerView.ViewHolder(itemView) {
+            val titleTv: AppCompatTextView = itemView.findViewById(R.id.top_title)
+            val radioGroup: RadioGroup = itemView.findViewById(R.id.radio_group)
+            val rowRv: RecyclerView = itemView.findViewById(R.id.recyclerView)
+            val emptyImg: View = itemView.findViewById(R.id.image_empty)
+            val radioButtons: List<RadioButton> = listOf(
+                itemView.findViewById(R.id.button_radio_0),
+                itemView.findViewById(R.id.button_radio_1),
+                itemView.findViewById(R.id.button_radio_2),
+                itemView.findViewById(R.id.button_radio_3),
+                itemView.findViewById(R.id.button_radio_4),
+                itemView.findViewById(R.id.button_radio_5),
+                itemView.findViewById(R.id.button_radio_6),
+                itemView.findViewById(R.id.button_radio_7)
+            )
+            var selectedDayIndex: Int = 0
+
+            init {
+                val dp = itemView.resources.displayMetrics.density
+                titleTv.isFocusable = false
+                titleTv.isClickable = false
+                rowRv.layoutManager = LinearLayoutManager(itemView.context, LinearLayoutManager.HORIZONTAL, false)
+                rowRv.setRecycledViewPool(pool)
+                rowRv.setHasFixedSize(true)
+                rowRv.clipChildren = false
+                rowRv.clipToPadding = false
+                rowRv.setPadding((8f * dp).toInt(), 0, (24f * dp).toInt(), (10f * dp).toInt())
+            }
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val inflater = LayoutInflater.from(parent.context)
+            return if (viewType == VIEW_TYPE_TIMELINE) {
+                val v = inflater.inflate(R.layout.cell_lane_series_time_line, parent, false)
+                TimelineLaneVH(v, sharedPool)
+            } else {
+                val v = inflater.inflate(R.layout.cell_lane_scrollable, parent, false)
+                NormalLaneVH(v, sharedPool)
+            }
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            when (val entry = entries[position]) {
+                is LaneEntry.NormalLane -> bindNormalLane(holder as NormalLaneVH, entry, position)
+                is LaneEntry.TimelineLane -> bindTimelineLane(holder as TimelineLaneVH, entry)
+            }
+        }
+
+        private fun bindNormalLane(holder: NormalLaneVH, lane: LaneEntry.NormalLane, position: Int) {
             holder.titleTv.text = lane.title
-            holder.rowRv.adapter = PosterRowAdapter(lane.items, onCardClick)
+            holder.titleTv.setTextColor(Color.WHITE)
+
+            if (lane.moreSeriesType > 0) {
+                holder.moreTv.visibility = View.VISIBLE
+                holder.moreTv.isFocusable = false
+                holder.titleTv.isFocusable = true
+                holder.titleTv.isClickable = true
+                holder.titleTv.setOnClickListener { onMoreClick(lane.moreSeriesType) }
+                holder.moreTv.setOnClickListener { onMoreClick(lane.moreSeriesType) }
+                holder.titleTv.setOnFocusChangeListener { _, hasFocus ->
+                    if (hasFocus && position == 0) onFirstLaneFocused()
+                }
+            } else {
+                holder.moreTv.visibility = View.GONE
+                holder.titleTv.isFocusable = false
+                holder.titleTv.isClickable = false
+                holder.titleTv.setOnClickListener(null)
+            }
+
+            holder.rowRv.adapter = PosterRowAdapter(
+                items = lane.items,
+                onClick = onCardClick,
+                onAnyCardFocused = if (position == 0) onFirstLaneFocused else null
+            )
         }
 
-        override fun getItemCount(): Int = lanes.size
+        private fun bindTimelineLane(holder: TimelineLaneVH, lane: LaneEntry.TimelineLane) {
+            fun showDay(dayIdx: Int) {
+                holder.selectedDayIndex = dayIdx
+                val day = lane.days.getOrNull(dayIdx)
+                val eps = day?.episodes.orEmpty()
+                if (eps.isEmpty()) {
+                    holder.emptyImg.visibility = View.VISIBLE
+                    holder.rowRv.visibility = View.GONE
+                } else {
+                    holder.emptyImg.visibility = View.GONE
+                    holder.rowRv.visibility = View.VISIBLE
+                    val cards = eps.map { ep ->
+                        val dayLabel = WEEKDAY_LABELS.getOrNull(ep.dayOfWeek).orEmpty()
+                        val badge = if (dayLabel.isNotEmpty() && !ep.pub_time.isNullOrBlank()) {
+                            "$dayLabel ${ep.pub_time}"
+                        } else {
+                            ep.pub_time.orEmpty()
+                        }
+                        val sub = if (ep.delay == 1 && !ep.delay_reason.isNullOrBlank()) {
+                            ep.delay_reason.orEmpty()
+                        } else if (!ep.pub_index.isNullOrBlank()) {
+                            "更新到${ep.pub_index}"
+                        } else {
+                            ""
+                        }
+                        PosterCard(
+                            title = ep.title.orEmpty(),
+                            subtitle = sub,
+                            coverUrl = ep.cover.orEmpty().ifEmpty { ep.square_cover.orEmpty() },
+                            badgeText = badge,
+                            badgeColorHex = "#CCFB7299",
+                            seasonId = ep.season_id,
+                            aid = 0L
+                        )
+                    }
+                    holder.rowRv.adapter = PosterRowAdapter(cards, onCardClick, null)
+                }
+            }
+
+            holder.radioButtons.forEachIndexed { idx, rb ->
+                rb.setOnCheckedChangeListener(null)
+                rb.isChecked = (idx == holder.selectedDayIndex)
+                rb.setOnFocusChangeListener { v, hasFocus ->
+                    if (hasFocus) {
+                        rb.isChecked = true
+                        showDay(idx)
+                    }
+                    v.animate().scaleX(if (hasFocus) 1.06f else 1f).scaleY(if (hasFocus) 1.06f else 1f).setDuration(80L).start()
+                }
+                rb.setOnClickListener {
+                    rb.isChecked = true
+                    showDay(idx)
+                }
+            }
+            showDay(holder.selectedDayIndex)
+        }
+
+        override fun getItemCount(): Int = entries.size
+
+        companion object {
+            private const val VIEW_TYPE_NORMAL = 0
+            private const val VIEW_TYPE_TIMELINE = 1
+            private val WEEKDAY_LABELS = listOf("", "周一", "周二", "周三", "周四", "周五", "周六", "周日")
+        }
     }
 
     private class PosterRowAdapter(
         private val items: List<PosterCard>,
-        private val onClick: (PosterCard) -> Unit
+        private val onClick: (PosterCard) -> Unit,
+        private val onAnyCardFocused: (() -> Unit)?
     ) : RecyclerView.Adapter<PosterRowAdapter.VH>() {
 
         class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
@@ -395,6 +596,7 @@ class SeriesLaneFragment : Fragment() {
 
             holder.clickView.setOnClickListener { onClick(item) }
             holder.clickView.setOnFocusChangeListener { v, hasFocus ->
+                if (hasFocus) onAnyCardFocused?.invoke()
                 val scale = if (hasFocus) 1.05f else 1.0f
                 v.animate().scaleX(scale).scaleY(scale).setDuration(90L).withLayer().start()
             }
@@ -405,6 +607,9 @@ class SeriesLaneFragment : Fragment() {
 
     companion object {
         private const val ARG_SERIES_TYPE = "series_type"
+        private val INDEX_TYPE_PATTERN = Pattern.compile("(?<=index_type=).*?(?=&|$)")
+        private val AREA_PATTERN = Pattern.compile("(?<=area=).*?(?=&|$)")
+
         fun newInstance(seriesType: Int): SeriesLaneFragment = SeriesLaneFragment().apply {
             arguments = Bundle().apply { putInt(ARG_SERIES_TYPE, seriesType) }
         }
