@@ -100,6 +100,7 @@ class VideoPlayerFragment : Fragment() {
     private var currentCid: Long = 0L
     private var currentTitle: String = ""
     private var currentUpName: String = ""
+    private var pendingResumeMs: Long = 0L
     private var currentUpMid: String = ""
     private var currentUpFace: String = ""
     private var currentViewCount: Long = 0L
@@ -168,6 +169,7 @@ class VideoPlayerFragment : Fragment() {
         currentTitle = args?.getString(ARG_TITLE).orEmpty()
         currentUpName = args?.getString(ARG_UP_NAME).orEmpty()
         currentUpMid = args?.getString(ARG_UP_MID).orEmpty()
+        pendingResumeMs = (args?.getLong(ARG_RESUME_SEC, 0L) ?: 0L).coerceAtLeast(0L) * 1000L
         isLive = args?.getBoolean(ARG_IS_LIVE, false) ?: false
         liveRoomId = args?.getLong(ARG_LIVE_ROOM_ID, 0L) ?: 0L
 
@@ -1810,6 +1812,17 @@ class VideoPlayerFragment : Fragment() {
 
         playerView.hideError()
         player.setPlaybackParameters(PlaybackParameters(selectedSpeed))
+        val resumeMs = pendingResumeMs
+        if (resumeMs > 0L) {
+            pendingResumeMs = 0L
+            player.seekTo(resumeMs)
+            danmakuPlayer?.seekTo(resumeMs)
+            Toast.makeText(
+                requireContext(),
+                "已从上次观看位置 ${VideoGridAdapter.formatDuration(resumeMs / 1000L)} 继续播放",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         player.prepare()
         player.playWhenReady = true
     }
@@ -2158,6 +2171,7 @@ class VideoPlayerFragment : Fragment() {
         private const val ARG_TITLE = "title"
         private const val ARG_UP_NAME = "up_name"
         private const val ARG_UP_MID = "up_mid"
+        private const val ARG_RESUME_SEC = "resume_sec"
         private const val ARG_IS_LIVE = "is_live"
         private const val ARG_LIVE_ROOM_ID = "live_room_id"
 
@@ -2171,7 +2185,14 @@ class VideoPlayerFragment : Fragment() {
             }
         }
 
-        fun forVideo(bvid: String, aid: Long = 0L, cid: Long = 0L, title: String = "", upName: String = ""): VideoPlayerFragment =
+        fun forVideo(
+            bvid: String,
+            aid: Long = 0L,
+            cid: Long = 0L,
+            title: String = "",
+            upName: String = "",
+            resumeSec: Long = 0L
+        ): VideoPlayerFragment =
             VideoPlayerFragment().apply {
                 arguments = Bundle().apply {
                     putString(ARG_BVID, bvid)
@@ -2179,6 +2200,7 @@ class VideoPlayerFragment : Fragment() {
                     putLong(ARG_CID, cid)
                     putString(ARG_TITLE, title)
                     putString(ARG_UP_NAME, upName)
+                    putLong(ARG_RESUME_SEC, resumeSec)
                 }
             }
 

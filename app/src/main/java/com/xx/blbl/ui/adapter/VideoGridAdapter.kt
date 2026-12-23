@@ -28,6 +28,7 @@ data class MediaCardItem(
     val bvid: String = "",
     val aid: Long = 0L,
     val cid: Long = 0L,
+    val resumeSec: Long = 0L,
     val isLive: Boolean = false,
     val roomId: Long = 0L
 )

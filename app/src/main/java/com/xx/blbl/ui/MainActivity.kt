@@ -221,8 +221,8 @@ class MainActivity : AppCompatActivity() {
         showMainFragment(UpSpaceFragment.newInstance(mid, name, face))
     }
 
-    fun openVideoPlayer(bvid: String, aid: Long = 0L, cid: Long = 0L, title: String = "", upName: String = "") {
-        val player = VideoPlayerFragment.forVideo(bvid, aid, cid, title, upName)
+    fun openVideoPlayer(bvid: String, aid: Long = 0L, cid: Long = 0L, title: String = "", upName: String = "", resumeSec: Long = 0L) {
+        val player = VideoPlayerFragment.forVideo(bvid, aid, cid, title, upName, resumeSec)
         supportFragmentManager.beginTransaction()
             .add(android.R.id.content, player, TAG_PLAYER)
             .addToBackStack(TAG_PLAYER)

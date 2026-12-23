@@ -332,10 +332,20 @@ class SearchFragment : Fragment() {
     }
 
     private fun removeHistoryItem(keyword: String) {
+        val removedIdx = searchHistory.indexOf(keyword)
         searchHistory.remove(keyword)
         saveHistoryToPrefs()
         if (editText.text.toString().trim().isEmpty() && resultContainer.visibility != View.VISIBLE) {
             showHistoryInCenter()
+            if (searchHistory.isNotEmpty()) {
+                val targetIdx = removedIdx.coerceIn(0, searchHistory.lastIndex)
+                centerRecyclerView.post {
+                    centerRecyclerView.findViewHolderForAdapterPosition(targetIdx)?.itemView?.requestFocus()
+                        ?: centerRecyclerView.getChildAt(0)?.requestFocus()
+                }
+            } else {
+                keyboardView.post { keyboardView.requestFocus() }
+            }
         }
     }
 

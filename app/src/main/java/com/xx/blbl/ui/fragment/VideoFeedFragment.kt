@@ -67,7 +67,7 @@ class VideoFeedFragment : Fragment() {
             if (item.isLive) {
                 act.openLivePlayer(item.roomId, item.title, item.upName)
             } else {
-                act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
+                act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName, item.resumeSec)
             }
         }
         recyclerView.adapter = adapter
@@ -225,15 +225,22 @@ class VideoFeedFragment : Fragment() {
                     loading = false
                     if (!isAdded) return
                     val list = response?.data?.list.orEmpty().map { h ->
+                        val resume = if (h.progress > 0L && (h.duration <= 0L || h.progress < h.duration - 5L)) h.progress else 0L
+                        val durLabel = if (h.progress > 0L && h.duration > 0L) {
+                            "${VideoGridAdapter.formatDuration(h.progress)}/${VideoGridAdapter.formatDuration(h.duration)}"
+                        } else {
+                            VideoGridAdapter.formatDuration(h.duration)
+                        }
                         MediaCardItem(
                             title = h.title.orEmpty(),
                             coverUrl = h.cover.orEmpty(),
                             upName = h.author_name.orEmpty(),
                             pubTimeText = VideoGridAdapter.formatRelativeTime(h.view_at),
-                            durationText = VideoGridAdapter.formatDuration(h.duration),
+                            durationText = durLabel,
                             bvid = h.history?.bvid.orEmpty(),
                             aid = h.history?.oid ?: 0L,
-                            cid = h.history?.cid ?: 0L
+                            cid = h.history?.cid ?: 0L,
+                            resumeSec = resume
                         )
                     }
                     adapter.submitList(list, false)
