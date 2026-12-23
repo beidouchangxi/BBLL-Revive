@@ -23,6 +23,7 @@ import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.tabs.TabLayout
 import com.xx.blbl.R
 import com.xx.blbl.model.search.SearchType
 import com.xx.blbl.network.LanSearchServer
@@ -56,7 +57,9 @@ class SearchFragment : Fragment() {
     private lateinit var centerRecyclerView: RecyclerView
     private lateinit var hotRecyclerView: RecyclerView
     private lateinit var resultContainer: ViewGroup
-    private lateinit var resultHeaderTitle: TextView
+    private lateinit var resultTabLayout: TabLayout
+    private lateinit var orderButton: View
+    private lateinit var orderText: TextView
     private lateinit var resultRecyclerView: RecyclerView
     private lateinit var resultAdapter: VideoGridAdapter
     private lateinit var centerAdapter: PillListAdapter
@@ -68,6 +71,15 @@ class SearchFragment : Fragment() {
     private val searchHistory = mutableListOf<String>()
 
     private var currentKeyword: String = ""
+    private var currentSearchType: SearchType = SearchType.Video
+    private var currentOrderIndex: Int = 0
+    private val searchOrders = listOf(
+        "totalrank" to "综合排序",
+        "click" to "最多点击",
+        "pubdate" to "最新发布",
+        "dm" to "最多弹幕",
+        "stow" to "最多收藏"
+    )
     private var searchPage: Int = 1
     private var searchLoading: Boolean = false
     private var searchHasMore: Boolean = true
@@ -120,69 +132,76 @@ class SearchFragment : Fragment() {
         )
         hotRecyclerView.adapter = hotAdapter
 
-        // Build clean search result container inside view_search_result
-        resultContainer.findViewById<View>(R.id.tab_search_result)?.visibility = View.GONE
-        resultContainer.findViewById<View>(R.id.button_order)?.visibility = View.GONE
+        // Bind original TabLayout (视频/番剧/影视/直播/用户) & sort button inside view_search_result
+        resultTabLayout = resultContainer.findViewById(R.id.tab_search_result)
+        orderButton = resultContainer.findViewById(R.id.button_order)
+        orderText = resultContainer.findViewById(R.id.text_order)
         resultContainer.findViewById<View>(R.id.view_pager_result)?.visibility = View.GONE
 
-        val dp = resources.displayMetrics.density
-        val resultLayout = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+        val searchTabs = listOf(
+            "视频" to SearchType.Video,
+            "番剧" to SearchType.Animation,
+            "影视" to SearchType.FilmAndTv,
+            "直播" to SearchType.LiveRoom,
+            "用户" to SearchType.User
+        )
+        resultTabLayout.removeAllTabs()
+        searchTabs.forEach { (title, _) ->
+            resultTabLayout.addTab(resultTabLayout.newTab().setText(title))
         }
-        val headerRow = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding((20f * dp).toInt(), (10f * dp).toInt(), (20f * dp).toInt(), (8f * dp).toInt())
-        }
-        val backToSearchBtn = TextView(requireContext()).apply {
-            text = "← 返回搜索"
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            isFocusable = true
-            isClickable = true
-            setPadding((16f * dp).toInt(), (8f * dp).toInt(), (16f * dp).toInt(), (8f * dp).toInt())
-            val normal = GradientDrawable().apply {
-                setColor(Color.parseColor("#665A5E68"))
-                cornerRadius = 8f * dp
+        resultTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                val (_, type) = searchTabs.getOrElse(tab.position) { searchTabs.first() }
+                if (currentSearchType != type) {
+                    currentSearchType = type
+                    orderButton.visibility = if (type == SearchType.Video) View.VISIBLE else View.GONE
+                    if (currentKeyword.isNotEmpty() && resultContainer.visibility == View.VISIBLE) {
+                        performSearch(currentKeyword, append = false)
+                    }
+                }
             }
-            val focused = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF9575CD"))
-                cornerRadius = 8f * dp
+            override fun onTabUnselected(tab: TabLayout.Tab) {}
+            override fun onTabReselected(tab: TabLayout.Tab) {
+                if (currentKeyword.isNotEmpty() && resultContainer.visibility == View.VISIBLE) {
+                    performSearch(currentKeyword, append = false)
+                }
             }
-            background = normal
-            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focused else normal }
-            setOnClickListener { showKeyboardMode() }
-        }
-        resultHeaderTitle = TextView(requireContext()).apply {
-            textSize = 17f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            setPadding((16f * dp).toInt(), 0, 0, 0)
-        }
-        headerRow.addView(backToSearchBtn)
-        headerRow.addView(resultHeaderTitle)
-        resultLayout.addView(headerRow)
+        })
 
+        orderText.text = searchOrders[currentOrderIndex].second
+        orderButton.setOnClickListener {
+            currentOrderIndex = (currentOrderIndex + 1) % searchOrders.size
+            orderText.text = searchOrders[currentOrderIndex].second
+            if (currentKeyword.isNotEmpty()) {
+                performSearch(currentKeyword, append = false)
+            }
+        }
+
+        val dp = resources.displayMetrics.density
         val grid = GridLayoutManager(requireContext(), 4)
         resultRecyclerView = RecyclerView(requireContext()).apply {
             layoutManager = grid
             setHasFixedSize(true)
             setItemViewCacheSize(16)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
+            layoutParams = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
                 0,
-                1f
-            )
+                0
+            ).apply {
+                topToBottom = R.id.tab_search_result
+                bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+            }
             setPadding((16f * dp).toInt(), (8f * dp).toInt(), (16f * dp).toInt(), (28f * dp).toInt())
             clipToPadding = false
         }
         resultAdapter = VideoGridAdapter { item ->
-            (activity as? MainActivity)?.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
+            val act = activity as? MainActivity ?: return@VideoGridAdapter
+            when {
+                item.isLive -> act.openLivePlayer(item.roomId, item.title, item.upName, item.bvid)
+                currentSearchType == SearchType.User && item.bvid.isNotEmpty() -> act.openUpSpace(item.bvid, item.title)
+                else -> act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
+            }
         }
         resultRecyclerView.adapter = resultAdapter
         resultRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -196,8 +215,13 @@ class SearchFragment : Fragment() {
                 }
             }
         })
-        resultLayout.addView(resultRecyclerView)
-        resultContainer.addView(resultLayout)
+        resultContainer.addView(resultRecyclerView)
+
+        editText.setOnClickListener {
+            if (resultContainer.visibility == View.VISIBLE) {
+                showKeyboardMode()
+            }
+        }
 
         // Wire KeyboardView actions
         keyboardView.onKeyInput = { ch ->
@@ -461,14 +485,15 @@ class SearchFragment : Fragment() {
             searchPage = 1
             searchHasMore = true
             addHistoryItem(keyword)
-            resultHeaderTitle.text = "搜索：$keyword"
+            orderButton.visibility = if (currentSearchType == SearchType.Video) View.VISIBLE else View.GONE
         }
         searchLoading = true
+        val orderParam = if (currentSearchType == SearchType.Video) searchOrders[currentOrderIndex].first else "totalrank"
         networkManager.searchByTypeWbi(
-            SearchType.Video,
+            currentSearchType,
             keyword,
             searchPage,
-            "totalrank",
+            orderParam,
             object : NetResultCallback<BaseResponse<SearchResponseWrapper>> {
                 override fun onResponse(response: BaseResponse<SearchResponseWrapper>?) {
                     searchLoading = false
@@ -483,17 +508,35 @@ class SearchFragment : Fragment() {
                         return
                     }
                     val items = rawList.map { s ->
-                        val cleanTitle = Html.fromHtml(s.title.orEmpty(), Html.FROM_HTML_MODE_LEGACY).toString()
+                        val rawTitle = when (currentSearchType) {
+                            SearchType.User -> s.uname.orEmpty().ifEmpty { s.title.orEmpty() }
+                            else -> s.title.orEmpty()
+                        }
+                        val cleanTitle = Html.fromHtml(rawTitle, Html.FROM_HTML_MODE_LEGACY).toString()
+                        val cover = when (currentSearchType) {
+                            SearchType.User -> s.upic.orEmpty().ifEmpty { s.pic.orEmpty() }
+                            SearchType.Animation, SearchType.FilmAndTv -> s.cover.orEmpty().ifEmpty { s.pic.orEmpty() }
+                            SearchType.LiveRoom -> s.cover.orEmpty().ifEmpty { s.pic.orEmpty() }
+                            else -> s.pic.orEmpty()
+                        }
+                        val ownerText = when (currentSearchType) {
+                            SearchType.LiveRoom -> s.uname.orEmpty()
+                            SearchType.User -> s.desc.orEmpty()
+                            SearchType.Animation, SearchType.FilmAndTv -> s.index_show.orEmpty()
+                            else -> s.author.orEmpty()
+                        }
                         MediaCardItem(
                             title = cleanTitle,
-                            coverUrl = s.pic.orEmpty(),
-                            upName = s.author.orEmpty(),
-                            pubTimeText = VideoGridAdapter.formatRelativeTime(s.pubdate),
-                            playCountText = VideoGridAdapter.formatCount(s.play),
-                            danmakuText = VideoGridAdapter.formatCount(s.video_review),
-                            durationText = s.duration.orEmpty(),
-                            bvid = s.bvid.orEmpty(),
-                            aid = s.aid
+                            coverUrl = cover,
+                            upName = ownerText,
+                            pubTimeText = if (currentSearchType == SearchType.Video) VideoGridAdapter.formatRelativeTime(s.pubdate) else "",
+                            playCountText = if (currentSearchType == SearchType.Video) VideoGridAdapter.formatCount(s.play) else "",
+                            danmakuText = if (currentSearchType == SearchType.Video) VideoGridAdapter.formatCount(s.video_review) else "",
+                            durationText = if (currentSearchType == SearchType.Video) s.duration.orEmpty() else s.index_show.orEmpty(),
+                            bvid = if (currentSearchType == SearchType.User) s.mid.orEmpty() else s.bvid.orEmpty(),
+                            aid = if (s.aid > 0L) s.aid else s.id,
+                            isLive = (currentSearchType == SearchType.LiveRoom),
+                            roomId = s.roomid
                         )
                     }
                     searchHasMore = items.size >= 15
