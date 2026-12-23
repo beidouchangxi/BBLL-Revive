@@ -53,6 +53,7 @@ class KeyboardView @JvmOverloads constructor(
     private val qrImageView: ImageView
     private val crossOverlay: FrameLayout
     private var lastClickedT9Key: View? = null
+    private var activeT9Spec: T9Spec? = null
 
     init {
         clipChildren = false
@@ -305,6 +306,7 @@ class KeyboardView @JvmOverloads constructor(
             nextFocusRightId = rightBtn?.id ?: id
         }
 
+        activeT9Spec = spec
         crossOverlay.visibility = View.VISIBLE
         centerBtn.post { centerBtn.requestFocus() }
     }
@@ -312,18 +314,52 @@ class KeyboardView @JvmOverloads constructor(
     fun isCrossPickerVisible(): Boolean = crossOverlay.visibility == View.VISIBLE
 
     fun dismissCrossPicker() {
+        activeT9Spec = null
         crossOverlay.removeAllViews()
         crossOverlay.visibility = View.GONE
         lastClickedT9Key?.requestFocus()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (crossOverlay.visibility == View.VISIBLE &&
-            event.action == KeyEvent.ACTION_DOWN &&
-            event.keyCode == KeyEvent.KEYCODE_BACK
-        ) {
-            dismissCrossPicker()
-            return true
+        val spec = activeT9Spec
+        if (crossOverlay.visibility == View.VISIBLE && spec != null) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                val chosen: String? = when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> spec.center
+                    KeyEvent.KEYCODE_DPAD_LEFT -> spec.left
+                    KeyEvent.KEYCODE_DPAD_UP -> spec.top
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> spec.right
+                    KeyEvent.KEYCODE_DPAD_DOWN -> spec.bottom
+                    KeyEvent.KEYCODE_BACK -> {
+                        dismissCrossPicker()
+                        return true
+                    }
+                    else -> null
+                }
+                if (chosen != null) {
+                    dismissCrossPicker()
+                    onKeyInput?.invoke(chosen)
+                    return true
+                }
+                // Consume unmapped direction keys while cross is open so focus doesn't leak
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                ) {
+                    return true
+                }
+            } else if (event.action == KeyEvent.ACTION_UP && (
+                event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                event.keyCode == KeyEvent.KEYCODE_ENTER ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                event.keyCode == KeyEvent.KEYCODE_BACK
+            )) {
+                return true
+            }
         }
         return super.dispatchKeyEvent(event)
     }
