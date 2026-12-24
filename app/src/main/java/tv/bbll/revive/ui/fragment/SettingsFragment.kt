@@ -345,8 +345,13 @@ class SettingsFragment : Fragment() {
                     }
                 },
                 SettingRow("播放完成后", continuationLabel(PrefUtil.getInt(ctx, "continuationPlayType", 0))) { pos ->
-                    val opts = listOf("什么都不做", "自动播放下一集", "单集循环")
-                    val cur = PrefUtil.getInt(ctx, "continuationPlayType", 0)
+                    val opts = listOf(
+                        "什么都不做",
+                        "播放推荐视频",
+                        "播放列表中的下一个",
+                        "播放剧集和 PV 中的下一个"
+                    )
+                    val cur = PrefUtil.getInt(ctx, "continuationPlayType", 0).coerceIn(0, opts.lastIndex)
                     showOptionDialog("播放完成后", opts, cur) { idx ->
                         PrefUtil.putInt(ctx, "continuationPlayType", idx)
                         appState.continuationPlayType = idx
@@ -705,8 +710,9 @@ class SettingsFragment : Fragment() {
     }
 
     private fun continuationLabel(type: Int) = when (type) {
-        1 -> "自动播放下一集"
-        2 -> "单集循环"
+        AppPreferences.CONTINUATION_RECOMMENDED -> "播放推荐视频"
+        AppPreferences.CONTINUATION_PLAYLIST_NEXT -> "播放列表中的下一个"
+        AppPreferences.CONTINUATION_EPISODE_AND_PV -> "播放剧集和 PV 中的下一个"
         else -> "什么都不做"
     }
 

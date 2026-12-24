@@ -46,9 +46,14 @@ class AppPreferences(private val context: Context) {
         get() = PrefUtil.getFloat(context, KEY_DEFAULT_PLAY_SPEED, 1.0f)
         set(value) = PrefUtil.putFloat(context, KEY_DEFAULT_PLAY_SPEED, value)
 
-    /** 0 = nothing, 1 = auto play next, 2 = loop single */
+    /**
+     * 0 = 什么都不做
+     * 1 = 播放推荐视频
+     * 2 = 播放列表中的下一个
+     * 3 = 播放剧集和 PV 中的下一个
+     */
     var continuationPlayType: Int
-        get() = PrefUtil.getInt(context, KEY_CONTINUATION_PLAY, 0)
+        get() = PrefUtil.getInt(context, KEY_CONTINUATION_PLAY, CONTINUATION_NONE)
         set(value) = PrefUtil.putInt(context, KEY_CONTINUATION_PLAY, value)
 
     var exitPlayerAfterPlay: Boolean
@@ -185,6 +190,10 @@ class AppPreferences(private val context: Context) {
         const val KEY_DEFAULT_AUDIO_QUALITY = "defaultAudioQuality"
         const val KEY_DEFAULT_PLAY_SPEED = "defaultPlaySpeed"
         const val KEY_CONTINUATION_PLAY = "continuationPlayType"
+        const val CONTINUATION_NONE = 0
+        const val CONTINUATION_RECOMMENDED = 1
+        const val CONTINUATION_PLAYLIST_NEXT = 2
+        const val CONTINUATION_EPISODE_AND_PV = 3
         const val KEY_EXIT_AFTER_PLAY = "exitPlayerAfterPlay"
         const val KEY_SHOW_SEEK_BUTTONS = "showSeekButtons"
         const val KEY_VIDEO_CODEC = "videoCodec"

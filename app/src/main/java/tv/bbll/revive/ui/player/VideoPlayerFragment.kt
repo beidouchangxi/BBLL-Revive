@@ -110,6 +110,7 @@ class VideoPlayerFragment : Fragment() {
     private var currentWatchingTotal: String = ""
     private var currentVideoDetail: VideoDetailModel? = null
     private var relatedAdapter: tv.bbll.revive.ui.adapter.VideoGridAdapter? = null
+    private var relatedCards: List<tv.bbll.revive.ui.adapter.MediaCardItem> = emptyList()
     private var relatedLoaded: Boolean = false
     private var isLive: Boolean = false
     private var liveRoomId: Long = 0L
@@ -182,11 +183,7 @@ class VideoPlayerFragment : Fragment() {
         dmEnabled = appPrefs.dmSwitch
         selectedQuality = appPrefs.defaultQuality
         selectedSpeed = appPrefs.defaultPlaySpeed
-        repeatMode = when (appPrefs.continuationPlayType) {
-            1 -> 0 // auto play next
-            2 -> 1 // loop one
-            else -> 2 // stop after play
-        }
+        repeatMode = if (appPrefs.continuationPlayType == AppPreferences.CONTINUATION_NONE) 2 else 0
 
         val args = arguments
         currentBvid = args?.getString(ARG_BVID).orEmpty()
@@ -284,7 +281,7 @@ class VideoPlayerFragment : Fragment() {
                 refreshCastStateSnapshot()
                 if (playbackState == Player.STATE_ENDED && !isLive) {
                     reportProgress(player.duration / 1000L)
-                    if (repeatMode == 0 && playAdjacentEpisode(+1, silentIfNone = true)) {
+                    if (repeatMode == 0 && handleContinuationOnEnded()) {
                         return
                     }
                     if (appPrefs.exitPlayerAfterPlay) {
@@ -644,6 +641,7 @@ class VideoPlayerFragment : Fragment() {
                         }
                     if (cards.isNotEmpty()) {
                         relatedLoaded = true
+                        relatedCards = cards
                         adapter.submitList(cards, false)
                         // Pre-warm first 5 thumbnails into Glide cache respecting imageQualityLevel
                         cards.take(5).forEach { c ->
@@ -1336,23 +1334,127 @@ class VideoPlayerFragment : Fragment() {
         }
     }
 
-    private fun playAdjacentEpisode(delta: Int, silentIfNone: Boolean): Boolean {
+    private fun handleContinuationOnEnded(): Boolean {
+        return when (appPrefs.continuationPlayType) {
+            AppPreferences.CONTINUATION_RECOMMENDED -> {
+                playNextRecommendedVideo() || playAdjacentEpisode(+1, includePvSections = false, silentIfNone = true)
+            }
+            AppPreferences.CONTINUATION_PLAYLIST_NEXT -> {
+                playAdjacentEpisode(+1, includePvSections = false, silentIfNone = true)
+            }
+            AppPreferences.CONTINUATION_EPISODE_AND_PV -> {
+                playAdjacentEpisode(+1, includePvSections = true, silentIfNone = true)
+            }
+            else -> false
+        }
+    }
+
+    private fun playNextRecommendedVideo(): Boolean {
+        val nextCard = relatedCards.firstOrNull {
+            (it.bvid.isNotEmpty() && it.bvid != currentBvid) || (it.aid > 0L && it.aid != currentAid)
+        }
+        val act = activity as? tv.bbll.revive.ui.MainActivity
+        if (nextCard != null && act != null) {
+            Toast.makeText(requireContext(), "即将播放推荐: ${nextCard.title}", Toast.LENGTH_SHORT).show()
+            parentFragmentManager.popBackStack()
+            act.openVideoPlayer(
+                bvid = nextCard.bvid,
+                aid = nextCard.aid,
+                cid = nextCard.cid,
+                title = nextCard.title,
+                upName = nextCard.upName,
+                bypassDetail = true
+            )
+            return true
+        }
+        val fallback = currentVideoDetail?.related.orEmpty().firstOrNull {
+            (!it.bvid.isNullOrEmpty() && it.bvid != currentBvid) || (it.aid > 0L && it.aid != currentAid)
+        }
+        if (fallback != null && act != null) {
+            Toast.makeText(requireContext(), "即将播放推荐: ${fallback.title.orEmpty()}", Toast.LENGTH_SHORT).show()
+            parentFragmentManager.popBackStack()
+            act.openVideoPlayer(
+                bvid = fallback.bvid.orEmpty(),
+                aid = fallback.aid,
+                cid = fallback.cid,
+                title = fallback.title.orEmpty(),
+                upName = fallback.owner?.name.orEmpty(),
+                bypassDetail = true
+            )
+            return true
+        }
+        return false
+    }
+
+    private fun playAdjacentEpisode(
+        delta: Int,
+        silentIfNone: Boolean,
+        includePvSections: Boolean = (appPrefs.continuationPlayType == AppPreferences.CONTINUATION_EPISODE_AND_PV)
+    ): Boolean {
         if (isLive) return false
-        val pgcEps = currentPgcDetail?.episodes.orEmpty()
-        if (currentEpId > 0L && pgcEps.size > 1) {
-            val idx = pgcEps.indexOfFirst { it.id == currentEpId }
-            val next = pgcEps.getOrNull(idx + delta)
-            if (next != null) {
-                currentEpId = next.id
-                currentAid = next.aid
-                currentBvid = next.bvid.orEmpty()
-                currentCid = next.cid
-                val seasonTitle = currentPgcDetail?.season_title.orEmpty()
-                val epTitle = next.long_title.orEmpty().ifEmpty { next.title.orEmpty() }
-                currentTitle = listOf(seasonTitle, epTitle).filter { it.isNotEmpty() }.joinToString(" - ")
-                playerView.controller.textTitle.text = currentTitle
-                loadPgcPlayUrl(currentEpId, currentSeasonId.takeIf { it > 0L }, currentCid.takeIf { it > 0L }, currentAid.takeIf { it > 0L })
-                return true
+        val pgcDetail = currentPgcDetail
+        if (pgcDetail != null && (currentEpId > 0L || currentSeasonId > 0L)) {
+            data class PgcEntry(
+                val epId: Long,
+                val aid: Long,
+                val bvid: String,
+                val cid: Long,
+                val title: String,
+                val isPgcEp: Boolean
+            )
+            val seasonTitle = pgcDetail.season_title.orEmpty()
+            val combined = mutableListOf<PgcEntry>()
+            pgcDetail.episodes.orEmpty().forEach { ep ->
+                val epTitle = ep.long_title.orEmpty().ifEmpty { ep.title.orEmpty() }
+                combined.add(
+                    PgcEntry(
+                        epId = ep.id,
+                        aid = ep.aid,
+                        bvid = ep.bvid.orEmpty(),
+                        cid = ep.cid,
+                        title = listOf(seasonTitle, epTitle).filter { it.isNotEmpty() }.joinToString(" - "),
+                        isPgcEp = true
+                    )
+                )
+            }
+            if (includePvSections) {
+                pgcDetail.section.orEmpty().forEach { sec ->
+                    val secTitle = sec.title.orEmpty()
+                    sec.episodes.orEmpty().forEach { pv ->
+                        val pvTitle = pv.title.orEmpty()
+                        combined.add(
+                            PgcEntry(
+                                epId = pv.id,
+                                aid = pv.aid,
+                                bvid = pv.bvid.orEmpty(),
+                                cid = pv.cid,
+                                title = listOf(seasonTitle, secTitle, pvTitle).filter { it.isNotEmpty() }.joinToString(" - "),
+                                isPgcEp = pv.id > 0L
+                            )
+                        )
+                    }
+                }
+            }
+            if (combined.size > 1) {
+                val idx = combined.indexOfFirst {
+                    (currentEpId > 0L && it.epId == currentEpId) ||
+                        (currentCid > 0L && it.cid == currentCid)
+                }
+                val next = if (idx >= 0) combined.getOrNull(idx + delta) else null
+                if (next != null) {
+                    currentEpId = next.epId
+                    currentAid = next.aid
+                    currentBvid = next.bvid
+                    currentCid = next.cid
+                    currentTitle = next.title
+                    playerView.controller.textTitle.text = currentTitle
+                    if (next.isPgcEp && next.epId > 0L) {
+                        loadPgcPlayUrl(currentEpId, currentSeasonId.takeIf { it > 0L }, currentCid.takeIf { it > 0L }, currentAid.takeIf { it > 0L })
+                    } else {
+                        loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+                    }
+                    return true
+                }
             }
         }
         val pages = currentVideoDetail?.view?.pages.orEmpty()
