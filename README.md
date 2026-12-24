@@ -50,6 +50,9 @@ BBLL Revive 是个学习交流应用，不存在收费内容。部分功能需�
 #### 系统要求
 支持 Android 5.0（API 21）及以上的 Android TV、投影仪、电视盒子及平板设备。
 
+## 📚 开发与维护文档
+- [维护指南（模块索引、架构约束与避坑）](docs/MAINTAINER_GUIDE.md)
+
 ## Screenshot
 
 | 首页推荐 | 分区浏览 |
