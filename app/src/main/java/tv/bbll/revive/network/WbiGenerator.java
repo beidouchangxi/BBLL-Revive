@@ -1,6 +1,5 @@
 package tv.bbll.revive.network;
 
-import android.text.TextUtils;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.util.Date;
@@ -41,7 +40,7 @@ public final class WbiGenerator {
         Intrinsics.checkNotNullParameter(params, "params");
         Intrinsics.checkNotNullParameter(imgKey, "imgKey");
         Intrinsics.checkNotNullParameter(subKey, "subKey");
-        if (!TextUtils.isEmpty(imgKey) && !TextUtils.isEmpty(subKey) && !params.isEmpty()) {
+        if (imgKey != null && !imgKey.isEmpty() && subKey != null && !subKey.isEmpty() && (imgKey.length() + subKey.length()) >= 64 && !params.isEmpty()) {
             String mixinKey = getMixinKey(imgKey.concat(subKey));
             long wts = new Date().getTime() / 1000L;
             TreeMap<String, String> sorted = new TreeMap<>(params);

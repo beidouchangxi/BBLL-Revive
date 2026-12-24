@@ -66,6 +66,10 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -110,4 +114,7 @@ dependencies {
 
     // Danmaku (Kuaishou AkDanmaku)
     implementation("com.kuaishou:akdanmaku:1.0.3")
+
+    // Unit Testing
+    testImplementation("junit:junit:4.13.2")
 }
