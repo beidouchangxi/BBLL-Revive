@@ -2,8 +2,7 @@
 
 ![BBLL Revive](docs/screenshots/banner.png)
 
-#### 一个第三方哔哩哔哩 TV 客户端（BBLL 重构维护版），仅供学习与交流使用。该应用仅作为个人兴趣开发，没有任何破解行为，只是对 B 站已有官方 API 进行封装，所有数据均直接来自 B 站官方接口，不包含任何第三方数据统计或崩溃上报 SDK。
-#### A third-party Bilibili Android TV client (revived and maintained fork of BBLL), for learning and communication only. This application is developed as a personal interest with no cracking behavior — it simply encapsulates official Bilibili APIs, and includes no third-party analytics or crash-reporting SDKs.
+#### 第三方哔哩哔哩 TV 客户端，基于[BBLL](https://github.com/xiaye13579/BBLL) 和 [BBLL fix](https://github.com/l96616/BBLL-fix) 重构维护版，作为个人兴趣开发，仅供学习与交流使用。该应用仅没有任何破解行为，只是对 B 站已有官方 API 进行封装，所有数据均直接来自 B 站官方接口，不包含任何第三方数据统计或崩溃上报 SDK。
 
 🔗 [Releases 下载](https://github.com/beidouchangxi/BBLL-Revive/releases)
 
