@@ -83,9 +83,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
 
         supportFragmentManager.addOnBackStackChangedListener {
             val inPlayer = currentPlayerFragment() != null
-            val vis = if (inPlayer) View.GONE else View.VISIBLE
-            tabBarView.visibility = vis
-            divideView.visibility = vis
+            rootLayout.visibility = if (inPlayer) View.GONE else View.VISIBLE
         }
 
         if (savedInstanceState == null) {

@@ -93,6 +93,7 @@ class VideoPlayerFragment : Fragment() {
     private var danmakuLoadJob: Job? = null
     private var rawSegDanmakus: List<DanmakuSegDecoder.SegDanmakuElem> = emptyList()
     private var rawXmlDanmakus: List<DanmakuItemData> = emptyList()
+    private var hasVodDanmaku: Boolean = false
     private var currentPgcDetail: EpisodesDetailModel? = null
 
     private var currentBvid: String = ""
@@ -165,8 +166,12 @@ class VideoPlayerFragment : Fragment() {
         override fun run() {
             val p = exoPlayer
             if (p != null && p.duration > 0 && pendingSeekTargetMs < 0L) {
-                val pct = ((p.currentPosition * 10000L) / p.duration).toInt().coerceIn(0, 10000)
-                bottomProgressBar.progress = pct
+                if (bottomProgressBar.visibility == View.VISIBLE) {
+                    val pct = ((p.currentPosition * 10000L) / p.duration).toInt().coerceIn(0, 10000)
+                    if (pct != bottomProgressBar.progress) {
+                        bottomProgressBar.progress = pct
+                    }
+                }
                 if (!isLive) {
                     skipClipController?.onPositionTick(p.currentPosition, p.duration)
                     subtitleController?.onPositionTick(p.currentPosition)
@@ -282,9 +287,8 @@ class VideoPlayerFragment : Fragment() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
-                    if (dmEnabled) danmakuPlayer?.start()
+                    syncDanmakuPlaybackState(seekToPlayer = true)
                     if (!isLive) {
-                        danmakuPlayer?.seekTo(player.currentPosition)
                         if (currentCid > 0L && initialHistoryReportedForCid != currentCid) {
                             initialHistoryReportedForCid = currentCid
                             playStartTsSec = System.currentTimeMillis() / 1000L
@@ -345,11 +349,40 @@ class VideoPlayerFragment : Fragment() {
         return next
     }
 
+    private fun shouldRunDanmaku(): Boolean = dmEnabled && (isLive || hasVodDanmaku)
+
+    private fun syncDanmakuPlaybackState(seekToPlayer: Boolean = false) {
+        val active = shouldRunDanmaku()
+        playerView.danmakuView.visibility = if (active) View.VISIBLE else View.GONE
+        val p = exoPlayer
+        if (active && p?.isPlaying == true) {
+            danmakuPlayer?.start()
+            if (seekToPlayer && !isLive) {
+                danmakuPlayer?.seekTo(p.currentPosition)
+            }
+        } else {
+            danmakuPlayer?.pause()
+        }
+    }
+
+    private fun setDanmakuEnabled(enabled: Boolean, persist: Boolean) {
+        dmEnabled = enabled
+        if (persist) {
+            PrefUtil.putBoolean(requireContext(), "dmSwitch", enabled)
+        }
+        playerView.controller.buttonDmSwitch.setImageResource(
+            if (enabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable
+        )
+        danmakuPlayer?.updateConfig(buildDanmakuConfig())
+        syncDanmakuPlaybackState(seekToPlayer = true)
+    }
+
     private fun initDanmaku() {
         val dmPlayer = DanmakuPlayer(SimpleRenderer())
         dmPlayer.bindView(playerView.danmakuView)
         dmPlayer.updateConfig(buildDanmakuConfig(speedChanged = true))
         danmakuPlayer = dmPlayer
+        syncDanmakuPlaybackState()
     }
 
     private fun initControls() {
@@ -378,16 +411,7 @@ class VideoPlayerFragment : Fragment() {
         }
         ctrl.buttonDmSwitch.setImageResource(if (dmEnabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable)
         ctrl.buttonDmSwitch.setOnClickListener {
-            dmEnabled = !dmEnabled
-            PrefUtil.putBoolean(requireContext(), "dmSwitch", dmEnabled)
-            ctrl.buttonDmSwitch.setImageResource(if (dmEnabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable)
-            danmakuPlayer?.updateConfig(buildDanmakuConfig())
-            if (dmEnabled && exoPlayer?.isPlaying == true) {
-                danmakuPlayer?.start()
-                danmakuPlayer?.seekTo(exoPlayer?.currentPosition ?: 0L)
-            } else {
-                danmakuPlayer?.pause()
-            }
+            setDanmakuEnabled(!dmEnabled, persist = true)
             ctrl.resetAutoHide()
         }
         ctrl.buttonSettings.setOnClickListener {
@@ -911,18 +935,7 @@ class VideoPlayerFragment : Fragment() {
         val allowBottom = PrefUtil.getBoolean(ctx, "dmAllowBottom", false)
         val items = listOf(
             MyPlayerSettingView.Option("弹幕开关", if (dmEnabled) "开" else "关", hasSubmenu = true) {
-                dmEnabled = !dmEnabled
-                PrefUtil.putBoolean(ctx, "dmSwitch", dmEnabled)
-                playerView.controller.buttonDmSwitch.setImageResource(
-                    if (dmEnabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable
-                )
-                danmakuPlayer?.updateConfig(buildDanmakuConfig())
-                if (dmEnabled && exoPlayer?.isPlaying == true) {
-                    danmakuPlayer?.start()
-                    danmakuPlayer?.seekTo(exoPlayer?.currentPosition ?: 0L)
-                } else {
-                    danmakuPlayer?.pause()
-                }
+                setDanmakuEnabled(!dmEnabled, persist = true)
                 showDanmakuSubMenu(push = false, focusIndex = 0)
             },
             MyPlayerSettingView.Option("弹幕透明度", String.format(Locale.US, "%.2f", alpha), hasSubmenu = true) {
@@ -1235,17 +1248,7 @@ class VideoPlayerFragment : Fragment() {
     }
 
     fun castSetDanmaku(enabled: Boolean) {
-        dmEnabled = enabled
-        if (enabled) {
-            if (exoPlayer?.isPlaying == true) {
-                danmakuPlayer?.start()
-                if (!isLive) {
-                    danmakuPlayer?.seekTo(exoPlayer?.currentPosition ?: 0L)
-                }
-            }
-        } else {
-            danmakuPlayer?.pause()
-        }
+        setDanmakuEnabled(enabled, persist = false)
         refreshCastStateSnapshot()
     }
 
@@ -1521,6 +1524,8 @@ class VideoPlayerFragment : Fragment() {
         danmakuLoadJob?.cancel()
         rawSegDanmakus = emptyList()
         rawXmlDanmakus = emptyList()
+        hasVodDanmaku = false
+        syncDanmakuPlaybackState()
         danmakuLoadJob = viewLifecycleOwner.lifecycleScope.launch {
             val segs = extApi.fetchSegDanmaku(cid, currentAid, 1)
             if (!isAdded) return@launch
@@ -1598,10 +1603,8 @@ class VideoPlayerFragment : Fragment() {
         }
 
         danmakuPlayer?.updateData(filtered)
-        if (dmEnabled && exoPlayer?.isPlaying == true) {
-            danmakuPlayer?.start()
-            danmakuPlayer?.seekTo(exoPlayer?.currentPosition ?: 0L)
-        }
+        hasVodDanmaku = filtered.isNotEmpty()
+        syncDanmakuPlaybackState(seekToPlayer = true)
     }
 
     private fun loadLiveStream(roomId: Long) {
@@ -1622,9 +1625,7 @@ class VideoPlayerFragment : Fragment() {
                 exoPlayer?.prepare()
                 exoPlayer?.playWhenReady = true
                 danmakuPlayer?.updateData(emptyList())
-                if (dmEnabled) {
-                    danmakuPlayer?.start()
-                }
+                syncDanmakuPlaybackState()
                 connectLiveDanmaku(roomId)
             }
 
