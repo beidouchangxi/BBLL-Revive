@@ -572,8 +572,10 @@ class SettingsFragment : Fragment() {
         container.addView(titleTv)
 
         val scroll = android.widget.ScrollView(ctx).apply {
-            isFocusable = true
-            isFocusableInTouchMode = false
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            scrollBarStyle = View.SCROLLBARS_OUTSIDE_INSET
+            isFocusable = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 (dm.heightPixels * 0.56f).toInt()
@@ -583,11 +585,28 @@ class SettingsFragment : Fragment() {
                 textSize = 16f
                 setTextColor(Color.parseColor("#E6ECF5"))
                 setLineSpacing(6f * dp, 1f)
+                setPadding(0, 0, (12f * dp).toInt(), (8f * dp).toInt())
             }
             addView(bodyTv)
         }
         container.addView(scroll)
 
+        val footerRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (14f * dp).toInt()
+            }
+        }
+        val hintTv = TextView(ctx).apply {
+            text = "遥控器上下键滚动 · 确认/返回键关闭"
+            textSize = 13f
+            setTextColor(Color.parseColor("#88AABBCC"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
         val closeBtn = TextView(ctx).apply {
             text = "关闭"
             textSize = 16f
@@ -601,16 +620,30 @@ class SettingsFragment : Fragment() {
                 cornerRadius = 8f * dp
             }
             setPadding((32f * dp).toInt(), (10f * dp).toInt(), (32f * dp).toInt(), (10f * dp).toInt())
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.END
-                topMargin = (16f * dp).toInt()
-            }
             setOnClickListener { dialog.dismiss() }
         }
-        container.addView(closeBtn)
+        footerRow.addView(hintTv)
+        footerRow.addView(closeBtn)
+        container.addView(footerRow)
+
+        val scrollStepPx = (120f * dp).toInt()
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        scroll.smoothScrollBy(0, scrollStepPx)
+                        true
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_UP -> {
+                        scroll.smoothScrollBy(0, -scrollStepPx)
+                        true
+                    }
+                    else -> false
+                }
+            } else {
+                false
+            }
+        }
 
         dialog.setContentView(container)
         dialog.show()
