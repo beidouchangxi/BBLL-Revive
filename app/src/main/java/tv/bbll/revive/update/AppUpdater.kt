@@ -45,18 +45,23 @@ class AppUpdater(private val httpClient: OkHttpClient) {
     fun checkForUpdate(
         context: Context,
         scope: CoroutineScope,
+        silent: Boolean = false,
         isHostAlive: () -> Boolean
     ) {
-        Toast.makeText(context, "正在检查 GitHub 最新版本...", Toast.LENGTH_SHORT).show()
+        if (!silent) {
+            Toast.makeText(context, "正在检查 GitHub 最新版本...", Toast.LENGTH_SHORT).show()
+        }
         scope.launch {
             val result = withContext(Dispatchers.IO) { fetchLatestRelease() }
             if (!isHostAlive()) return@launch
             result.onSuccess { info ->
                 if (info.tagName.isEmpty()) {
-                    Toast.makeText(context, "未获取到版本信息", Toast.LENGTH_SHORT).show()
+                    if (!silent) {
+                        Toast.makeText(context, "未获取到版本信息", Toast.LENGTH_SHORT).show()
+                    }
                 } else if (isRemoteVersionNewer(info.tagName, BuildConfig.VERSION_NAME)) {
                     showUpdateDialog(context, scope, isHostAlive, info)
-                } else {
+                } else if (!silent) {
                     Toast.makeText(
                         context,
                         "当前已是最新版本 (${BuildConfig.VERSION_NAME})",
@@ -64,11 +69,13 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                     ).show()
                 }
             }.onFailure { err ->
-                Toast.makeText(
-                    context,
-                    "检查更新失败: ${err.message ?: "网络异常"}",
-                    Toast.LENGTH_SHORT
-                ).show()
+                if (!silent) {
+                    Toast.makeText(
+                        context,
+                        "检查更新失败: ${err.message ?: "网络异常"}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         }
     }

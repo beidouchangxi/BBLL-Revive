@@ -30,6 +30,10 @@ class AppPreferences(private val context: Context) {
         get() = PrefUtil.getBoolean(context, KEY_FULL_SCREEN, true)
         set(value) = PrefUtil.putBoolean(context, KEY_FULL_SCREEN, value)
 
+    var autoCheckUpdate: Boolean
+        get() = PrefUtil.getBoolean(context, KEY_AUTO_CHECK_UPDATE, true)
+        set(value) = PrefUtil.putBoolean(context, KEY_AUTO_CHECK_UPDATE, value)
+
     var defaultQuality: Int
         get() = PrefUtil.getInt(context, KEY_DEFAULT_QUALITY, 80)
         set(value) = PrefUtil.putInt(context, KEY_DEFAULT_QUALITY, value)
@@ -176,6 +180,7 @@ class AppPreferences(private val context: Context) {
         const val KEY_IMAGE_QUALITY = "imageQualityLevel"
         const val KEY_APP_THEME = "appTheme"
         const val KEY_FULL_SCREEN = "fullScreenMode"
+        const val KEY_AUTO_CHECK_UPDATE = "autoCheckUpdate"
         const val KEY_DEFAULT_QUALITY = "defaultQuality"
         const val KEY_DEFAULT_AUDIO_QUALITY = "defaultAudioQuality"
         const val KEY_DEFAULT_PLAY_SPEED = "defaultPlaySpeed"

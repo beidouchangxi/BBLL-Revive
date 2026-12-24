@@ -40,6 +40,7 @@ import tv.bbll.revive.ui.fragment.VideoDetailFragment
 import tv.bbll.revive.ui.fragment.VideoFeedFragment
 import tv.bbll.revive.ui.player.VideoPlayerFragment
 import tv.bbll.revive.ui.view.TabBarView
+import tv.bbll.revive.update.AppUpdater
 import tv.bbll.revive.util.PrefUtil
 import org.koin.android.ext.android.inject
 
@@ -89,6 +90,19 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
         initSession()
         castManager.attachBridge(this)
         castManager.startIfEnabled()
+        if (savedInstanceState == null && appPrefs.autoCheckUpdate) {
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(1500L)
+                if (!isFinishing && !isDestroyed) {
+                    AppUpdater(networkManager.httpClient).checkForUpdate(
+                        context = this@MainActivity,
+                        scope = lifecycleScope,
+                        isHostAlive = { !isFinishing && !isDestroyed },
+                        silent = true
+                    )
+                }
+            }
+        }
     }
 
     override fun onDestroy() {

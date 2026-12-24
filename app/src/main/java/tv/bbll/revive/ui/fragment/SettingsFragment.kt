@@ -240,6 +240,17 @@ class SettingsFragment : Fragment() {
                 SettingRow("检查更新", BuildConfig.VERSION_NAME) {
                     checkForGitHubUpdate()
                 },
+                SettingRow(
+                    "启动时自动检查更新",
+                    onOff(PrefUtil.getBoolean(ctx, tv.bbll.revive.data.prefs.AppPreferences.KEY_AUTO_CHECK_UPDATE, true))
+                ) { pos ->
+                    showBooleanOptionDialog(
+                        "启动时自动检查更新",
+                        tv.bbll.revive.data.prefs.AppPreferences.KEY_AUTO_CHECK_UPDATE,
+                        true,
+                        pos
+                    )
+                },
                 SettingRow("默认启动页面", PrefUtil.getString(ctx, "startPage", "推荐")) { pos ->
                     val opts = listOf("推荐", "热门", "番剧", "影视", "分区", "动态", "历史", "稍后观看")
                     val cur = PrefUtil.getString(ctx, "startPage", "推荐")
