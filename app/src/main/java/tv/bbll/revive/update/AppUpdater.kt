@@ -8,7 +8,10 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
-import android.text.Html
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -220,10 +223,14 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                 (dm.heightPixels * 0.44f).toInt()
             )
             addView(TextView(ctx).apply {
-                text = info.notes.ifEmpty { "点击下方按钮下载并安装最新版本。" }
+                text = if (info.notes.isEmpty()) {
+                    "点击下方按钮下载并安装最新版本。"
+                } else {
+                    buildStyledNotes(info.notes)
+                }
                 textSize = 15f
-                setTextColor(Color.parseColor("#E6FFFFFF"))
-                setLineSpacing(4f * dp, 1.2f)
+                setTextColor(Color.parseColor("#DDE4EE"))
+                setLineSpacing(5f * dp, 1.2f)
                 setPadding(0, 0, (12f * dp).toInt(), (8f * dp).toInt())
             })
         }
@@ -400,16 +407,38 @@ class AppUpdater(private val httpClient: OkHttpClient) {
             return false
         }
 
+        private fun buildStyledNotes(formatted: String): CharSequence {
+            val ssb = SpannableStringBuilder()
+            val lines = formatted.lines()
+            lines.forEachIndexed { idx, line ->
+                val start = ssb.length
+                if (line.startsWith("## ")) {
+                    val heading = line.removePrefix("## ")
+                    ssb.append(heading)
+                    ssb.setSpan(StyleSpan(Typeface.BOLD), start, ssb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    ssb.setSpan(ForegroundColorSpan(Color.WHITE), start, ssb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                } else {
+                    ssb.append(line)
+                }
+                if (idx < lines.lastIndex) ssb.append('\n')
+            }
+            return ssb
+        }
+
         fun formatReleaseNotes(raw: String): String {
             if (raw.isBlank()) return ""
             return raw
                 .replace("\r\n", "\n")
                 .lines()
                 .map { line ->
-                    var s = line.trimEnd()
-                    s = s.replace(Regex("""^#{1,6}\s+"""), "【")
-                        .let { if (it.startsWith("【")) "$it】" else it }
-                    s = s.replace(Regex("""^\s*[-*]\s+"""), "• ")
+                    var s = line.trim()
+                    s = when {
+                        s.startsWith("## ") -> s
+                        Regex("""^#{1,6}\s+""").containsMatchIn(s) -> "## " + s.replace(Regex("""^#{1,6}\s+"""), "")
+                        s.startsWith("• ") -> "  $s"
+                        Regex("""^[-*]\s+""").containsMatchIn(s) -> "  • " + s.replace(Regex("""^[-*]\s+"""), "")
+                        else -> s
+                    }
                     s = s.replace("**", "")
                     s = s.replace("`", "")
                     s
@@ -425,8 +454,8 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                 setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
             ).find(html) ?: return ""
             val structured = match.groupValues[1]
-                .replace(Regex("""<h[1-6][^>]*>""", RegexOption.IGNORE_CASE), "\n\n【")
-                .replace(Regex("""</h[1-6]>""", RegexOption.IGNORE_CASE), "】\n")
+                .replace(Regex("""<h[1-6][^>]*>""", RegexOption.IGNORE_CASE), "\n\n## ")
+                .replace(Regex("""</h[1-6]>""", RegexOption.IGNORE_CASE), "\n")
                 .replace(Regex("""<li[^>]*>""", RegexOption.IGNORE_CASE), "\n• ")
                 .replace(Regex("""</li>""", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
