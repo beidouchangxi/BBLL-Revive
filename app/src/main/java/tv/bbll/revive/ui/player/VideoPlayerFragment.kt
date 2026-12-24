@@ -26,6 +26,8 @@ import androidx.annotation.OptIn
 import androidx.appcompat.widget.LinearLayoutCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -47,15 +49,19 @@ import com.kuaishou.akdanmaku.ui.DanmakuPlayer
 import tv.bbll.revive.AppState
 import tv.bbll.revive.R
 import tv.bbll.revive.cast.CastPlaybackState
+import tv.bbll.revive.data.prefs.AppPreferences
 import tv.bbll.revive.model.dm.DmModel
 import tv.bbll.revive.model.live.LivePlayUrlDataModel
 import tv.bbll.revive.model.player.DashMediaModel
 import tv.bbll.revive.model.player.PlayInfoModel
 import tv.bbll.revive.model.player.WatchingTotalNumberModel
+import tv.bbll.revive.model.series.EpisodesDetailModel
 import tv.bbll.revive.model.video.VideoModel
 import tv.bbll.revive.model.video.detail.VideoDetailModel
 import tv.bbll.revive.model.video.quality.FnvalGenerator
 import tv.bbll.revive.model.video.quality.VideoQuality
+import tv.bbll.revive.network.BiliExtApi
+import tv.bbll.revive.network.DanmakuSegDecoder
 import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.chat.WebSocketEcho
@@ -68,6 +74,7 @@ import tv.bbll.revive.ui.dialog.VideoActionDialog
 import tv.bbll.revive.ui.fragment.SettingsFragment
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerSettingView
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerView
+import tv.bbll.revive.util.ImageUrlUtils
 import tv.bbll.revive.util.PrefUtil
 import org.json.JSONObject
 import org.koin.android.ext.android.inject
@@ -83,7 +90,9 @@ import java.util.Locale
 class VideoPlayerFragment : Fragment() {
 
     private val networkManager: NetworkManager by inject()
+    private val extApi: BiliExtApi by inject()
     private val appState: AppState by inject()
+    private val appPrefs: AppPreferences by inject()
 
     private lateinit var playerView: MyPlayerView
     private lateinit var debugContainer: View
@@ -96,6 +105,11 @@ class VideoPlayerFragment : Fragment() {
     private var liveWebSocket: WebSocketEcho? = null
     private var highEnergyBarController: HighEnergyBarController? = null
     private var skipClipController: SkipClipController? = null
+    private var subtitleController: SubtitleController? = null
+    private var danmakuLoadJob: Job? = null
+    private var rawSegDanmakus: List<DanmakuSegDecoder.SegDanmakuElem> = emptyList()
+    private var rawXmlDanmakus: List<DanmakuItemData> = emptyList()
+    private var currentPgcDetail: EpisodesDetailModel? = null
 
     private var currentBvid: String = ""
     private var currentAid: Long = 0L
@@ -167,6 +181,7 @@ class VideoPlayerFragment : Fragment() {
                 bottomProgressBar.progress = pct
                 if (!isLive) {
                     skipClipController?.onPositionTick(p.currentPosition, p.duration)
+                    subtitleController?.onPositionTick(p.currentPosition)
                 }
             }
             refreshCastStateSnapshot()
@@ -192,9 +207,14 @@ class VideoPlayerFragment : Fragment() {
         bottomProgressBar.visibility = if (PrefUtil.getBoolean(requireContext(), "showBottomProgressBar", true)) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.text_clock)?.visibility =
             if (PrefUtil.getBoolean(requireContext(), "showClockInPlayer", false)) View.VISIBLE else View.GONE
-        dmEnabled = PrefUtil.getBoolean(requireContext(), "dmSwitch", true)
-        selectedQuality = PrefUtil.getInt(requireContext(), "defaultQuality", 80)
-        selectedSpeed = PrefUtil.getFloat(requireContext(), "defaultPlaySpeed", 1.0f)
+        dmEnabled = appPrefs.dmSwitch
+        selectedQuality = appPrefs.defaultQuality
+        selectedSpeed = appPrefs.defaultPlaySpeed
+        repeatMode = when (appPrefs.continuationPlayType) {
+            1 -> 0 // auto play next
+            2 -> 1 // loop one
+            else -> 2 // stop after play
+        }
 
         val args = arguments
         currentBvid = args?.getString(ARG_BVID).orEmpty()
@@ -227,12 +247,17 @@ class VideoPlayerFragment : Fragment() {
         (view as? ViewGroup)?.let { root ->
             skipClipController = SkipClipController(
                 rootContainer = root,
-                isEnabledProvider = { PrefUtil.getBoolean(requireContext(), "skipIntroOutro", true) },
+                isEnabledProvider = { appPrefs.skipIntroOutro },
                 onSkipSeek = { targetMs ->
                     exoPlayer?.seekTo(targetMs)
                     danmakuPlayer?.seekTo(targetMs)
                 }
             )
+        }
+        view.findViewById<TextView>(R.id.text_subtitle)?.let { subTv ->
+            subtitleController = SubtitleController(subTv, viewLifecycleOwner.lifecycleScope, extApi).apply {
+                configure(appPrefs.defaultSubtitle, appPrefs.subtitleFontSize)
+            }
         }
 
         if (isLive && liveRoomId > 0L) {
@@ -252,6 +277,7 @@ class VideoPlayerFragment : Fragment() {
 
     private fun initPlayer() {
         val player = ExoPlayer.Builder(requireContext()).build()
+        player.repeatMode = if (repeatMode == 1) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         exoPlayer = player
         playerView.player = player
         player.addListener(object : Player.Listener {
@@ -275,7 +301,10 @@ class VideoPlayerFragment : Fragment() {
                 refreshCastStateSnapshot()
                 if (playbackState == Player.STATE_ENDED && !isLive) {
                     reportProgress(player.duration / 1000L)
-                    if (PrefUtil.getBoolean(requireContext(), "exitPlayerAfterPlay", false)) {
+                    if (repeatMode == 0 && playAdjacentEpisode(+1, silentIfNone = true)) {
+                        return
+                    }
+                    if (appPrefs.exitPlayerAfterPlay) {
                         parentFragmentManager.popBackStack()
                     }
                 }
@@ -323,9 +352,22 @@ class VideoPlayerFragment : Fragment() {
         val ctrl = playerView.controller
         ctrl.onVisibilityChange = { visible ->
             highEnergyBarController?.setControllerVisible(visible && !isLive)
-            if (!isLive && PrefUtil.getBoolean(requireContext(), "showBottomProgressBar", true)) {
+            if (!isLive && appPrefs.showBottomProgressBar) {
                 bottomProgressBar.visibility = if (visible) View.GONE else View.VISIBLE
             }
+        }
+        ctrl.onSeekRequested = { targetMs ->
+            exoPlayer?.seekTo(targetMs)
+            danmakuPlayer?.seekTo(targetMs)
+            refreshCastStateSnapshot()
+        }
+        ctrl.buttonPrevious.setOnClickListener {
+            playAdjacentEpisode(-1, silentIfNone = false)
+            ctrl.resetAutoHide()
+        }
+        ctrl.buttonNext.setOnClickListener {
+            playAdjacentEpisode(+1, silentIfNone = false)
+            ctrl.resetAutoHide()
         }
         ctrl.buttonDmSwitch.setImageResource(if (dmEnabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable)
         ctrl.buttonDmSwitch.setOnClickListener {
@@ -1439,16 +1481,11 @@ class VideoPlayerFragment : Fragment() {
                     if (cards.isNotEmpty()) {
                         relatedLoaded = true
                         adapter.submitList(cards, false)
-                        // Pre-warm first 5 thumbnails into Glide cache so opening related bar is instant
+                        // Pre-warm first 5 thumbnails into Glide cache respecting imageQualityLevel
                         cards.take(5).forEach { c ->
-                            val raw = when {
-                                c.coverUrl.startsWith("//") -> "https:${c.coverUrl}"
-                                c.coverUrl.startsWith("http://") -> c.coverUrl.replaceFirst("http://", "https://")
-                                else -> c.coverUrl
-                            }
-                            if (raw.isNotEmpty()) {
-                                val thumb = if (raw.contains("hdslb.com") && !raw.contains("@")) "${raw}@672w_378h_1c.webp" else raw
-                                Glide.with(this@VideoPlayerFragment).load(thumb).override(672, 378).preload()
+                            val thumb = ImageUrlUtils.videoThumb(requireContext(), c.coverUrl)
+                            if (thumb.url.isNotEmpty()) {
+                                Glide.with(this@VideoPlayerFragment).load(thumb.url).override(thumb.width, thumb.height).preload()
                             }
                         }
                         val relatedContainer = view?.findViewById<View>(R.id.view_related)
@@ -1580,11 +1617,9 @@ class VideoPlayerFragment : Fragment() {
                 isChecked = (qn == selectedQuality)
             ) {
                 selectedQuality = qn
-                PrefUtil.putInt(requireContext(), "defaultQuality", qn)
+                appPrefs.defaultQuality = qn
                 playerView.settingView.hide()
-                if (!isLive && currentCid > 0L) {
-                    loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
-                }
+                reloadCurrentStreamPreservingPosition()
             }
         }
         playerView.settingView.pushSubMenu("画质", items, curIdx)
@@ -1607,16 +1642,17 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun showSubtitleSubMenu() {
-        val cur = PrefUtil.getBoolean(requireContext(), "defaultSubtitle", false)
+        val cur = appPrefs.defaultSubtitle
         val items = listOf(
             MyPlayerSettingView.Option(title = "关", isChecked = !cur) {
-                PrefUtil.putBoolean(requireContext(), "defaultSubtitle", false)
-                playerView.subtitleView.visibility = View.GONE
+                appPrefs.defaultSubtitle = false
+                subtitleController?.configure(false, appPrefs.subtitleFontSize)
                 openPlayerSettings(focusIndex = 2)
             },
             MyPlayerSettingView.Option(title = "开", isChecked = cur) {
-                PrefUtil.putBoolean(requireContext(), "defaultSubtitle", true)
-                playerView.subtitleView.visibility = View.VISIBLE
+                appPrefs.defaultSubtitle = true
+                subtitleController?.configure(true, appPrefs.subtitleFontSize)
+                subtitleController?.load(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
                 openPlayerSettings(focusIndex = 2)
             }
         )
@@ -1625,15 +1661,13 @@ class VideoPlayerFragment : Fragment() {
 
     private fun showCodecSubMenu() {
         val codecs = listOf("HEVC", "AVC", "AV1")
-        val cur = PrefUtil.getString(requireContext(), "videoCodec", "HEVC")
+        val cur = appPrefs.videoCodec
         val curIdx = codecs.indexOf(cur).coerceAtLeast(0)
         val items = codecs.map { c ->
             MyPlayerSettingView.Option(title = c, isChecked = (c == cur)) {
-                PrefUtil.putString(requireContext(), "videoCodec", c)
+                appPrefs.videoCodec = c
                 playerView.settingView.hide()
-                if (!isLive && currentCid > 0L) {
-                    loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
-                }
+                reloadCurrentStreamPreservingPosition()
             }
         }
         playerView.settingView.pushSubMenu("视频编码", items, curIdx)
@@ -1641,12 +1675,13 @@ class VideoPlayerFragment : Fragment() {
 
     private fun showAudioSubMenu() {
         val audios = listOf("Hi-Res", "杜比全景声", "192Kbps", "132Kbps", "64Kbps")
-        val cur = PrefUtil.getString(requireContext(), "defaultAudioQuality", "192Kbps")
+        val cur = appPrefs.defaultAudioQuality
         val curIdx = audios.indexOf(cur).coerceAtLeast(0)
         val items = audios.map { a ->
             MyPlayerSettingView.Option(title = a, isChecked = (a == cur)) {
-                PrefUtil.putString(requireContext(), "defaultAudioQuality", a)
-                openPlayerSettings(focusIndex = 4)
+                appPrefs.defaultAudioQuality = a
+                playerView.settingView.hide()
+                reloadCurrentStreamPreservingPosition()
             }
         }
         playerView.settingView.pushSubMenu("音轨", items, curIdx)
@@ -1751,11 +1786,13 @@ class VideoPlayerFragment : Fragment() {
                 }, curIdx)
             },
             MyPlayerSettingView.Option("允许顶部悬停弹幕", if (allowTop) "开" else "关", hasSubmenu = true) {
-                PrefUtil.putBoolean(ctx, "dmAllowTop", !allowTop)
+                appPrefs.dmAllowTop = !allowTop
+                applyFilteredDanmakuToPlayer()
                 showDanmakuSubMenu(push = false, focusIndex = 5)
             },
             MyPlayerSettingView.Option("允许底部悬停弹幕", if (allowBottom) "开" else "关", hasSubmenu = true) {
-                PrefUtil.putBoolean(ctx, "dmAllowBottom", !allowBottom)
+                appPrefs.dmAllowBottom = !allowBottom
+                applyFilteredDanmakuToPlayer()
                 showDanmakuSubMenu(push = false, focusIndex = 6)
             }
         )
@@ -1899,10 +1936,8 @@ class VideoPlayerFragment : Fragment() {
                     currentPlayInfo = info
                     playDashOrDurl(info)
                     loadDanmaku(cid)
-                    highEnergyBarController?.load(
-                        cid,
-                        PrefUtil.getBoolean(requireContext(), "showHighEnergyProgress", true)
-                    )
+                    subtitleController?.load(aid, bvid, cid)
+                    highEnergyBarController?.load(cid, appPrefs.showHighEnergyProgress)
                     skipClipController?.bindVideo(cid, info.getClip_info_list())
                 }
 
@@ -1937,10 +1972,8 @@ class VideoPlayerFragment : Fragment() {
                     playDashOrDurl(info)
                     if (cid != null && cid > 0L) {
                         loadDanmaku(cid)
-                        highEnergyBarController?.load(
-                            cid,
-                            PrefUtil.getBoolean(requireContext(), "showHighEnergyProgress", true)
-                        )
+                        subtitleController?.load(aid, currentBvid.takeIf { it.isNotEmpty() }, cid)
+                        highEnergyBarController?.load(cid, appPrefs.showHighEnergyProgress)
                         skipClipController?.bindVideo(cid, info.getClip_info_list())
                     }
                 }
@@ -1959,6 +1992,7 @@ class VideoPlayerFragment : Fragment() {
                 override fun onResponse(response: tv.bbll.revive.network.response.Base2Response<tv.bbll.revive.model.series.EpisodesDetailModel>?) {
                     if (!isAdded) return
                     val detail = response?.result ?: return
+                    currentPgcDetail = detail
                     val ep = detail.episodes?.firstOrNull { it.id == epId } ?: return
                     if (currentAid == 0L) currentAid = ep.aid
                     if (currentBvid.isEmpty()) currentBvid = ep.bvid.orEmpty()
@@ -2080,10 +2114,13 @@ class VideoPlayerFragment : Fragment() {
 
         val dash = info.dash
         if (dash != null && !dash.video.isNullOrEmpty()) {
-            val videoStream: DashMediaModel = dash.video.firstOrNull { it.id == selectedQuality }
-                ?: dash.video.first()
+            val videoStream: DashMediaModel = StreamSelector.selectVideoStream(
+                dash.video,
+                selectedQuality,
+                appPrefs.videoCodec
+            ) ?: dash.video.first()
             val videoUrl = videoStream.playableURLs().firstOrNull() ?: videoStream.base_url
-            val audioStream = dash.audio?.firstOrNull()
+            val audioStream = StreamSelector.selectAudioStream(dash, appPrefs.defaultAudioQuality)
             val videoSource = ProgressiveMediaSource.Factory(httpFactory)
                 .createMediaSource(MediaItem.fromUri(Uri.parse(videoUrl)))
 
@@ -2095,7 +2132,7 @@ class VideoPlayerFragment : Fragment() {
             } else {
                 player.setMediaSource(videoSource)
             }
-            debugText.text = "DASH ${videoStream.width}x${videoStream.height} ${videoStream.codecs}"
+            debugText.text = "DASH ${videoStream.width}x${videoStream.height} ${videoStream.codecs} / audio=${audioStream?.id ?: 0}"
         } else if (!info.durl.isNullOrEmpty()) {
             val url = info.durl.first().url
             val source = ProgressiveMediaSource.Factory(httpFactory)
@@ -2124,21 +2161,154 @@ class VideoPlayerFragment : Fragment() {
         player.playWhenReady = true
     }
 
+    private fun reloadCurrentStreamPreservingPosition() {
+        if (isLive) return
+        val pos = exoPlayer?.currentPosition ?: 0L
+        if (pos > 0L) pendingResumeMs = pos
+        if (currentEpId > 0L) {
+            loadPgcPlayUrl(currentEpId, currentSeasonId.takeIf { it > 0L }, currentCid.takeIf { it > 0L }, currentAid.takeIf { it > 0L })
+        } else if (currentCid > 0L) {
+            loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+        }
+    }
+
+    private fun playAdjacentEpisode(delta: Int, silentIfNone: Boolean): Boolean {
+        if (isLive) return false
+        val pgcEps = currentPgcDetail?.episodes.orEmpty()
+        if (currentEpId > 0L && pgcEps.size > 1) {
+            val idx = pgcEps.indexOfFirst { it.id == currentEpId }
+            val next = pgcEps.getOrNull(idx + delta)
+            if (next != null) {
+                currentEpId = next.id
+                currentAid = next.aid
+                currentBvid = next.bvid.orEmpty()
+                currentCid = next.cid
+                val seasonTitle = currentPgcDetail?.season_title.orEmpty()
+                val epTitle = next.long_title.orEmpty().ifEmpty { next.title.orEmpty() }
+                currentTitle = listOf(seasonTitle, epTitle).filter { it.isNotEmpty() }.joinToString(" - ")
+                playerView.controller.textTitle.text = currentTitle
+                loadPgcPlayUrl(currentEpId, currentSeasonId.takeIf { it > 0L }, currentCid.takeIf { it > 0L }, currentAid.takeIf { it > 0L })
+                return true
+            }
+        }
+        val pages = currentVideoDetail?.view?.pages.orEmpty()
+        if (pages.size > 1) {
+            val idx = pages.indexOfFirst { it.cid == currentCid }
+            val next = pages.getOrNull(idx + delta)
+            if (next != null) {
+                currentCid = next.cid
+                currentTitle = "P${idx + delta + 1}  ${next.part.orEmpty()}"
+                playerView.controller.textTitle.text = currentTitle
+                loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+                return true
+            }
+        }
+        val ugcEps = currentVideoDetail?.view?.ugc_season?.sections.orEmpty().flatMap { it.episodes.orEmpty() }
+        if (ugcEps.size > 1) {
+            val idx = ugcEps.indexOfFirst { it.cid == currentCid || (it.aid > 0L && it.aid == currentAid) }
+            val next = ugcEps.getOrNull(idx + delta)
+            if (next != null) {
+                currentAid = next.aid
+                currentBvid = next.bvid.orEmpty()
+                currentCid = next.cid
+                currentTitle = next.title.orEmpty()
+                playerView.controller.textTitle.text = currentTitle
+                loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+                loadVideoDetail(autoPlayIfMissingCid = false)
+                return true
+            }
+        }
+        if (!silentIfNone) {
+            Toast.makeText(requireContext(), if (delta > 0) "已是最后一集" else "已是第一集", Toast.LENGTH_SHORT).show()
+        }
+        return false
+    }
+
     private fun loadDanmaku(cid: Long) {
-        networkManager.getDm(cid, object : NetResultCallback<List<DanmakuItemData>> {
-            override fun onResponse(list: List<DanmakuItemData>?) {
-                if (!isAdded || list.isNullOrEmpty()) return
-                danmakuPlayer?.updateData(list)
-                if (dmEnabled && exoPlayer?.isPlaying == true) {
-                    danmakuPlayer?.start()
-                    danmakuPlayer?.seekTo(exoPlayer?.currentPosition ?: 0L)
+        danmakuLoadJob?.cancel()
+        rawSegDanmakus = emptyList()
+        rawXmlDanmakus = emptyList()
+        danmakuLoadJob = viewLifecycleOwner.lifecycleScope.launch {
+            val segs = extApi.fetchSegDanmaku(cid, currentAid, 1)
+            if (!isAdded) return@launch
+            if (segs.isNotEmpty()) {
+                rawSegDanmakus = segs
+                applyFilteredDanmakuToPlayer()
+                val durMs = ((currentVideoDetail?.view?.duration ?: 0L) * 1000L)
+                    .coerceAtLeast(exoPlayer?.duration ?: 0L)
+                val segCount = ((durMs / 360_000L).toInt() + 1).coerceIn(1, 12)
+                if (segCount > 1) {
+                    val all = segs.toMutableList()
+                    for (idx in 2..segCount) {
+                        val more = extApi.fetchSegDanmaku(cid, currentAid, idx)
+                        if (more.isEmpty()) break
+                        all.addAll(more)
+                    }
+                    if (isAdded) {
+                        rawSegDanmakus = all
+                        applyFilteredDanmakuToPlayer()
+                    }
+                }
+            } else {
+                networkManager.getDm(cid, object : NetResultCallback<List<DanmakuItemData>> {
+                    override fun onResponse(list: List<DanmakuItemData>?) {
+                        if (!isAdded || list.isNullOrEmpty()) return
+                        rawXmlDanmakus = list
+                        applyFilteredDanmakuToPlayer()
+                    }
+
+                    override fun onFailure(th: Throwable?) {}
+                })
+            }
+        }
+    }
+
+    private fun applyFilteredDanmakuToPlayer() {
+        val allowTop = appPrefs.dmAllowTop
+        val allowBottom = appPrefs.dmAllowBottom
+        val blockLevel = appPrefs.dmBlockLevel
+        val allowVipColor = appPrefs.dmAllowColor
+
+        val filtered: List<DanmakuItemData> = if (rawSegDanmakus.isNotEmpty()) {
+            rawSegDanmakus.mapNotNull { elem ->
+                if (blockLevel in 1..10 && elem.weight < blockLevel) return@mapNotNull null
+                val mappedMode = when (elem.mode) {
+                    4 -> {
+                        if (!allowBottom) return@mapNotNull null
+                        DanmakuItemData.DANMAKU_MODE_CENTER_BOTTOM
+                    }
+                    5 -> {
+                        if (!allowTop) return@mapNotNull null
+                        DanmakuItemData.DANMAKU_MODE_CENTER_TOP
+                    }
+                    else -> DanmakuItemData.DANMAKU_MODE_ROLLING
+                }
+                val color = if (elem.isVipGradualColor && !allowVipColor) 0xFFFFFF else elem.color
+                DanmakuItemData(
+                    elem.id,
+                    elem.progressMs,
+                    elem.content,
+                    mappedMode,
+                    elem.fontSize,
+                    color,
+                    0, 0, 0, null, 0
+                )
+            }
+        } else {
+            rawXmlDanmakus.filter { item ->
+                when (item.mode) {
+                    DanmakuItemData.DANMAKU_MODE_CENTER_TOP -> allowTop
+                    DanmakuItemData.DANMAKU_MODE_CENTER_BOTTOM -> allowBottom
+                    else -> true
                 }
             }
+        }
 
-            override fun onFailure(th: Throwable?) {
-                // Non-fatal
-            }
-        })
+        danmakuPlayer?.updateData(filtered)
+        if (dmEnabled && exoPlayer?.isPlaying == true) {
+            danmakuPlayer?.start()
+            danmakuPlayer?.seekTo(exoPlayer?.currentPosition ?: 0L)
+        }
     }
 
     private fun loadLiveStream(roomId: Long) {
@@ -2213,73 +2383,33 @@ class VideoPlayerFragment : Fragment() {
         handler.postDelayed(pollTask, 4500L)
 
         // Ensure we have buvid3 before requesting getDanmuInfo & opening WebSocket
-        val existingBuvid = networkManager.cookiePersistor.loadAll()
-            .firstOrNull { it.name == "buvid3" }?.value.orEmpty()
-        if (existingBuvid.isNotEmpty()) {
-            requestDanmuInfoAndConnect(roomId, existingBuvid)
-        } else {
-            Thread {
-                val fetchedBuvid = runCatching {
-                    val conn = (URL("https://api.bilibili.com/x/frontend/finger/spi").openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 4000
-                        readTimeout = 4000
-                        setRequestProperty("User-Agent", networkManager.currentUA)
-                    }
-                    val txt = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                    conn.disconnect()
-                    JSONObject(txt).optJSONObject("data")?.optString("b_3").orEmpty()
-                }.getOrDefault("")
-                handler.post {
-                    if (!isAdded) return@post
-                    requestDanmuInfoAndConnect(roomId, fetchedBuvid)
-                }
-            }.start()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val buvid = extApi.ensureBuvidCookies()
+            if (!isAdded) return@launch
+            requestDanmuInfoAndConnect(roomId, buvid)
         }
     }
 
     private fun pollLiveHistoryDanmaku(roomId: Long, isInitial: Boolean) {
-        val cookieHeader = buildCookieHeader()
-        Thread {
-            try {
-                val urlStr = "https://api.live.bilibili.com/xlive/web-room/v1/dM/gethistory?roomid=$roomId"
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4000
-                    readTimeout = 5000
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", networkManager.currentUA)
-                    setRequestProperty("Referer", "https://live.bilibili.com/$roomId")
-                    if (cookieHeader.isNotEmpty()) setRequestProperty("Cookie", cookieHeader)
-                }
-                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                conn.disconnect()
-                val roomArr = JSONObject(body).optJSONObject("data")?.optJSONArray("room") ?: return@Thread
-                val newItems = mutableListOf<Pair<String, Int>>()
-                val startIdx = if (isInitial) (roomArr.length() - 6).coerceAtLeast(0) else 0
-                for (i in startIdx until roomArr.length()) {
-                    val item = roomArr.optJSONObject(i) ?: continue
-                    val text = item.optString("text", "").trim()
-                    if (text.isEmpty()) continue
-                    val uid = item.optString("uid", "")
-                    val timeline = item.optString("timeline", "")
-                    val key = "$uid|$timeline|$text"
-                    if (seenLiveDmKeys.add(key)) {
-                        if (seenLiveDmKeys.size > 200) {
-                            seenLiveDmKeys.iterator().let { it.next(); it.remove() }
-                        }
-                        newItems.add(text to 0xFFFFFF)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val history = extApi.fetchLiveHistoryDanmaku(roomId)
+            if (!isAdded || !dmEnabled || history.isEmpty()) return@launch
+            val startIdx = if (isInitial) (history.size - 6).coerceAtLeast(0) else 0
+            val newItems = mutableListOf<String>()
+            for (i in startIdx until history.size) {
+                val item = history[i]
+                val key = "${item.uid}|${item.timeline}|${item.text}"
+                if (seenLiveDmKeys.add(key)) {
+                    if (seenLiveDmKeys.size > 200) {
+                        seenLiveDmKeys.iterator().let { it.next(); it.remove() }
                     }
+                    newItems.add(item.text)
                 }
-                if (newItems.isNotEmpty()) {
-                    handler.post {
-                        if (!isAdded || !dmEnabled) return@post
-                        newItems.forEachIndexed { idx, (text, color) ->
-                            injectLiveDanmaku(text, color, 100L + idx * 350L)
-                        }
-                    }
-                }
-            } catch (_: Exception) {
             }
-        }.start()
+            newItems.forEachIndexed { idx, text ->
+                injectLiveDanmaku(text, 0xFFFFFF, 100L + idx * 350L)
+            }
+        }
     }
 
     private fun requestDanmuInfoAndConnect(roomId: Long, buvid: String) {
@@ -2305,7 +2435,7 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun startLiveWebSocket(wsUrl: String, token: String, roomId: Long, buvid: String) {
-        liveWebSocket = WebSocketEcho.build(wsUrl, token, roomId, appState.userMid, buvid).apply {
+        liveWebSocket = WebSocketEcho.build(wsUrl, token, roomId, appState.userMid, buvid, networkManager.httpClient).apply {
             setOnDmListener { dm: DmModel ->
                 wsReceivedDmCount++
                 injectLiveDanmaku(dm.content, dm.color, 50L)
@@ -2394,7 +2524,7 @@ class VideoPlayerFragment : Fragment() {
                 if (!ctrl.isControllerVisible()) {
                     ctrl.show()
                     true
-                } else if (!isLive) {
+                } else if (!isLive && !appPrefs.simpleKeyPress) {
                     val focused = activity?.currentFocus
                     if (focused != null && focused.id != R.id.exo_progress) {
                         ctrl.hide()
@@ -2619,6 +2749,10 @@ class VideoPlayerFragment : Fragment() {
         highEnergyBarController = null
         skipClipController?.release()
         skipClipController = null
+        subtitleController?.release()
+        subtitleController = null
+        danmakuLoadJob?.cancel()
+        danmakuLoadJob = null
     }
 
     companion object {

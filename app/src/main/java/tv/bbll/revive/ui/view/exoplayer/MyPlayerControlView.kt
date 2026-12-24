@@ -63,6 +63,7 @@ class MyPlayerControlView @JvmOverloads constructor(
         }
 
     var onVisibilityChange: ((Boolean) -> Unit)? = null
+    var onSeekRequested: ((Long) -> Unit)? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val formatBuilder = StringBuilder()
@@ -141,13 +142,19 @@ class MyPlayerControlView @JvmOverloads constructor(
             resetAutoHide()
         }
         buttonRewind.setOnClickListener {
-            player?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) }
+            player?.let {
+                val stepMs = tv.bbll.revive.util.PrefUtil.getInt(context, "seekIntervalSec", 10) * 1000L
+                val target = (it.currentPosition - stepMs).coerceAtLeast(0L)
+                onSeekRequested?.invoke(target) ?: it.seekTo(target)
+            }
             resetAutoHide()
         }
         buttonFastForward.setOnClickListener {
             player?.let {
+                val stepMs = tv.bbll.revive.util.PrefUtil.getInt(context, "seekIntervalSec", 10) * 1000L
                 val dur = it.duration.coerceAtLeast(0L)
-                it.seekTo((it.currentPosition + 10_000L).coerceAtMost(dur))
+                val target = (it.currentPosition + stepMs).coerceAtMost(dur)
+                onSeekRequested?.invoke(target) ?: it.seekTo(target)
             }
             resetAutoHide()
         }
@@ -165,7 +172,7 @@ class MyPlayerControlView @JvmOverloads constructor(
             override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
                 scrubbing = false
                 if (!canceled) {
-                    player?.seekTo(position)
+                    onSeekRequested?.invoke(position) ?: player?.seekTo(position)
                 }
                 resetAutoHide()
             }
