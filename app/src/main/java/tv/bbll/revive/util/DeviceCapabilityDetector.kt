@@ -35,11 +35,18 @@ object DeviceCapabilityDetector {
         }
     }
 
+    data class AudioCodecSupport(
+        val label: String,
+        val mimeType: String,
+        val supported: Boolean,
+        val decoderName: String
+    )
+
     data class DeviceReport(
         val videoCodecs: List<CodecSupport>,
         val hdrFormats: List<String>,
         val refreshRateHz: Int,
-        val audioFormats: List<String>,
+        val audioCodecs: List<AudioCodecSupport>,
         val memorySummary: String,
         val storageSummary: String
     ) {
@@ -48,11 +55,12 @@ object DeviceCapabilityDetector {
         fun hdrSummary(): String =
             if (hdrFormats.isEmpty()) "SDR (不支持 HDR)" else hdrFormats.joinToString(" / ")
 
-        fun audioSummary(): String =
-            if (audioFormats.isEmpty()) "基础立体声" else audioFormats.joinToString(" · ")
+        fun audioSummary(): String {
+            val supported = audioCodecs.filter { it.supported }.map { it.label }
+            return if (supported.isEmpty()) "基础立体声" else supported.joinToString(" · ")
+        }
 
-        fun fullDetailText(): String = buildString {
-            appendLine("【视频解码能力】")
+        fun videoDetailText(): String = buildString {
             videoCodecs.forEach { c ->
                 val mode = when {
                     c.hasHardware -> "硬件加速"
@@ -60,20 +68,35 @@ object DeviceCapabilityDetector {
                     else -> "不支持"
                 }
                 val res = if (c.maxResolution.isNotEmpty()) "，最高 ${c.maxResolution}" else ""
-                val name = if (c.decoderName.isNotEmpty()) "\n  解码器: ${c.decoderName}" else ""
-                appendLine("• ${c.label}: $mode$res$name")
+                appendLine("• ${c.label} (${c.mimeType})")
+                appendLine("  状态: $mode$res")
+                if (c.decoderName.isNotEmpty()) {
+                    appendLine("  解码器: ${c.decoderName}")
+                }
+                appendLine()
             }
+        }.trim()
+
+        fun hdrDetailText(): String = buildString {
+            appendLine("• 当前刷新率: ${if (refreshRateHz > 0) "${refreshRateHz}Hz" else "未知"}")
+            appendLine("• 屏幕 HDR 支持: ${hdrSummary()}")
             appendLine()
-            appendLine("【显示与 HDR】")
-            appendLine("• 刷新率: ${if (refreshRateHz > 0) "${refreshRateHz}Hz" else "未知"}")
-            appendLine("• HDR 支持: ${hdrSummary()}")
-            appendLine()
-            appendLine("【音频解码能力】")
-            appendLine("• 支持格式: ${audioSummary()}")
-            appendLine()
-            appendLine("【内存与存储】")
-            appendLine("• 运行内存: $memorySummary")
-            appendLine("• 可用存储: $storageSummary")
+            val allHdr = listOf("Dolby Vision", "HDR10+", "HDR10", "HLG")
+            allHdr.forEach { fmt ->
+                val ok = hdrFormats.contains(fmt)
+                appendLine("• $fmt: ${if (ok) "支持" else "不支持"}")
+            }
+        }.trim()
+
+        fun audioDetailText(): String = buildString {
+            audioCodecs.forEach { a ->
+                appendLine("• ${a.label} (${a.mimeType})")
+                appendLine("  状态: ${if (a.supported) "支持" else "不支持"}")
+                if (a.decoderName.isNotEmpty()) {
+                    appendLine("  解码器: ${a.decoderName}")
+                }
+                appendLine()
+            }
         }.trim()
     }
 
@@ -98,11 +121,16 @@ object DeviceCapabilityDetector {
             "Dolby E-AC3" to "audio/eac3",
             "Dolby Atmos (JOC)" to "audio/eac3-joc"
         )
-        val supportedAudio = audioSpecs.mapNotNull { (label, mime) ->
-            val found = codecs.any { info ->
+        val audioResults = audioSpecs.map { (label, mime) ->
+            val matched = codecs.firstOrNull { info ->
                 !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
             }
-            if (found) label else null
+            AudioCodecSupport(
+                label = label,
+                mimeType = mime,
+                supported = matched != null,
+                decoderName = matched?.name.orEmpty()
+            )
         }
 
         val (refreshHz, hdrList) = inspectDisplay(context)
@@ -113,7 +141,7 @@ object DeviceCapabilityDetector {
             videoCodecs = videoResults,
             hdrFormats = hdrList,
             refreshRateHz = refreshHz,
-            audioFormats = supportedAudio,
+            audioCodecs = audioResults,
             memorySummary = memSummary,
             storageSummary = storageSummary
         )

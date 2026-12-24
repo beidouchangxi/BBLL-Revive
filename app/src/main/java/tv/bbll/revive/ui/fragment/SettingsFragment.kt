@@ -52,7 +52,7 @@ class SettingsFragment : Fragment() {
     private val castManager: CastManager by inject()
     private val appUpdater by lazy { AppUpdater(networkManager.httpClient) }
 
-    data class SettingRow(val title: String, var value: String, val onClick: (Int) -> Unit)
+    data class SettingRow(val title: String, var value: String, val onClick: ((Int) -> Unit)? = null)
 
     private lateinit var recyclerView: RecyclerView
     private lateinit var aboutContainer: View
@@ -517,21 +517,21 @@ class SettingsFragment : Fragment() {
                 }
                 listOf(
                     SettingRow("视频硬解能力", cap.videoSummary()) {
-                        showHardwareDetailDialog(cap.fullDetailText())
+                        showHardwareDetailDialog("视频硬解能力详情", cap.videoDetailText())
                     },
                     SettingRow("HDR 显示能力", cap.hdrSummary()) {
-                        showHardwareDetailDialog(cap.fullDetailText())
+                        showHardwareDetailDialog("HDR 显示能力详情", cap.hdrDetailText())
                     },
                     SettingRow("音频解码能力", cap.audioSummary()) {
-                        showHardwareDetailDialog(cap.fullDetailText())
+                        showHardwareDetailDialog("音频解码能力详情", cap.audioDetailText())
                     },
-                    SettingRow("运行内存", cap.memorySummary) {},
-                    SettingRow("内部存储", cap.storageSummary) {},
-                    SettingRow("分辨率", resWithHz) {},
-                    SettingRow("CPU", "${Build.HARDWARE} ${Build.SUPPORTED_ABIS.joinToString(" ")}") {},
-                    SettingRow("设备", "${Build.MANUFACTURER} ${Build.MODEL}") {},
-                    SettingRow("系统", "Android ${Build.VERSION.RELEASE} API${Build.VERSION.SDK_INT}") {},
-                    SettingRow("网络", ipStr) {},
+                    SettingRow("运行内存", cap.memorySummary),
+                    SettingRow("内部存储", cap.storageSummary),
+                    SettingRow("分辨率", resWithHz),
+                    SettingRow("CPU", "${Build.HARDWARE} ${Build.SUPPORTED_ABIS.joinToString(" ")}"),
+                    SettingRow("设备", "${Build.MANUFACTURER} ${Build.MODEL}"),
+                    SettingRow("系统", "Android ${Build.VERSION.RELEASE} API${Build.VERSION.SDK_INT}"),
+                    SettingRow("网络", ipStr),
                     SettingRow("User-Agent", networkManager.currentUA.take(46) + "...") {
                         Toast.makeText(ctx, networkManager.currentUA, Toast.LENGTH_LONG).show()
                     }
@@ -540,7 +540,7 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private fun showHardwareDetailDialog(detailText: String) {
+    private fun showHardwareDetailDialog(title: String, detailText: String) {
         val ctx = requireContext()
         val dm = resources.displayMetrics
         val dp = dm.density
@@ -563,7 +563,7 @@ class SettingsFragment : Fragment() {
         }
 
         val titleTv = TextView(ctx).apply {
-            text = "硬件能力检测详情"
+            text = title
             textSize = 22f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -803,6 +803,7 @@ class SettingsFragment : Fragment() {
             val clickView: View = view.findViewById(R.id.click_view)
             val title: AppCompatTextView = view.findViewById(R.id.text_title)
             val sub: AppCompatTextView = view.findViewById(R.id.text_sub)
+            val arrow: View = view.findViewById(R.id.image_arrow)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -814,11 +815,17 @@ class SettingsFragment : Fragment() {
             val row = rows[position]
             holder.title.text = row.title
             holder.sub.text = row.value
-            holder.clickView.setOnClickListener {
-                val pos = holder.bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
-                    row.onClick(pos)
+            val action = row.onClick
+            holder.arrow.visibility = if (action != null) View.VISIBLE else View.GONE
+            if (action != null) {
+                holder.clickView.setOnClickListener {
+                    val pos = holder.bindingAdapterPosition
+                    if (pos != RecyclerView.NO_POSITION) {
+                        action(pos)
+                    }
                 }
+            } else {
+                holder.clickView.setOnClickListener(null)
             }
         }
 
