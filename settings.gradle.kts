@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BBLL-Restored"
+rootProject.name = "BBLL-Revive"
 include(":app")

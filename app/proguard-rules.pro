@@ -2,18 +2,18 @@
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 
 # Gson models
--keep class com.xx.blbl.model.** { *; }
--keep class com.xx.blbl.network.response.** { *; }
+-keep class tv.bbll.revive.model.** { *; }
+-keep class tv.bbll.revive.network.response.** { *; }
 
 # Retrofit service interface
--keep interface com.xx.blbl.network.ApiService { *; }
+-keep interface tv.bbll.revive.network.ApiService { *; }
 -dontwarn retrofit2.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 
 # Custom Views & fix bridges inflated from XML
--keep class com.xx.blbl.ui.view.** { *; }
--keep class com.xx.blbl.fix.** { *; }
+-keep class tv.bbll.revive.ui.view.** { *; }
+-keep class tv.bbll.revive.fix.** { *; }
 
 # AkDanmaku ECS uses reflection for systems/components
 -keep class com.kuaishou.akdanmaku.** { *; }

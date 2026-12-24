@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.xx.blbl"
+    namespace = "tv.bbll.revive"
     compileSdk = 35
 
     defaultConfig {
