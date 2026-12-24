@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.live;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.List;
 import kotlin.jvm.internal.Intrinsics;
@@ -49,6 +48,6 @@ public final class LiveAreaCategoryParent implements Serializable {
         sb.append(", name='");
         sb.append(this.name);
         sb.append("', list=");
-        return R8StringHelper.u(sb, this.list, ')');
+        return sb.append(this.list).append(')').toString();
     }
 }

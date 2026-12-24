@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.search;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import com.google.gson.annotations.SerializedName;
 
@@ -46,6 +45,6 @@ public final class SearchAllCount implements Serializable {
         sb.append(", pages=");
         sb.append(this.pages);
         sb.append(", total=");
-        return R8StringHelper.r(sb, this.total, ')');
+        return sb.append(this.total).append(')').toString();
     }
 }

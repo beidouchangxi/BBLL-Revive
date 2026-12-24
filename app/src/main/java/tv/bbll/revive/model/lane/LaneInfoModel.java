@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.lane;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.series.timeline.TimeLineADayModel;
 import java.io.Serializable;
 import java.util.List;
@@ -99,6 +98,6 @@ public final class LaneInfoModel implements Serializable {
         sb.append(", items=");
         sb.append(this.items);
         sb.append(", headers=");
-        return R8StringHelper.u(sb, this.headers, ')');
+        return sb.append(this.headers).append(')').toString();
     }
 }

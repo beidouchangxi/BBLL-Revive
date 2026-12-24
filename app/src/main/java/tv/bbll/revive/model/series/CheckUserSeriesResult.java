@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.series;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import com.google.gson.annotations.SerializedName;
 
@@ -85,6 +84,6 @@ public final class CheckUserSeriesResult implements Serializable {
         sb.append(", login=");
         sb.append(this.login);
         sb.append(", pay=");
-        return R8StringHelper.r(sb, this.pay, ')');
+        return sb.append(this.pay).append(')').toString();
     }
 }

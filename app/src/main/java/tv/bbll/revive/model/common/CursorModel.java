@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.common;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -61,6 +60,6 @@ public final class CursorModel implements Serializable {
         sb.append(", business='");
         sb.append(this.business);
         sb.append("', ps=");
-        return R8StringHelper.r(sb, this.ps, ')');
+        return sb.append(this.ps).append(')').toString();
     }
 }

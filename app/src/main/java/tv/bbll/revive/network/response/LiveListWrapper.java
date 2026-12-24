@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.live.LiveAreaEntranceWrapper;
 import tv.bbll.revive.model.live.LiveRoomItem;
 import tv.bbll.revive.model.live.LiveRoomWrapper;
@@ -50,6 +49,6 @@ public final class LiveListWrapper implements Serializable {
         sb.append(", room_list=");
         sb.append(this.room_list);
         sb.append(", recommend_room_list=");
-        return R8StringHelper.u(sb, this.recommend_room_list, ')');
+        return sb.append(this.recommend_room_list).append(')').toString();
     }
 }

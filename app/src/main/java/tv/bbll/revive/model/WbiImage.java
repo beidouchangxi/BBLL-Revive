@@ -1,6 +1,5 @@
 package tv.bbll.revive.model;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -36,6 +35,6 @@ public final class WbiImage implements Serializable {
         StringBuilder sb = new StringBuilder("WbiImage(img_url='");
         sb.append(this.img_url);
         sb.append("', sub_url='");
-        return R8StringHelper.t(sb, this.sub_url, "')");
+        return sb.append(this.sub_url).append("')").toString();
     }
 }

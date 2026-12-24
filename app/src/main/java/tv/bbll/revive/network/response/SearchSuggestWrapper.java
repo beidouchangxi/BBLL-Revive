@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.search.SearchSuggestModel;
 import java.io.Serializable;
 import java.util.List;
@@ -21,6 +20,6 @@ public final class SearchSuggestWrapper implements Serializable {
     }
 
     public String toString() {
-        return R8StringHelper.u(new StringBuilder("SearchSuggestWrapper(tag="), this.tag, ')');
+        return new StringBuilder("SearchSuggestWrapper(tag=").append(this.tag).append(')').toString();
     }
 }

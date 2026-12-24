@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.episode;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.series.BadgeInfoModel;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
@@ -212,6 +211,6 @@ public final class EpisodeModel implements Serializable {
         sb.append("', title='");
         sb.append(this.title);
         sb.append("', vid='");
-        return R8StringHelper.t(sb, this.vid, "')");
+        return sb.append(this.vid).append("')").toString();
     }
 }

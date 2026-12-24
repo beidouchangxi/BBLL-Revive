@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.player;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.util.List;
 import com.google.gson.annotations.SerializedName;
 
@@ -33,6 +32,6 @@ public final class DolbyModel {
         StringBuilder sb = new StringBuilder("DolbyModel(type=");
         sb.append(this.type);
         sb.append(", audio=");
-        return R8StringHelper.u(sb, this.audio, ')');
+        return sb.append(this.audio).append(')').toString();
     }
 }

@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.search;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.List;
 import kotlin.jvm.internal.Intrinsics;
@@ -36,6 +35,6 @@ public final class SearchAllResult implements Serializable {
         StringBuilder sb = new StringBuilder("SearchAllResult(result_type='");
         sb.append(this.result_type);
         sb.append("', data=");
-        return R8StringHelper.u(sb, this.data, ')');
+        return sb.append(this.data).append(')').toString();
     }
 }

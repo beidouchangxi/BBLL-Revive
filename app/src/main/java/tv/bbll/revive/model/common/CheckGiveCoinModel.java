@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.common;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import com.google.gson.annotations.SerializedName;
 
@@ -19,6 +18,6 @@ public final class CheckGiveCoinModel implements Serializable {
     }
 
     public String toString() {
-        return R8StringHelper.r(new StringBuilder("CheckGiveCoinModel(multiply="), this.multiply, ')');
+        return new StringBuilder("CheckGiveCoinModel(multiply=").append(this.multiply).append(')').toString();
     }
 }

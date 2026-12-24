@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.live;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.List;
 import com.google.gson.annotations.SerializedName;
@@ -73,6 +72,6 @@ public final class LivePlayUrlDataModel implements Serializable {
         sb.append(", quality_description=");
         sb.append(this.quality_description);
         sb.append(", durl=");
-        return R8StringHelper.u(sb, this.durl, ')');
+        return sb.append(this.durl).append(')').toString();
     }
 }

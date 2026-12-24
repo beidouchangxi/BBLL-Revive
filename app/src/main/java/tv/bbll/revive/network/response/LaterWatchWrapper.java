@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.video.VideoModel;
 import java.io.Serializable;
 import java.util.List;
@@ -35,6 +34,6 @@ public final class LaterWatchWrapper implements Serializable {
         StringBuilder sb = new StringBuilder("LaterWatchWrapper(count=");
         sb.append(this.count);
         sb.append(", list=");
-        return R8StringHelper.u(sb, this.list, ')');
+        return sb.append(this.list).append(')').toString();
     }
 }

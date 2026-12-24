@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.lane;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -36,6 +35,6 @@ public final class LaneHeaderModel implements Serializable {
         StringBuilder sb = new StringBuilder("LaneHeadModel(title='");
         sb.append(this.title);
         sb.append("', url='");
-        return R8StringHelper.t(sb, this.url, "')");
+        return sb.append(this.url).append("')").toString();
     }
 }

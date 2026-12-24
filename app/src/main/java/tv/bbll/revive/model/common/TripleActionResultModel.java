@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.common;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import com.google.gson.annotations.SerializedName;
 
@@ -59,6 +58,6 @@ public final class TripleActionResultModel implements Serializable {
         sb.append(", fav=");
         sb.append(this.fav);
         sb.append(", multiply=");
-        return R8StringHelper.r(sb, this.multiply, ')');
+        return sb.append(this.multiply).append(')').toString();
     }
 }

@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.search;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -63,6 +62,6 @@ public final class HotWordModel implements Serializable {
         sb.append("', pos=");
         sb.append(this.pos);
         sb.append(", hot_id='");
-        return R8StringHelper.t(sb, this.hot_id, "')");
+        return sb.append(this.hot_id).append("')").toString();
     }
 }

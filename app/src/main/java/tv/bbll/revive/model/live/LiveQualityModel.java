@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.live;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -35,6 +34,6 @@ public final class LiveQualityModel implements Serializable {
         StringBuilder sb = new StringBuilder("LiveQualityModel(qn=");
         sb.append(this.qn);
         sb.append(", desc='");
-        return R8StringHelper.t(sb, this.desc, "')");
+        return sb.append(this.desc).append("')").toString();
     }
 }

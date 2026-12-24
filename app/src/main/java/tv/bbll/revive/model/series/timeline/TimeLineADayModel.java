@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.series.timeline;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.List;
 import kotlin.jvm.internal.Intrinsics;
@@ -75,6 +74,6 @@ public final class TimeLineADayModel implements Serializable {
         sb.append(", is_today=");
         sb.append(this.is_today);
         sb.append(", episodes=");
-        return R8StringHelper.u(sb, this.episodes, ')');
+        return sb.append(this.episodes).append(')').toString();
     }
 }

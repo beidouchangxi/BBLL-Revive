@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.user.following.FollowingProfileModelWrapper;
 import java.io.Serializable;
 import java.util.List;
@@ -37,6 +36,6 @@ public final class FollowingResponse implements Serializable {
         StringBuilder sb = new StringBuilder("FollowingResponse(items=");
         sb.append(this.items);
         sb.append(", button_statement='");
-        return R8StringHelper.t(sb, this.button_statement, "')");
+        return sb.append(this.button_statement).append("')").toString();
     }
 }

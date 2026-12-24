@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.subtitle.SubtitleModel;
 import java.io.Serializable;
 import java.util.List;
@@ -77,6 +76,6 @@ public final class SubtitleResponse implements Serializable {
         sb.append(", background_color='");
         sb.append(this.background_color);
         sb.append("', body=");
-        return R8StringHelper.u(sb, this.body, ')');
+        return sb.append(this.body).append(')').toString();
     }
 }

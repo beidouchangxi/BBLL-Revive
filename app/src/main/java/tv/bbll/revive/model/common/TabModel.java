@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.common;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -36,6 +35,6 @@ public final class TabModel implements Serializable {
         StringBuilder sb = new StringBuilder("TabModel(type='");
         sb.append(this.type);
         sb.append("', name='");
-        return R8StringHelper.t(sb, this.name, "')");
+        return sb.append(this.name).append("')").toString();
     }
 }

@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.favorite;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -140,6 +139,6 @@ public final class FolderDetailModel implements Serializable {
         sb.append(", mtime=");
         sb.append(this.mtime);
         sb.append(", media_count=");
-        return R8StringHelper.r(sb, this.media_count, ')');
+        return sb.append(this.media_count).append(')').toString();
     }
 }

@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.series.SeriesModel;
 import java.io.Serializable;
 import java.util.List;
@@ -61,6 +60,6 @@ public final class MyFollowingResponseWrapper implements Serializable {
         sb.append(", ps=");
         sb.append(this.ps);
         sb.append(", total=");
-        return R8StringHelper.r(sb, this.total, ')');
+        return sb.append(this.total).append(')').toString();
     }
 }

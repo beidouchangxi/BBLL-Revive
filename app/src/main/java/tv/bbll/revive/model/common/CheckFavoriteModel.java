@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.common;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import com.google.gson.annotations.SerializedName;
 
@@ -33,6 +32,6 @@ public final class CheckFavoriteModel implements Serializable {
         StringBuilder sb = new StringBuilder("CheckFavoriteModel(favoured=");
         sb.append(this.favoured);
         sb.append(", count=");
-        return R8StringHelper.r(sb, this.count, ')');
+        return sb.append(this.count).append(')').toString();
     }
 }

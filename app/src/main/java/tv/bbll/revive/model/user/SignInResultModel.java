@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.user;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -76,6 +75,6 @@ public final class SignInResultModel implements Serializable {
         sb.append(", code=");
         sb.append(this.code);
         sb.append(", message='");
-        return R8StringHelper.t(sb, this.message, "')");
+        return sb.append(this.message).append("')").toString();
     }
 }

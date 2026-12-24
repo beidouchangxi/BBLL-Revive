@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.episode;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -49,6 +48,6 @@ public final class NewEpisodeInfoModel implements Serializable {
         sb.append("', id=");
         sb.append(this.id);
         sb.append(", title='");
-        return R8StringHelper.t(sb, this.title, "')");
+        return sb.append(this.title).append("')").toString();
     }
 }

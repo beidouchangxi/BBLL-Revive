@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.live;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -61,6 +60,6 @@ public final class ChatHostUrlModel implements Serializable {
         sb.append(", wss_port=");
         sb.append(this.wss_port);
         sb.append(", ws_port=");
-        return R8StringHelper.r(sb, this.ws_port, ')');
+        return sb.append(this.ws_port).append(')').toString();
     }
 }

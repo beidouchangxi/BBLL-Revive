@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.user;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -36,6 +35,6 @@ public final class ScanQrModel implements Serializable {
         StringBuilder sb = new StringBuilder("ScanQrModel(url='");
         sb.append(this.url);
         sb.append("', qrcode_key='");
-        return R8StringHelper.t(sb, this.qrcode_key, "')");
+        return sb.append(this.qrcode_key).append("')").toString();
     }
 }

@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.video.detail;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.video.TagModel;
 import tv.bbll.revive.model.video.VideoModel;
 import java.io.Serializable;
@@ -60,6 +59,6 @@ public final class VideoDetailModel implements Serializable {
         sb.append(", card=");
         sb.append(this.card);
         sb.append(", related=");
-        return R8StringHelper.u(sb, this.related, ')');
+        return sb.append(this.related).append(')').toString();
     }
 }

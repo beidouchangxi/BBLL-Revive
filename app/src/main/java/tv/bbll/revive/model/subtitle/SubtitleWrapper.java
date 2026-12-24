@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.subtitle;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.List;
 import com.google.gson.annotations.SerializedName;
@@ -20,6 +19,6 @@ public final class SubtitleWrapper implements Serializable {
     }
 
     public String toString() {
-        return R8StringHelper.u(new StringBuilder("SubtitleWrapper(subtitles="), this.subtitles, ')');
+        return new StringBuilder("SubtitleWrapper(subtitles=").append(this.subtitles).append(')').toString();
     }
 }

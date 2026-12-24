@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.live.ChatHostUrlModel;
 import java.io.Serializable;
 import java.util.List;
@@ -51,6 +50,6 @@ public final class ChatRoomWrapper implements Serializable {
         sb.append("', token='");
         sb.append(this.token);
         sb.append("', host_list=");
-        return R8StringHelper.u(sb, this.host_list, ')');
+        return sb.append(this.host_list).append(')').toString();
     }
 }

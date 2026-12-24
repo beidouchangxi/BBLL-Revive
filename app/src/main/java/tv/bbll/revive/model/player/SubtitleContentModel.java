@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.player;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -61,6 +60,6 @@ public final class SubtitleContentModel implements Serializable {
         sb.append(", location=");
         sb.append(this.location);
         sb.append(", content='");
-        return R8StringHelper.t(sb, this.content, "')");
+        return sb.append(this.content).append("')").toString();
     }
 }

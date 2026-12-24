@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.video;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -115,6 +114,6 @@ public final class HistoryModel implements Serializable {
         sb.append("', business='");
         sb.append(this.business);
         sb.append("', dt=");
-        return R8StringHelper.r(sb, this.dt, ')');
+        return sb.append(this.dt).append(')').toString();
     }
 }

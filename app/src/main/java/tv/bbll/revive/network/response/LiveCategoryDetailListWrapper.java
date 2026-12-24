@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.live.LiveRoomItem;
 import java.io.Serializable;
 import java.util.List;
@@ -35,6 +34,6 @@ public final class LiveCategoryDetailListWrapper implements Serializable {
         StringBuilder sb = new StringBuilder("LiveCategoryDetailListWrapper(list=");
         sb.append(this.list);
         sb.append(", has_more=");
-        return R8StringHelper.r(sb, this.has_more, ')');
+        return sb.append(this.has_more).append(')').toString();
     }
 }

@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.lane;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.series.AnimEpisodeInfoModel;
 import tv.bbll.revive.model.series.BadgeInfoModel;
 import java.io.Serializable;
@@ -184,6 +183,6 @@ public final class LaneItemModel implements Serializable {
         sb.append(", title='");
         sb.append(this.title);
         sb.append("', subTitle='");
-        return R8StringHelper.t(sb, this.subTitle, "')");
+        return sb.append(this.subTitle).append("')").toString();
     }
 }

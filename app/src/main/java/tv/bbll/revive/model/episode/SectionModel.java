@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.episode;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.List;
 import kotlin.jvm.internal.Intrinsics;
@@ -62,6 +61,6 @@ public final class SectionModel implements Serializable {
         sb.append(", type=");
         sb.append(this.type);
         sb.append(", title='");
-        return R8StringHelper.t(sb, this.title, "')");
+        return sb.append(this.title).append("')").toString();
     }
 }

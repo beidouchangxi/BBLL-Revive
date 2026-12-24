@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.video;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import com.google.gson.annotations.SerializedName;
 
@@ -124,6 +123,6 @@ public final class VideoRight implements Serializable {
         sb.append(", is_stein_gate=");
         sb.append(this.is_stein_gate);
         sb.append(", is_360=");
-        return R8StringHelper.r(sb, this.is_360, ')');
+        return sb.append(this.is_360).append(')').toString();
     }
 }

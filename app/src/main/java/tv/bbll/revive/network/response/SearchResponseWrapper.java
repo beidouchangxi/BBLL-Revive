@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.search.SearchItemModel;
 import java.io.Serializable;
 import java.util.List;
@@ -74,6 +73,6 @@ public final class SearchResponseWrapper implements Serializable {
         sb.append(", pagesize=");
         sb.append(this.pagesize);
         sb.append(", page=");
-        return R8StringHelper.r(sb, this.page, ')');
+        return sb.append(this.page).append(')').toString();
     }
 }

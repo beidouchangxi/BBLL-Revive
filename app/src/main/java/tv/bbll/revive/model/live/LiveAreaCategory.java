@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.live;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -143,6 +142,6 @@ public final class LiveAreaCategory implements Serializable {
         sb.append(", title='");
         sb.append(this.title);
         sb.append("', link='");
-        return R8StringHelper.t(sb, this.link, "')");
+        return sb.append(this.link).append("')").toString();
     }
 }

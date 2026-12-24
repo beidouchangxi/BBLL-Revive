@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.user;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -61,6 +60,6 @@ public final class LevelInfoModel implements Serializable {
         sb.append(", current_exp=");
         sb.append(this.current_exp);
         sb.append(", next_exp='");
-        return R8StringHelper.t(sb, this.next_exp, "')");
+        return sb.append(this.next_exp).append("')").toString();
     }
 }

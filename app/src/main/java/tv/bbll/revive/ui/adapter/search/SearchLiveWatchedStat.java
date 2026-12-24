@@ -1,6 +1,5 @@
 package tv.bbll.revive.ui.adapter.search;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -35,6 +34,6 @@ public final class SearchLiveWatchedStat implements Serializable {
         StringBuilder sb = new StringBuilder("SearchLiveWatchedStat(num=");
         sb.append(this.num);
         sb.append(", text_small='");
-        return R8StringHelper.t(sb, this.text_small, "')");
+        return sb.append(this.text_small).append("')").toString();
     }
 }

@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.video;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -88,6 +87,6 @@ public final class SeasonModel implements Serializable {
         sb.append(", title='");
         sb.append(this.title);
         sb.append("', total_count=");
-        return R8StringHelper.r(sb, this.total_count, ')');
+        return sb.append(this.total_count).append(')').toString();
     }
 }

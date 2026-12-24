@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.player;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -36,6 +35,6 @@ public final class DashSegmentBaseModel implements Serializable {
         StringBuilder sb = new StringBuilder("DashSegmentBaseModel(initialization='");
         sb.append(this.initialization);
         sb.append("', index_range='");
-        return R8StringHelper.t(sb, this.index_range, "')");
+        return sb.append(this.index_range).append("')").toString();
     }
 }

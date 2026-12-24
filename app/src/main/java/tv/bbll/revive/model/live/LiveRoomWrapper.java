@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.live;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.List;
 import com.google.gson.annotations.SerializedName;
@@ -34,6 +33,6 @@ public final class LiveRoomWrapper implements Serializable {
         StringBuilder sb = new StringBuilder("LiveRoomWrapper(module_info=");
         sb.append(this.module_info);
         sb.append(", room_list=");
-        return R8StringHelper.u(sb, this.list, ')');
+        return sb.append(this.list).append(')').toString();
     }
 }

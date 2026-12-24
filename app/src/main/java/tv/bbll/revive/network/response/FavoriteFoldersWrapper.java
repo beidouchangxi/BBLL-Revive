@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.favorite.FavoriteFolderModel;
 import java.io.Serializable;
 import java.util.List;
@@ -35,6 +34,6 @@ public final class FavoriteFoldersWrapper implements Serializable {
         StringBuilder sb = new StringBuilder("FavoriteFoldersWrapper(count=");
         sb.append(this.count);
         sb.append(", list=");
-        return R8StringHelper.u(sb, this.list, ')');
+        return sb.append(this.list).append(')').toString();
     }
 }

@@ -39,7 +39,6 @@ import tv.bbll.revive.model.video.VideoPvModel;
 import tv.bbll.revive.model.video.detail.VideoDetailModel;
 import tv.bbll.revive.network.response.*;
 import tv.bbll.revive.util.PrefUtil;
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -496,7 +495,7 @@ public final class NetworkManager {
             }
         }
         long jCurrentTimeMillis = System.currentTimeMillis() / ((long) 1000);
-        String strO = R8StringHelper.o("ts", jCurrentTimeMillis);
+        String strO = "ts" + jCurrentTimeMillis;
         Mac mac = Mac.getInstance("HmacSHA256");
         Charset charset = StandardCharsets.UTF_8;
         mac.init(new SecretKeySpec("XgwSnGZ1p".getBytes(charset), "HmacSHA256"));

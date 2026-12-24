@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.series;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -237,6 +236,6 @@ public final class SeriesModel implements Serializable {
         sb.append("', url='");
         sb.append(this.url);
         sb.append("', progress='");
-        return R8StringHelper.t(sb, this.progress, "')");
+        return sb.append(this.progress).append("')").toString();
     }
 }

@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.user;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import com.google.gson.annotations.SerializedName;
 
@@ -46,6 +45,6 @@ public final class CheckRelationModel implements Serializable {
         sb.append(", attribute=");
         sb.append(this.attribute);
         sb.append(", special=");
-        return R8StringHelper.r(sb, this.special, ')');
+        return sb.append(this.special).append(')').toString();
     }
 }

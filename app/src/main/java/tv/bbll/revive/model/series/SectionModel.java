@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.series;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.video.VideoModel;
 import java.io.Serializable;
 import java.util.List;
@@ -76,6 +75,6 @@ public final class SectionModel implements Serializable {
         sb.append(", type=");
         sb.append(this.type);
         sb.append(", title='");
-        return R8StringHelper.t(sb, this.title, "')");
+        return sb.append(this.title).append("')").toString();
     }
 }

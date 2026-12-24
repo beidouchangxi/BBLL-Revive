@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.video.channel;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -146,6 +145,6 @@ public final class ChannelVideoModel implements Serializable {
         sb.append("', name='");
         sb.append(this.name);
         sb.append("', view_count='");
-        return R8StringHelper.t(sb, this.view_count, "')");
+        return sb.append(this.view_count).append("')").toString();
     }
 }

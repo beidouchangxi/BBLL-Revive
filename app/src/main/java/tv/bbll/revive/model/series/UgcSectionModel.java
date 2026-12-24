@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.series;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.List;
 import kotlin.jvm.internal.Intrinsics;
@@ -62,6 +61,6 @@ public final class UgcSectionModel implements Serializable {
         sb.append(", title='");
         sb.append(this.title);
         sb.append("', episodes=");
-        return R8StringHelper.u(sb, this.episodes, ')');
+        return sb.append(this.episodes).append(')').toString();
     }
 }

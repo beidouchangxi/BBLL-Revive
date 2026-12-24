@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.video;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -117,6 +116,6 @@ public final class VideoPvModel implements Serializable {
         sb.append("', weblink='");
         sb.append(this.weblink);
         sb.append("', first_frame='");
-        return R8StringHelper.t(sb, this.first_frame, "')");
+        return sb.append(this.first_frame).append("')").toString();
     }
 }

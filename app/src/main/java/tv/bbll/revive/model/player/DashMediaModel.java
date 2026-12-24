@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.player;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -223,6 +222,6 @@ public final class DashMediaModel implements Serializable {
         sb.append(", codecid=");
         sb.append(this.codecid);
         sb.append(", widevine_pssh='");
-        return R8StringHelper.t(sb, this.widevine_pssh, "')");
+        return sb.append(this.widevine_pssh).append("')").toString();
     }
 }

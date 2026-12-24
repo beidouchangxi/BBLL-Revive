@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.video;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -47,6 +46,6 @@ public final class TagModel implements Serializable {
         StringBuilder sb = new StringBuilder("TagModel(tag_id=");
         sb.append(this.tag_id);
         sb.append(", tag_name='");
-        return R8StringHelper.t(sb, this.tag_name, "')");
+        return sb.append(this.tag_name).append("')").toString();
     }
 }

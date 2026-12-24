@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.live;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -185,6 +184,6 @@ public final class LiveRoomItem implements Serializable {
         sb.append("', face='");
         sb.append(this.face);
         sb.append("', uid='");
-        return R8StringHelper.t(sb, this.uid, "')");
+        return sb.append(this.uid).append("')").toString();
     }
 }

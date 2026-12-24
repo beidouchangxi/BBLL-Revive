@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.lane.LaneItemModel;
 import java.io.Serializable;
 import java.util.List;
@@ -21,6 +20,6 @@ public final class GetAllSeriesWrapper implements Serializable {
     }
 
     public String toString() {
-        return R8StringHelper.u(new StringBuilder("GetAllSeriesWrapper(list="), this.list, ')');
+        return new StringBuilder("GetAllSeriesWrapper(list=").append(this.list).append(')').toString();
     }
 }

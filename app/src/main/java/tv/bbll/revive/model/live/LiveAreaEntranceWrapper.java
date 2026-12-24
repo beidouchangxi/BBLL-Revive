@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.live;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.List;
 import com.google.gson.annotations.SerializedName;
@@ -20,6 +19,6 @@ public final class LiveAreaEntranceWrapper implements Serializable {
     }
 
     public String toString() {
-        return R8StringHelper.u(new StringBuilder("LiveAreaEntranceWrapper(list="), this.list, ')');
+        return new StringBuilder("LiveAreaEntranceWrapper(list=").append(this.list).append(')').toString();
     }
 }

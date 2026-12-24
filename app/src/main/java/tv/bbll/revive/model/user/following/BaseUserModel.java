@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.user.following;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -50,6 +49,6 @@ public final class BaseUserModel implements Serializable {
         sb.append(", name='");
         sb.append(this.uname);
         sb.append("', face='");
-        return R8StringHelper.t(sb, this.face, "')");
+        return sb.append(this.face).append("')").toString();
     }
 }

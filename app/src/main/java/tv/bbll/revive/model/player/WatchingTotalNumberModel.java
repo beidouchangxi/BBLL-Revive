@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.player;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -36,6 +35,6 @@ public final class WatchingTotalNumberModel implements Serializable {
         StringBuilder sb = new StringBuilder("WatchingTotalNumberModel(total='");
         sb.append(this.total);
         sb.append("', count='");
-        return R8StringHelper.t(sb, this.count, "')");
+        return sb.append(this.count).append("')").toString();
     }
 }

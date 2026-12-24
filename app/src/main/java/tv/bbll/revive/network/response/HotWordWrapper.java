@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import tv.bbll.revive.model.search.HotWordModel;
 import java.io.Serializable;
 import java.util.List;
@@ -37,6 +36,6 @@ public final class HotWordWrapper implements Serializable {
         StringBuilder sb = new StringBuilder("HotWordWrapper(list=");
         sb.append(this.list);
         sb.append(", message='");
-        return R8StringHelper.t(sb, this.message, "')");
+        return sb.append(this.message).append("')").toString();
     }
 }

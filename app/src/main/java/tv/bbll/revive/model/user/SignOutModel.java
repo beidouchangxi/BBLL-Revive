@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.user;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -21,6 +20,6 @@ public final class SignOutModel implements Serializable {
     }
 
     public String toString() {
-        return R8StringHelper.t(new StringBuilder("SignOutModel(redirectUrl='"), this.redirectUrl, "')");
+        return new StringBuilder("SignOutModel(redirectUrl='").append(this.redirectUrl).append("')").toString();
     }
 }

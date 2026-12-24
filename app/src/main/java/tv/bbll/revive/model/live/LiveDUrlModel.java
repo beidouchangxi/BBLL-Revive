@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.live;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -35,6 +34,6 @@ public final class LiveDUrlModel implements Serializable {
         StringBuilder sb = new StringBuilder("LiveDUrlModel(url='");
         sb.append(this.url);
         sb.append("', order=");
-        return R8StringHelper.r(sb, this.order, ')');
+        return sb.append(this.order).append(')').toString();
     }
 }

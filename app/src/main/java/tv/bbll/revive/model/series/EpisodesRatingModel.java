@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.series;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -21,6 +20,6 @@ public final class EpisodesRatingModel implements Serializable {
     }
 
     public String toString() {
-        return R8StringHelper.t(new StringBuilder("EpisodesRatingModel(score='"), this.score, "')");
+        return new StringBuilder("EpisodesRatingModel(score='").append(this.score).append("')").toString();
     }
 }

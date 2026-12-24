@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.series;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
@@ -108,6 +107,6 @@ public final class UgcSeriesModel implements Serializable {
         sb.append("', title='");
         sb.append(this.title);
         sb.append("', sections=");
-        return R8StringHelper.u(sb, this.sections, ')');
+        return sb.append(this.sections).append(')').toString();
     }
 }

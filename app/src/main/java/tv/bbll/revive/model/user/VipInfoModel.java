@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.user;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -36,6 +35,6 @@ public final class VipInfoModel implements Serializable {
         StringBuilder sb = new StringBuilder("VipInfoModel(text='");
         sb.append(this.text);
         sb.append("', label_theme='");
-        return R8StringHelper.t(sb, this.label_theme, "')");
+        return sb.append(this.label_theme).append("')").toString();
     }
 }

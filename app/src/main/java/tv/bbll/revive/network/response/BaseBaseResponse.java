@@ -1,6 +1,5 @@
 package tv.bbll.revive.network.response;
 
-import tv.bbll.revive.util.R8StringHelper;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
 
@@ -34,6 +33,6 @@ public final class BaseBaseResponse {
         StringBuilder sb = new StringBuilder("BaseBaseResponse(code=");
         sb.append(this.code);
         sb.append(", message='");
-        return R8StringHelper.t(sb, this.message, "')");
+        return sb.append(this.message).append("')").toString();
     }
 }

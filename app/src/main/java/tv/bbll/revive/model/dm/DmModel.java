@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.dm;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 
@@ -52,6 +51,6 @@ public final class DmModel implements Serializable {
         sb.append(", progress=");
         sb.append(this.progress);
         sb.append(", mode=");
-        return R8StringHelper.r(sb, this.mode, ')');
+        return sb.append(this.mode).append(')').toString();
     }
 }

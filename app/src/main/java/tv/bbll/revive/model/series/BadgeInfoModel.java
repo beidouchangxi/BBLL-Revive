@@ -1,6 +1,5 @@
 package tv.bbll.revive.model.series;
 
-import tv.bbll.revive.util.R8StringHelper;
 import java.io.Serializable;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
@@ -50,6 +49,6 @@ public final class BadgeInfoModel implements Serializable {
         sb.append("', bg_color_night='");
         sb.append(this.bg_color_night);
         sb.append("', bg_color='");
-        return R8StringHelper.t(sb, this.bg_color, "')");
+        return sb.append(this.bg_color).append("')").toString();
     }
 }
