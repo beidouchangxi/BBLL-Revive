@@ -47,18 +47,18 @@ BBLL Revive 是个学习交流应用，不存在收费内容。部分功能需�
 
 ## Screenshot
 
-![Home](docs/screenshots/01_home.jpg)
+| 首页推荐 | 分区浏览 |
+| :---: | :---: |
+| ![Home](docs/screenshots/01_home.jpg) | ![Category](docs/screenshots/02_category.jpg) |
 
-![Category](docs/screenshots/02_category.jpg)
+| 个人动态 | 直播分区 |
+| :---: | :---: |
+| ![Dynamic](docs/screenshots/03_dynamic.jpg) | ![Live](docs/screenshots/04_live.jpg) |
 
-![Dynamic](docs/screenshots/03_dynamic.jpg)
+| 历史与收藏 | 设置页面 |
+| :---: | :---: |
+| ![History](docs/screenshots/05_me.jpg) | ![Settings](docs/screenshots/06_settings.jpg) |
 
-![Live](docs/screenshots/04_live.jpg)
-
-![History](docs/screenshots/05_me.jpg)
-
-![Settings](docs/screenshots/06_settings.jpg)
-
-![Tree Episodes](docs/screenshots/07_tree_episodes.png)
-
-![Comments](docs/screenshots/08_comments.png)
+| 双栏树形选集 | 边看边刷评论 |
+| :---: | :---: |
+| ![Tree Episodes](docs/screenshots/07_tree_episodes.png) | ![Comments](docs/screenshots/08_comments.png) |
