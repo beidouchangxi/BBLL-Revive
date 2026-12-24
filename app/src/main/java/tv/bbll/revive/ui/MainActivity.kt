@@ -36,6 +36,7 @@ import tv.bbll.revive.ui.fragment.SearchFragment
 import tv.bbll.revive.ui.fragment.SettingsFragment
 import tv.bbll.revive.ui.fragment.SignInFragment
 import tv.bbll.revive.ui.fragment.UpSpaceFragment
+import tv.bbll.revive.ui.fragment.VideoDetailFragment
 import tv.bbll.revive.ui.fragment.VideoFeedFragment
 import tv.bbll.revive.ui.player.VideoPlayerFragment
 import tv.bbll.revive.ui.view.TabBarView
@@ -325,18 +326,45 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     fun openUpSpace(mid: String, name: String, face: String = "") {
-        // Close player overlay if currently open
-        if (currentPlayerFragment() != null) {
-            supportFragmentManager.popBackStack()
+        // Close player or detail overlays if currently open
+        if (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
         showMainFragment(UpSpaceFragment.newInstance(mid, name, face))
     }
 
-    fun openVideoPlayer(bvid: String, aid: Long = 0L, cid: Long = 0L, title: String = "", upName: String = "", resumeSec: Long = 0L) {
+    fun openVideoPlayer(
+        bvid: String,
+        aid: Long = 0L,
+        cid: Long = 0L,
+        title: String = "",
+        upName: String = "",
+        resumeSec: Long = 0L,
+        bypassDetail: Boolean = false
+    ) {
+        if (!bypassDetail && appPrefs.showVideoDetail && (bvid.isNotEmpty() || aid > 0L)) {
+            openVideoDetail(bvid, aid, cid, title, upName, resumeSec)
+            return
+        }
         val player = VideoPlayerFragment.forVideo(bvid, aid, cid, title, upName, resumeSec)
         supportFragmentManager.beginTransaction()
             .add(android.R.id.content, player, TAG_PLAYER)
             .addToBackStack(TAG_PLAYER)
+            .commit()
+    }
+
+    fun openVideoDetail(
+        bvid: String,
+        aid: Long = 0L,
+        cid: Long = 0L,
+        title: String = "",
+        upName: String = "",
+        resumeSec: Long = 0L
+    ) {
+        val detail = VideoDetailFragment.newInstance(bvid, aid, cid, title, upName, resumeSec)
+        supportFragmentManager.beginTransaction()
+            .add(android.R.id.content, detail, TAG_VIDEO_DETAIL)
+            .addToBackStack(TAG_VIDEO_DETAIL)
             .commit()
     }
 
@@ -393,7 +421,8 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
                     cid = request.cid,
                     title = request.title,
                     upName = "",
-                    resumeSec = request.startPosSec
+                    resumeSec = request.startPosSec,
+                    bypassDetail = true
                 )
             }
         }
@@ -479,6 +508,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
 
     companion object {
         private const val TAG_PLAYER = "video_player"
+        private const val TAG_VIDEO_DETAIL = "video_detail"
         private const val TAG_ALL_SERIES = "all_series"
     }
 }

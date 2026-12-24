@@ -581,7 +581,7 @@ class VideoPlayerFragment : Fragment() {
             switchedVideo = true
             (activity as? tv.bbll.revive.ui.MainActivity)?.let { act ->
                 parentFragmentManager.popBackStack()
-                act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
+                act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName, bypassDetail = true)
             }
         }
         dialog.setOnDismissListener {
@@ -608,7 +608,7 @@ class VideoPlayerFragment : Fragment() {
             relatedContainer.visibility = View.GONE
             (activity as? tv.bbll.revive.ui.MainActivity)?.let { act ->
                 parentFragmentManager.popBackStack()
-                act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
+                act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName, bypassDetail = true)
             }
         }
         rv.adapter = adapter
