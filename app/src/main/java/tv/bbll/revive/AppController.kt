@@ -3,6 +3,7 @@ package tv.bbll.revive
 import androidx.multidex.MultiDexApplication
 import tv.bbll.revive.cast.CastManager
 import tv.bbll.revive.data.prefs.AppPreferences
+import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.NetworkManager
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -18,6 +19,7 @@ class AppController : MultiDexApplication() {
             modules(
                 module {
                     single { NetworkManager() }
+                    single { BiliExtApi(get()) }
                     single { AppPreferences(get()) }
                     single { AppState() }
                     single { CastManager(get()) }

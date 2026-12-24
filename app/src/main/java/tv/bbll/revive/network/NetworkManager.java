@@ -90,6 +90,7 @@ public final class NetworkManager {
     private final SharedPrefsCookiePersistor cookiePersistor;
     private String currentUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36";
     private final Gson gson;
+    private final OkHttpClient httpClient;
     private final ApiService netService;
     private String serviceTime = "";
     private final WbiGenerator wbiGenerator = new WbiGenerator();
@@ -170,6 +171,7 @@ public final class NetworkManager {
             clientBuilder.addInterceptor(logging);
         }
         OkHttpClient client = clientBuilder.build();
+        this.httpClient = client;
 
         this.gson = new Gson();
         Retrofit retrofit = new Retrofit.Builder()
@@ -179,6 +181,28 @@ public final class NetworkManager {
             .addConverterFactory(GsonConverterFactory.create(this.gson))
             .build();
         this.netService = retrofit.create(ApiService.class);
+    }
+
+    public final OkHttpClient getHttpClient() {
+        return this.httpClient;
+    }
+
+    public final String getCookieValue(String name) {
+        List<Cookie> cookies = this.cookiePersistor.loadAll();
+        for (Cookie c : cookies) {
+            if (name.equals(c.name())) {
+                return c.value();
+            }
+        }
+        return "";
+    }
+
+    public final String getCsrfToken() {
+        return getCookieValue("bili_jct");
+    }
+
+    public final Map<String, String> signWbiParams(Map<String, String> params) {
+        return this.wbiGenerator.generatorWbi(new HashMap<>(params), this.wbiImageKey, this.wbiSubKey);
     }
 
     private static RequestBody makeFormBody(List<String> keys, List<String> values) {
@@ -507,7 +531,7 @@ public final class NetworkManager {
 
     public final void getCaptcha(final NetResultCallback<String> callback) {
         Intrinsics.checkNotNullParameter(callback, "callback");
-        this.netService.getCaptcha("http://passport.bilibili.com/x/passport-login/captcha", "main_web").enqueue(new Callback<String>() { // from class: tv.bbll.revive.network.NetworkManager.getCaptcha.1
+        this.netService.getCaptcha("https://passport.bilibili.com/x/passport-login/captcha", "main_web").enqueue(new Callback<String>() { // from class: tv.bbll.revive.network.NetworkManager.getCaptcha.1
             @Override // retrofit2.Callback
             public void onFailure(Call<String> call, Throwable t7) {
                 Intrinsics.checkNotNullParameter(call, "call");

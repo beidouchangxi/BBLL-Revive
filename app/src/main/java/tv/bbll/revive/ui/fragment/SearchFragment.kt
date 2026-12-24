@@ -23,12 +23,16 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.tabs.TabLayout
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import tv.bbll.revive.R
 import tv.bbll.revive.model.search.SearchType
+import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.LanSearchServer
 import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
@@ -40,20 +44,15 @@ import tv.bbll.revive.ui.adapter.MediaCardItem
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
 import tv.bbll.revive.ui.view.keyboard.KeyboardView
 import tv.bbll.revive.util.PrefUtil
-import okhttp3.Cookie
 import org.json.JSONArray
-import org.json.JSONObject
 import org.koin.android.ext.android.inject
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 
 class SearchFragment : Fragment() {
 
     private val networkManager: NetworkManager by inject()
+    private val extApi: BiliExtApi by inject()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var suggestJob: Job? = null
 
     private lateinit var editText: EditText
     private lateinit var keyboardView: KeyboardView
@@ -418,71 +417,25 @@ class SearchFragment : Fragment() {
     }
 
     private fun ensureBuvidCookie() {
-        val hasBuvid = networkManager.cookiePersistor.loadAll().any { it.name == "buvid3" }
-        if (hasBuvid) return
-        Thread {
-            runCatching {
-                val conn = (URL("https://api.bilibili.com/x/frontend/finger/spi").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4000
-                    readTimeout = 4000
-                    setRequestProperty("User-Agent", networkManager.currentUA)
-                }
-                val txt = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                conn.disconnect()
-                val data = JSONObject(txt).optJSONObject("data")
-                val b3 = data?.optString("b_3").orEmpty()
-                val b4 = data?.optString("b_4").orEmpty()
-                val toSave = mutableListOf<Cookie>()
-                if (b3.isNotEmpty()) {
-                    toSave += Cookie.Builder().name("buvid3").value(b3).domain("bilibili.com").path("/").build()
-                }
-                if (b4.isNotEmpty()) {
-                    toSave += Cookie.Builder().name("buvid4").value(b4).domain("bilibili.com").path("/").build()
-                }
-                if (toSave.isNotEmpty()) {
-                    networkManager.cookiePersistor.saveAll(toSave)
-                }
-            }
-        }.start()
+        viewLifecycleOwner.lifecycleScope.launch {
+            extApi.ensureBuvidCookies()
+        }
     }
 
     private fun fetchSearchSuggestions(term: String) {
-        Thread {
-            try {
-                val encoded = URLEncoder.encode(term, "UTF-8")
-                val urlStr = "https://s.search.bilibili.com/main/suggest?term=$encoded&main_ver=v1&highlight="
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4000
-                    readTimeout = 5000
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", networkManager.currentUA)
-                    setRequestProperty("Referer", "https://search.bilibili.com/")
-                }
-                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                conn.disconnect()
-                val tagArr = JSONObject(body).optJSONObject("result")?.optJSONArray("tag")
-                val suggestions = mutableListOf<String>()
-                if (tagArr != null) {
-                    for (i in 0 until tagArr.length()) {
-                        val obj = tagArr.optJSONObject(i) ?: continue
-                        val value = obj.optString("value", "").trim()
-                        if (value.isNotEmpty()) suggestions.add(value)
-                    }
-                }
-                mainHandler.post {
-                    if (!isAdded) return@post
-                    if (editText.text.toString().trim() != term) return@post
-                    if (suggestions.isNotEmpty() && resultContainer.visibility != View.VISIBLE) {
-                        centerAdapter.setPrefix("")
-                        centerAdapter.submitList(suggestions)
-                        centerRecyclerView.visibility = View.VISIBLE
-                    } else {
-                        centerRecyclerView.visibility = View.GONE
-                    }
-                }
-            } catch (_: Exception) {
+        suggestJob?.cancel()
+        suggestJob = viewLifecycleOwner.lifecycleScope.launch {
+            val suggestions = extApi.fetchSearchSuggestions(term)
+            if (!isAdded) return@launch
+            if (editText.text.toString().trim() != term) return@launch
+            if (suggestions.isNotEmpty() && resultContainer.visibility != View.VISIBLE) {
+                centerAdapter.setPrefix("")
+                centerAdapter.submitList(suggestions)
+                centerRecyclerView.visibility = View.VISIBLE
+            } else {
+                centerRecyclerView.visibility = View.GONE
             }
-        }.start()
+        }
     }
 
     private fun loadHotWords() {

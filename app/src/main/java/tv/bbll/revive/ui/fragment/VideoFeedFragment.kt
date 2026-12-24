@@ -18,20 +18,18 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.launch
 import tv.bbll.revive.AppState
 import tv.bbll.revive.R
 import tv.bbll.revive.model.series.FollowSeriesResult
 import tv.bbll.revive.model.video.VideoModel
+import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.response.*
-import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.adapter.MediaCardItem
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
@@ -44,6 +42,7 @@ class VideoFeedFragment : Fragment() {
     }
 
     private val networkManager: NetworkManager by inject()
+    private val extApi: BiliExtApi by inject()
     private val appState: AppState by inject()
     private lateinit var recyclerView: RecyclerView
     private lateinit var adapter: VideoGridAdapter
@@ -555,50 +554,20 @@ class VideoFeedFragment : Fragment() {
             return
         }
 
-        val cookies = networkManager.cookiePersistor.loadAll()
-        val csrf = cookies.firstOrNull { it.name == "bili_jct" }?.value.orEmpty()
-        if (csrf.isEmpty()) {
-            Toast.makeText(requireContext(), "请先登录", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val cookieHeader = cookies.joinToString("; ") { "${it.name}=${it.value}" }
-        val (urlStr, formBody) = when (feedType) {
-            FeedType.HISTORY -> "https://api.bilibili.com/x/v2/history/delete" to "kid=${item.extraId}&csrf=$csrf"
-            FeedType.FAVORITE -> "https://api.bilibili.com/x/v3/fav/resource/batch-del" to "resources=${item.aid}:2&media_id=${appState.defaultFavoriteId}&csrf=$csrf"
-            FeedType.LATER_WATCH -> "https://api.bilibili.com/x/v2/history/toview/del" to "aid=${item.aid}&csrf=$csrf"
-            else -> return
-        }
-        Thread {
-            try {
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 6000
-                    requestMethod = "POST"
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                    setRequestProperty("User-Agent", networkManager.currentUA)
-                    setRequestProperty("Referer", "https://www.bilibili.com")
-                    setRequestProperty("Cookie", cookieHeader)
-                }
-                conn.outputStream.use { it.write(formBody.toByteArray(Charsets.UTF_8)) }
-                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                conn.disconnect()
-                val json = JSONObject(body)
-                val code = json.optInt("code", -1)
-                mainHandler.post {
-                    if (!isAdded) return@post
-                    if (code == 0) {
-                        onSuccess()
-                    } else {
-                        Toast.makeText(requireContext(), json.optString("message", "操作失败 ($code)"), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            } catch (e: Exception) {
-                mainHandler.post {
-                    if (isAdded) Toast.makeText(requireContext(), "操作失败: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = when (feedType) {
+                FeedType.HISTORY -> extApi.deleteHistory(item.extraId)
+                FeedType.FAVORITE -> extApi.deleteFavorite(item.aid, appState.defaultFavoriteId)
+                FeedType.LATER_WATCH -> extApi.deleteLaterWatch(item.aid)
+                else -> return@launch
             }
-        }.start()
+            if (!isAdded) return@launch
+            if (result.ok) {
+                onSuccess()
+            } else {
+                Toast.makeText(requireContext(), result.message, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun showError(th: Throwable?) {

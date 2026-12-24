@@ -19,6 +19,7 @@ import org.json.JSONObject;
 
 public class WebSocketEcho extends WebSocketListener {
     private OkHttpClient client;
+    private boolean ownsClient = true;
     private Handler handler;
     private Runnable heartBeatRunnable;
     private OnDmListener onDmListener;
@@ -33,9 +34,13 @@ public class WebSocketEcho extends WebSocketListener {
     }
 
     public static WebSocketEcho build(String url, String token, Long roomId, Long userId, String buvid) {
+        return build(url, token, roomId, userId, buvid, null);
+    }
+
+    public static WebSocketEcho build(String url, String token, Long roomId, Long userId, String buvid, OkHttpClient sharedClient) {
         WebSocketEcho echo = new WebSocketEcho();
         echo.buvid = buvid != null ? buvid : "";
-        echo.run(url, token != null ? token : "", roomId, userId);
+        echo.run(url, token != null ? token : "", roomId, userId, sharedClient);
         return echo;
     }
 
@@ -147,13 +152,21 @@ public class WebSocketEcho extends WebSocketListener {
         }
     }
 
-    private void run(String url, String token, Long roomId, Long userId) {
+    private void run(String url, String token, Long roomId, Long userId, OkHttpClient sharedClient) {
         this.token = token;
         this.roomId = roomId;
         this.userId = userId;
-        this.client = new OkHttpClient.Builder()
-            .readTimeout(0L, TimeUnit.MILLISECONDS)
-            .build();
+        if (sharedClient != null) {
+            this.client = sharedClient.newBuilder()
+                .readTimeout(0L, TimeUnit.MILLISECONDS)
+                .build();
+            this.ownsClient = false;
+        } else {
+            this.client = new OkHttpClient.Builder()
+                .readTimeout(0L, TimeUnit.MILLISECONDS)
+                .build();
+            this.ownsClient = true;
+        }
         Request.Builder reqBuilder = new Request.Builder()
             .url(url)
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
@@ -221,7 +234,7 @@ public class WebSocketEcho extends WebSocketListener {
     }
 
     public void release() {
-        if (this.client != null) {
+        if (this.client != null && this.ownsClient) {
             this.client.dispatcher().executorService().shutdown();
         }
         if (this.handler != null && this.heartBeatRunnable != null) {

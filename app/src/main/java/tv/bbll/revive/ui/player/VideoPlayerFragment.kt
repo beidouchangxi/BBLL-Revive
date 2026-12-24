@@ -222,7 +222,7 @@ class VideoPlayerFragment : Fragment() {
         highEnergyBarController = HighEnergyBarController(
             curveView = playerView.controller.highEnergyProgress,
             scope = viewLifecycleOwner.lifecycleScope,
-            userAgentProvider = { networkManager.currentUA }
+            httpClient = networkManager.httpClient
         )
         (view as? ViewGroup)?.let { root ->
             skipClipController = SkipClipController(
