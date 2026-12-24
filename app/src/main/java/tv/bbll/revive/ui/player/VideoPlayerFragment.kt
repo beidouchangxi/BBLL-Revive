@@ -1,29 +1,17 @@
 package tv.bbll.revive.ui.player
 
-import android.app.Dialog
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
-import androidx.appcompat.widget.LinearLayoutCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
@@ -39,8 +27,6 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.bumptech.glide.Glide
-import com.bumptech.glide.load.model.GlideUrl
-import com.bumptech.glide.load.model.LazyHeaders
 import com.bumptech.glide.request.RequestOptions
 import com.kuaishou.akdanmaku.DanmakuConfig
 import com.kuaishou.akdanmaku.data.DanmakuItemData
@@ -78,10 +64,6 @@ import tv.bbll.revive.util.ImageUrlUtils
 import tv.bbll.revive.util.PrefUtil
 import org.json.JSONObject
 import org.koin.android.ext.android.inject
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -106,6 +88,8 @@ class VideoPlayerFragment : Fragment() {
     private var highEnergyBarController: HighEnergyBarController? = null
     private var skipClipController: SkipClipController? = null
     private var subtitleController: SubtitleController? = null
+    private var commentsController: PlayerCommentsController? = null
+    private var seekHudOverlay: SeekHudOverlay? = null
     private var danmakuLoadJob: Job? = null
     private var rawSegDanmakus: List<DanmakuSegDecoder.SegDanmakuElem> = emptyList()
     private var rawXmlDanmakus: List<DanmakuItemData> = emptyList()
@@ -135,11 +119,6 @@ class VideoPlayerFragment : Fragment() {
     private val seenLiveDmKeys = LinkedHashSet<String>()
     private var liveFallbackPollRunnable: Runnable? = null
 
-    private var commentSort: Int = 2 // 2=hot, 0=new
-    private var commentPage: Int = 1
-    private var activeThreadRoot: CommentEntry? = null
-    private var threadPage: Int = 1
-
     private var currentPlayInfo: PlayInfoModel? = null
     private var selectedQuality: Int = 80 // 1080P default
     private var selectedSpeed: Float = 1.0f
@@ -152,15 +131,8 @@ class VideoPlayerFragment : Fragment() {
     private val handler = Handler(Looper.getMainLooper())
     private var pendingSeekTargetMs: Long = -1L
     private var pendingSeekDeltaSec: Int = 0
-    private var seekHudContainer: FrameLayout? = null
-    private var seekHudRipple: View? = null
-    private var seekHudChevrons: List<TextView> = emptyList()
-    private var seekHudDelta: TextView? = null
-    private var seekHudTime: TextView? = null
     private val hideSeekHudRunnable = Runnable {
-        seekHudContainer?.animate()?.alpha(0f)?.setDuration(200L)?.withEndAction {
-            seekHudContainer?.visibility = View.GONE
-        }?.start()
+        seekHudOverlay?.hideAnimated()
     }
     private val commitSeekRunnable = Runnable {
         val target = pendingSeekTargetMs
@@ -253,7 +225,18 @@ class VideoPlayerFragment : Fragment() {
                     danmakuPlayer?.seekTo(targetMs)
                 }
             )
+            seekHudOverlay = SeekHudOverlay(root)
         }
+        commentsController = PlayerCommentsController(
+            rootView = view,
+            context = requireContext(),
+            scope = viewLifecycleOwner.lifecycleScope,
+            extApi = extApi,
+            userAgentProvider = { networkManager.currentUA },
+            aidProvider = { currentAid },
+            isHostAlive = { isAdded },
+            onPanelClosed = { playerView.controller.show() }
+        )
         view.findViewById<TextView>(R.id.text_subtitle)?.let { subTv ->
             subtitleController = SubtitleController(subTv, viewLifecycleOwner.lifecycleScope, extApi).apply {
                 configure(appPrefs.defaultSubtitle, appPrefs.subtitleFontSize)
@@ -397,7 +380,7 @@ class VideoPlayerFragment : Fragment() {
         }
         ctrl.buttonComment.setOnClickListener {
             ctrl.hide()
-            openCommentsPanel()
+            commentsController?.open()
         }
         ctrl.buttonMore.setOnClickListener {
             ctrl.hide()
@@ -435,45 +418,6 @@ class VideoPlayerFragment : Fragment() {
         }
         ctrl.buttonClose.setOnClickListener {
             parentFragmentManager.popBackStack()
-        }
-        view?.findViewById<View>(R.id.button_close_comments)?.setOnClickListener {
-            activeThreadRoot = null
-            view?.findViewById<View>(R.id.view_comments_panel)?.visibility = View.GONE
-        }
-        view?.findViewById<View>(R.id.button_comment_back_thread)?.setOnClickListener {
-            exitCommentThread()
-        }
-        view?.findViewById<View>(R.id.button_comment_hot)?.setOnClickListener {
-            activeThreadRoot = null
-            commentSort = 2
-            commentPage = 1
-            loadComments()
-        }
-        view?.findViewById<View>(R.id.button_comment_new)?.setOnClickListener {
-            activeThreadRoot = null
-            commentSort = 0
-            commentPage = 1
-            loadComments()
-        }
-        view?.findViewById<View>(R.id.button_comment_prev_page)?.setOnClickListener {
-            if (activeThreadRoot != null) {
-                if (threadPage > 1) {
-                    threadPage--
-                    loadCommentThread(activeThreadRoot!!)
-                }
-            } else if (commentPage > 1) {
-                commentPage--
-                loadComments()
-            }
-        }
-        view?.findViewById<View>(R.id.button_comment_next_page)?.setOnClickListener {
-            if (activeThreadRoot != null) {
-                threadPage++
-                loadCommentThread(activeThreadRoot!!)
-            } else {
-                commentPage++
-                loadComments()
-            }
         }
         view?.findViewById<View>(R.id.button_close_related)?.setOnClickListener {
             view?.findViewById<View>(R.id.view_related)?.visibility = View.GONE
@@ -646,786 +590,6 @@ class VideoPlayerFragment : Fragment() {
             }
         }
         dialog.show()
-    }
-
-    private fun openCommentsPanel() {
-        val root = view ?: return
-        val panel = root.findViewById<View>(R.id.view_comments_panel) ?: return
-        val dp = resources.displayMetrics.density
-        // Floating rounded dark frosted glass card matching original BBLL style
-        panel.background = GradientDrawable().apply {
-            setColor(Color.parseColor("#D9181A22"))
-            cornerRadius = 18f * dp
-            setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
-        }
-        val lp = panel.layoutParams as? FrameLayout.LayoutParams
-        if (lp != null) {
-            val m = (16f * dp).toInt()
-            lp.setMargins(m, m, m, m)
-            panel.layoutParams = lp
-        }
-        panel.visibility = View.VISIBLE
-        activeThreadRoot = null
-        commentPage = 1
-        root.findViewById<View>(R.id.button_comment_back_thread)?.visibility = View.GONE
-        root.findViewById<View>(R.id.button_comment_hot)?.visibility = View.VISIBLE
-        root.findViewById<View>(R.id.button_comment_new)?.visibility = View.VISIBLE
-        updateCommentTabStyle()
-        panel.post {
-            root.findViewById<View>(R.id.button_comment_hot)?.requestFocus()
-        }
-        loadComments()
-    }
-
-    private fun exitCommentThread() {
-        val root = view ?: return
-        activeThreadRoot = null
-        root.findViewById<View>(R.id.button_comment_back_thread)?.visibility = View.GONE
-        root.findViewById<View>(R.id.button_comment_hot)?.visibility = View.VISIBLE
-        root.findViewById<View>(R.id.button_comment_new)?.visibility = View.VISIBLE
-        root.findViewById<View>(R.id.button_comment_hot)?.requestFocus()
-        loadComments()
-    }
-
-    private fun updateCommentTabStyle() {
-        val root = view ?: return
-        val hotBtn = root.findViewById<TextView>(R.id.button_comment_hot)
-        val newBtn = root.findViewById<TextView>(R.id.button_comment_new)
-        hotBtn?.setTextColor(if (commentSort == 2) Color.WHITE else Color.parseColor("#99FFFFFF"))
-        newBtn?.setTextColor(if (commentSort == 0) Color.WHITE else Color.parseColor("#99FFFFFF"))
-    }
-
-    private data class CommentEntry(
-        val rpid: Long,
-        val author: String,
-        val avatar: String,
-        val level: Int,
-        val isTop: Boolean,
-        val ctime: Long,
-        var likes: Int,
-        var isLiked: Boolean = false,
-        val message: String,
-        val pictures: List<String>,
-        val subReplies: List<Pair<String, String>>,
-        val subReplyCount: Int
-    )
-
-    private fun biliGlideUrl(rawUrl: String): Any {
-        val norm = when {
-            rawUrl.startsWith("//") -> "https:$rawUrl"
-            rawUrl.startsWith("http://") -> rawUrl.replaceFirst("http://", "https://")
-            else -> rawUrl
-        }
-        return GlideUrl(
-            norm,
-            LazyHeaders.Builder()
-                .addHeader("Referer", "https://www.bilibili.com")
-                .addHeader("User-Agent", networkManager.currentUA)
-                .build()
-        )
-    }
-
-    private fun showFullImageDialog(pictures: List<String>, startIndex: Int = 0) {
-        val ctx = context ?: return
-        if (pictures.isEmpty()) return
-        val dlg = Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#F2000000")))
-
-        val dp = resources.displayMetrics.density
-        val zoomLevels = floatArrayOf(1.0f, 1.75f, 2.5f, 3.5f)
-        var zoomIdx = 0
-        var picIdx = startIndex.coerceIn(0, pictures.lastIndex)
-        var panX = 0f
-        var panY = 0f
-
-        val iv = ImageView(ctx).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        val hud = TextView(ctx).apply {
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            setPadding((18f * dp).toInt(), (8f * dp).toInt(), (18f * dp).toInt(), (8f * dp).toInt())
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#AA000000"))
-                cornerRadius = 20f * dp
-            }
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply { bottomMargin = (24f * dp).toInt() }
-        }
-
-        fun updateHud() {
-            val scale = zoomLevels[zoomIdx]
-            val idxPart = if (pictures.size > 1) "${picIdx + 1}/${pictures.size}  ·  " else ""
-            hud.text = if (scale > 1.0f) {
-                "${idxPart}${scale}x  ·  方向键平移  ·  中键继续放大/还原  ·  返回关闭"
-            } else {
-                val navPart = if (pictures.size > 1) "左右切图  ·  " else ""
-                "${idxPart}1.0x  ·  中键/上键放大  ·  ${navPart}返回关闭"
-            }
-        }
-
-        fun applyTransform() {
-            val scale = zoomLevels[zoomIdx]
-            if (scale <= 1.0f) {
-                panX = 0f
-                panY = 0f
-            } else {
-                val maxX = (iv.width * (scale - 1f) * 0.5f).coerceAtLeast(0f)
-                val maxY = (iv.height * (scale - 1f) * 0.5f).coerceAtLeast(0f)
-                panX = panX.coerceIn(-maxX, maxX)
-                panY = panY.coerceIn(-maxY, maxY)
-            }
-            iv.animate()
-                .scaleX(scale)
-                .scaleY(scale)
-                .translationX(panX)
-                .translationY(panY)
-                .setDuration(140L)
-                .start()
-            updateHud()
-        }
-
-        fun loadCurrentPic() {
-            zoomIdx = 0
-            panX = 0f
-            panY = 0f
-            iv.scaleX = 1f
-            iv.scaleY = 1f
-            iv.translationX = 0f
-            iv.translationY = 0f
-            Glide.with(this)
-                .load(biliGlideUrl(pictures[picIdx]))
-                .fitCenter()
-                .into(iv)
-            updateHud()
-        }
-
-        val container = FrameLayout(ctx).apply {
-            isFocusable = true
-            isClickable = true
-            setOnClickListener {
-                zoomIdx = (zoomIdx + 1) % zoomLevels.size
-                applyTransform()
-            }
-            setOnKeyListener { _, keyCode, event ->
-                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                val scale = zoomLevels[zoomIdx]
-                val panStep = 140f * dp
-                when (keyCode) {
-                    KeyEvent.KEYCODE_BACK -> {
-                        dlg.dismiss()
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                        zoomIdx = (zoomIdx + 1) % zoomLevels.size
-                        applyTransform()
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (scale > 1.0f) {
-                            panY += panStep
-                            applyTransform()
-                        } else {
-                            zoomIdx = (zoomIdx + 1).coerceAtMost(zoomLevels.lastIndex)
-                            applyTransform()
-                        }
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (scale > 1.0f) {
-                            panY -= panStep
-                            applyTransform()
-                        } else if (zoomIdx > 0) {
-                            zoomIdx--
-                            applyTransform()
-                        }
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        if (scale > 1.0f) {
-                            panX += panStep
-                            applyTransform()
-                        } else if (pictures.size > 1) {
-                            picIdx = (picIdx - 1 + pictures.size) % pictures.size
-                            loadCurrentPic()
-                        }
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (scale > 1.0f) {
-                            panX -= panStep
-                            applyTransform()
-                        } else if (pictures.size > 1) {
-                            picIdx = (picIdx + 1) % pictures.size
-                            loadCurrentPic()
-                        }
-                        true
-                    }
-                    else -> false
-                }
-            }
-        }
-
-        container.addView(iv)
-        container.addView(hud)
-        dlg.setContentView(container)
-        dlg.show()
-        loadCurrentPic()
-        container.requestFocus()
-    }
-
-    private fun parseReplyObj(r: JSONObject, pinned: Boolean): CommentEntry? {
-        val member = r.optJSONObject("member")
-        val content = r.optJSONObject("content")
-        val msg = content?.optString("message").orEmpty()
-        if (msg.isEmpty()) return null
-        val pics = mutableListOf<String>()
-        val picArr = content?.optJSONArray("pictures")
-        if (picArr != null) {
-            for (k in 0 until picArr.length().coerceAtMost(3)) {
-                val src = picArr.optJSONObject(k)?.optString("img_src").orEmpty()
-                if (src.isNotEmpty()) pics.add(src)
-            }
-        }
-        val subs = mutableListOf<Pair<String, String>>()
-        val subArr = r.optJSONArray("replies")
-        if (subArr != null) {
-            for (k in 0 until subArr.length().coerceAtMost(2)) {
-                val sr = subArr.optJSONObject(k) ?: continue
-                val sName = sr.optJSONObject("member")?.optString("uname").orEmpty()
-                val sMsg = sr.optJSONObject("content")?.optString("message").orEmpty()
-                if (sMsg.isNotEmpty()) subs.add(sName to sMsg)
-            }
-        }
-        return CommentEntry(
-            rpid = r.optLong("rpid", 0L),
-            author = member?.optString("uname").orEmpty(),
-            avatar = member?.optString("avatar").orEmpty(),
-            level = member?.optJSONObject("level_info")?.optInt("current_level", 0) ?: 0,
-            isTop = pinned,
-            ctime = r.optLong("ctime", 0L),
-            likes = r.optInt("like", 0),
-            isLiked = r.optInt("action", 0) == 1,
-            message = msg,
-            pictures = pics,
-            subReplies = subs,
-            subReplyCount = r.optInt("rcount", subs.size)
-        )
-    }
-
-    private fun loadCommentThread(rootComment: CommentEntry) {
-        val rootView = view ?: return
-        val listLayout = rootView.findViewById<LinearLayoutCompat>(R.id.view_comments_list) ?: return
-        val titleTv = rootView.findViewById<TextView>(R.id.text_comments_title)
-        val pager = rootView.findViewById<View>(R.id.view_comments_pager)
-        val pageInfo = rootView.findViewById<TextView>(R.id.text_comment_page_info)
-        val backBtn = rootView.findViewById<View>(R.id.button_comment_back_thread)
-        val scrollView = rootView.findViewById<ScrollView>(R.id.scroll_comments)
-
-        activeThreadRoot = rootComment
-        backBtn?.visibility = View.VISIBLE
-        rootView.findViewById<View>(R.id.button_comment_hot)?.visibility = View.GONE
-        rootView.findViewById<View>(R.id.button_comment_new)?.visibility = View.GONE
-        titleTv?.text = "回复详情 (${rootComment.subReplyCount})"
-        listLayout.removeAllViews()
-        listLayout.addView(makeCommentMessage("正在加载楼中楼回复..."))
-
-        val urlStr = "https://api.bilibili.com/x/v2/reply/reply?type=1&oid=$currentAid&root=${rootComment.rpid}&pn=$threadPage&ps=20"
-        val cookieHeader = buildCookieHeader()
-        Thread {
-            try {
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 6000
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", networkManager.currentUA)
-                    setRequestProperty("Referer", "https://www.bilibili.com")
-                    if (cookieHeader.isNotEmpty()) setRequestProperty("Cookie", cookieHeader)
-                }
-                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                conn.disconnect()
-                val data = JSONObject(body).optJSONObject("data")
-                val replies = data?.optJSONArray("replies")
-                val totalCount = data?.optJSONObject("page")?.optInt("count", 0) ?: 0
-                val totalPages = ((totalCount + 19) / 20).coerceAtLeast(1)
-
-                val parsed = mutableListOf<CommentEntry>()
-                if (threadPage == 1) {
-                    parsed.add(rootComment.copy(subReplies = emptyList(), subReplyCount = 0))
-                }
-                if (replies != null) {
-                    for (i in 0 until replies.length()) {
-                        val r = replies.optJSONObject(i) ?: continue
-                        parseReplyObj(r, false)?.let { parsed.add(it) }
-                    }
-                }
-                handler.post {
-                    if (!isAdded || activeThreadRoot?.rpid != rootComment.rpid) return@post
-                    titleTv?.text = "回复详情 (${totalCount}条)"
-                    renderCommentCards(parsed, isThreadMode = true, topAnchorId = R.id.button_comment_back_thread)
-                    scrollView?.scrollTo(0, 0)
-                    pager?.visibility = View.VISIBLE
-                    pageInfo?.text = "$threadPage / $totalPages"
-                }
-            } catch (e: Exception) {
-                handler.post {
-                    if (!isAdded) return@post
-                    listLayout.removeAllViews()
-                    listLayout.addView(makeCommentMessage("楼中楼加载失败: ${e.message}"))
-                }
-            }
-        }.start()
-    }
-
-    private fun renderCommentCards(entries: List<CommentEntry>, isThreadMode: Boolean, topAnchorId: Int) {
-        val rootView = view ?: return
-        val listLayout = rootView.findViewById<LinearLayoutCompat>(R.id.view_comments_list) ?: return
-        val prevBtn = rootView.findViewById<View>(R.id.button_comment_prev_page)
-        val nextBtn = rootView.findViewById<View>(R.id.button_comment_next_page)
-        listLayout.removeAllViews()
-        if (entries.isEmpty()) {
-            listLayout.addView(makeCommentMessage("暂无评论"))
-            return
-        }
-        val dp = resources.displayMetrics.density
-        val built = entries.map { entry -> buildCommentCard(entry, dp, isThreadMode) }
-        built.forEach { (card, _) ->
-            card.id = View.generateViewId()
-            listLayout.addView(card)
-        }
-        // Deterministic vertical + horizontal (right -> image thumbnails) focus chain
-        built.forEachIndexed { idx, (card, thumbViews) ->
-            val upId = if (idx > 0) built[idx - 1].first.id else topAnchorId
-            val downId = if (idx < built.lastIndex) built[idx + 1].first.id else R.id.button_comment_next_page
-            card.nextFocusLeftId = card.id
-            card.nextFocusUpId = upId
-            card.nextFocusDownId = downId
-            if (thumbViews.isNotEmpty()) {
-                card.nextFocusRightId = thumbViews.first().id
-                thumbViews.forEachIndexed { tIdx, tv ->
-                    tv.nextFocusLeftId = if (tIdx == 0) card.id else thumbViews[tIdx - 1].id
-                    tv.nextFocusRightId = if (tIdx < thumbViews.lastIndex) thumbViews[tIdx + 1].id else tv.id
-                    tv.nextFocusUpId = upId
-                    tv.nextFocusDownId = downId
-                }
-            } else {
-                card.nextFocusRightId = card.id
-            }
-        }
-        rootView.findViewById<View>(topAnchorId)?.nextFocusDownId = built.first().first.id
-        if (!isThreadMode) {
-            rootView.findViewById<View>(R.id.button_comment_new)?.nextFocusDownId = built.first().first.id
-        }
-        prevBtn?.nextFocusUpId = built.last().first.id
-        nextBtn?.nextFocusUpId = built.last().first.id
-        prevBtn?.nextFocusDownId = prevBtn?.id ?: View.NO_ID
-        nextBtn?.nextFocusDownId = nextBtn?.id ?: View.NO_ID
-        built.first().first.requestFocus()
-    }
-
-    private fun formatRelativeTime(ctimeSec: Long): String {
-        val diff = (System.currentTimeMillis() / 1000L - ctimeSec).coerceAtLeast(0L)
-        return when {
-            diff < 60 -> "刚刚发布"
-            diff < 3600 -> "${diff / 60}分钟前发布"
-            diff < 86400 -> "${diff / 3600}小时前发布"
-            diff < 86400 * 30 -> "${diff / 86400}天前发布"
-            diff < 86400 * 365 -> "${diff / (86400 * 30)}个月前发布"
-            else -> "${diff / (86400 * 365)}年前发布"
-        }
-    }
-
-    private fun loadComments() {
-        val root = view ?: return
-        val listLayout = root.findViewById<LinearLayoutCompat>(R.id.view_comments_list) ?: return
-        val titleTv = root.findViewById<TextView>(R.id.text_comments_title)
-        val pager = root.findViewById<View>(R.id.view_comments_pager)
-        val pageInfo = root.findViewById<TextView>(R.id.text_comment_page_info)
-        updateCommentTabStyle()
-        val oid = currentAid
-        if (oid <= 0L) {
-            listLayout.removeAllViews()
-            listLayout.addView(makeCommentMessage("正在加载视频信息，请稍后重试..."))
-            return
-        }
-        listLayout.removeAllViews()
-        listLayout.addView(makeCommentMessage("正在加载评论..."))
-        val urlStr = "https://api.bilibili.com/x/v2/reply?type=1&oid=$oid&sort=$commentSort&pn=$commentPage&ps=20"
-        val cookieHeader = buildCookieHeader()
-        Thread {
-            try {
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 6000
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", networkManager.currentUA)
-                    setRequestProperty("Referer", "https://www.bilibili.com")
-                    if (cookieHeader.isNotEmpty()) setRequestProperty("Cookie", cookieHeader)
-                }
-                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                conn.disconnect()
-                val json = JSONObject(body)
-                val code = json.optInt("code", 0)
-                if (code != 0) {
-                    val errMsg = json.optString("message", "评论加载受限 ($code)")
-                    handler.post {
-                        if (!isAdded || activeThreadRoot != null) return@post
-                        listLayout.removeAllViews()
-                        listLayout.addView(makeCommentMessage(errMsg))
-                    }
-                    return@Thread
-                }
-                val data = json.optJSONObject("data")
-                val replies = data?.optJSONArray("replies")
-                val upperTop = data?.optJSONObject("upper")?.optJSONObject("top")
-                val totalCount = data?.optJSONObject("page")?.optInt("count", 0) ?: 0
-                val totalPages = ((totalCount + 19) / 20).coerceAtLeast(1)
-
-                val parsed = mutableListOf<CommentEntry>()
-                if (commentPage == 1 && upperTop != null) {
-                    parseReplyObj(upperTop, true)?.let { parsed.add(it) }
-                }
-                if (replies != null) {
-                    for (i in 0 until replies.length()) {
-                        val r = replies.optJSONObject(i) ?: continue
-                        parseReplyObj(r, false)?.let { parsed.add(it) }
-                    }
-                }
-
-                handler.post {
-                    if (!isAdded || activeThreadRoot != null) return@post
-                    titleTv?.text = "${totalCount}条回复"
-                    renderCommentCards(parsed, isThreadMode = false, topAnchorId = R.id.button_comment_hot)
-                    root.findViewById<ScrollView>(R.id.scroll_comments)?.scrollTo(0, 0)
-                    pager?.visibility = View.VISIBLE
-                    pageInfo?.text = "$commentPage / $totalPages"
-                }
-            } catch (e: Exception) {
-                handler.post {
-                    if (!isAdded) return@post
-                    listLayout.removeAllViews()
-                    listLayout.addView(makeCommentMessage("评论加载失败: ${e.message}"))
-                }
-            }
-        }.start()
-    }
-
-    private fun buildCommentCard(entry: CommentEntry, dp: Float, isThreadMode: Boolean): Pair<View, List<View>> {
-        val ctx = requireContext()
-        val thumbViews = mutableListOf<View>()
-        val normalBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#99282C38"))
-            cornerRadius = 14f * dp
-            setStroke((1f * dp).toInt(), Color.parseColor("#22FFFFFF"))
-        }
-        val focusBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#CC34394A"))
-            cornerRadius = 14f * dp
-            setStroke((2f * dp).toInt(), Color.parseColor("#FFFB7299"))
-        }
-
-        val card = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            val padH = (16f * dp).toInt()
-            val padV = (14f * dp).toInt()
-            setPadding(padH, padV, padH, padV)
-            isFocusable = true
-            isClickable = true
-            isLongClickable = true
-            background = normalBg
-            layoutParams = LinearLayoutCompat.LayoutParams(
-                LinearLayoutCompat.LayoutParams.MATCH_PARENT,
-                LinearLayoutCompat.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(0, (8f * dp).toInt(), 0, (8f * dp).toInt()) }
-            setOnFocusChangeListener { v, hasFocus ->
-                v.background = if (hasFocus) focusBg else normalBg
-            }
-            setOnClickListener {
-                when {
-                    !isThreadMode && entry.subReplyCount > 0 && entry.rpid > 0L -> {
-                        threadPage = 1
-                        loadCommentThread(entry)
-                    }
-                    entry.pictures.isNotEmpty() -> {
-                        showFullImageDialog(entry.pictures, 0)
-                    }
-                }
-            }
-        }
-
-        // Header row: Avatar + Name + LV badge + Top badge + Relative time
-        val headerRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val avatarSize = (32f * dp).toInt()
-        val avatarIv = ImageView(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(avatarSize, avatarSize)
-        }
-        if (entry.avatar.isNotEmpty()) {
-            Glide.with(this)
-                .load(biliGlideUrl(entry.avatar))
-                .apply(RequestOptions.circleCropTransform())
-                .placeholder(R.mipmap.default_avatar)
-                .into(avatarIv)
-        } else {
-            avatarIv.setImageResource(R.mipmap.default_avatar)
-        }
-        headerRow.addView(avatarIv)
-
-        val nameTv = TextView(ctx).apply {
-            text = entry.author
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            setPadding((10f * dp).toInt(), 0, (8f * dp).toInt(), 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            maxLines = 1
-        }
-        headerRow.addView(nameTv)
-
-        if (entry.level > 0) {
-            val lvTv = TextView(ctx).apply {
-                text = "LV${entry.level}"
-                textSize = 10f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                setPadding((6f * dp).toInt(), (2f * dp).toInt(), (6f * dp).toInt(), (2f * dp).toInt())
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#CCFB7299"))
-                    cornerRadius = 4f * dp
-                }
-            }
-            headerRow.addView(lvTv)
-        }
-
-        if (entry.isTop) {
-            val topTv = TextView(ctx).apply {
-                text = "置顶"
-                textSize = 10f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                setPadding((6f * dp).toInt(), (2f * dp).toInt(), (6f * dp).toInt(), (2f * dp).toInt())
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#AAFF5252"))
-                    cornerRadius = 4f * dp
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = (6f * dp).toInt() }
-            }
-            headerRow.addView(topTv)
-        }
-
-        val timeTv = TextView(ctx).apply {
-            text = formatRelativeTime(entry.ctime)
-            textSize = 11f
-            setTextColor(Color.parseColor("#99FFFFFF"))
-            setPadding((8f * dp).toInt(), 0, 0, 0)
-        }
-        headerRow.addView(timeTv)
-        card.addView(headerRow)
-
-        // Comment body
-        val msgTv = TextView(ctx).apply {
-            text = entry.message
-            textSize = 15f
-            setTextColor(Color.parseColor("#F2FFFFFF"))
-            setLineSpacing(0f, 1.25f)
-            setPadding(0, (10f * dp).toInt(), 0, (6f * dp).toInt())
-        }
-        card.addView(msgTv)
-
-        // Comment images (if any) — focusable via RIGHT key from comment card, CENTER opens zoomable fullscreen viewer
-        if (entry.pictures.isNotEmpty()) {
-            val imgRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, (4f * dp).toInt(), 0, (8f * dp).toInt())
-            }
-            val thumbW = (140f * dp).toInt()
-            val thumbH = (86f * dp).toInt()
-            val borderPad = (3f * dp).toInt()
-            entry.pictures.forEachIndexed { picIdx, picUrl ->
-                val imgNormalBg = GradientDrawable().apply {
-                    setColor(Color.TRANSPARENT)
-                    cornerRadius = 8f * dp
-                    setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
-                }
-                val imgFocusBg = GradientDrawable().apply {
-                    setColor(Color.parseColor("#33FB7299"))
-                    cornerRadius = 8f * dp
-                    setStroke((2.5f * dp).toInt(), Color.parseColor("#FFFB7299"))
-                }
-                val frame = FrameLayout(ctx).apply {
-                    id = View.generateViewId()
-                    isFocusable = true
-                    isClickable = true
-                    setPadding(borderPad, borderPad, borderPad, borderPad)
-                    background = imgNormalBg
-                    layoutParams = LinearLayout.LayoutParams(thumbW + borderPad * 2, thumbH + borderPad * 2).apply {
-                        marginEnd = (8f * dp).toInt()
-                    }
-                    setOnFocusChangeListener { v, hasFocus ->
-                        v.background = if (hasFocus) imgFocusBg else imgNormalBg
-                        val s = if (hasFocus) 1.06f else 1.0f
-                        v.animate().scaleX(s).scaleY(s).setDuration(100L).start()
-                    }
-                    setOnClickListener { showFullImageDialog(entry.pictures, picIdx) }
-                }
-                val iv = ImageView(ctx).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT
-                    )
-                }
-                Glide.with(this)
-                    .load(biliGlideUrl(picUrl))
-                    .placeholder(R.drawable.video_placeholder_bg)
-                    .centerCrop()
-                    .into(iv)
-                frame.addView(iv)
-                imgRow.addView(frame)
-                thumbViews.add(frame)
-            }
-            card.addView(imgRow)
-        }
-
-        // Sub-replies preview block
-        if (entry.subReplies.isNotEmpty()) {
-            val subBox = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                val sp = (10f * dp).toInt()
-                setPadding(sp, sp, sp, sp)
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#66000000"))
-                    cornerRadius = 8f * dp
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = (4f * dp).toInt(); bottomMargin = (6f * dp).toInt() }
-            }
-            entry.subReplies.forEach { (sAuthor, sMsg) ->
-                val stv = TextView(ctx).apply {
-                    text = "$sAuthor: $sMsg"
-                    textSize = 13f
-                    setTextColor(Color.parseColor("#DDFFFFFF"))
-                    maxLines = 2
-                    setPadding(0, 0, 0, (4f * dp).toInt())
-                }
-                subBox.addView(stv)
-            }
-            if (entry.subReplyCount > 0) {
-                val moreTv = TextView(ctx).apply {
-                    text = "共${entry.subReplyCount}条回复 >"
-                    textSize = 12f
-                    setTextColor(Color.parseColor("#FFFB7299"))
-                }
-                subBox.addView(moreTv)
-            }
-            card.addView(subBox)
-        }
-
-        // Footer likes + hint (supports long-press DPAD_CENTER to like/unlike)
-        val likeTv = TextView(ctx).apply {
-            textSize = 12f
-            setPadding(0, (4f * dp).toInt(), 0, 0)
-        }
-        fun refreshLikeFooter() {
-            val likePrefix = if (entry.isLiked) "👍 ${entry.likes} (已赞)" else "👍 ${entry.likes}"
-            val longHint = if (entry.isLiked) "长按取消赞" else "长按点赞"
-            likeTv.text = when {
-                !isThreadMode && entry.subReplyCount > 0 && entry.pictures.isNotEmpty() ->
-                    "$likePrefix   ·   确定: 楼中楼  ·  右键: 选图  ·  $longHint"
-                !isThreadMode && entry.subReplyCount > 0 ->
-                    "$likePrefix   ·   确定: 楼中楼  ·  $longHint"
-                entry.pictures.isNotEmpty() ->
-                    "$likePrefix   ·   右键选图 / 确定大图  ·  $longHint"
-                else -> "$likePrefix   ·   $longHint"
-            }
-            likeTv.setTextColor(
-                if (entry.isLiked) Color.parseColor("#FFFB7299") else Color.parseColor("#AAFFFFFF")
-            )
-        }
-        refreshLikeFooter()
-        card.setOnLongClickListener {
-            toggleCommentLike(entry) { refreshLikeFooter() }
-            true
-        }
-        card.addView(likeTv)
-
-        return card to thumbViews
-    }
-
-    private fun toggleCommentLike(entry: CommentEntry, onUpdated: () -> Unit) {
-        if (entry.rpid <= 0L || currentAid <= 0L) return
-        val cookies = networkManager.cookiePersistor.loadAll()
-        val csrf = cookies.firstOrNull { it.name == "bili_jct" }?.value.orEmpty()
-        if (csrf.isEmpty()) {
-            Toast.makeText(requireContext(), "请先登录后再点赞", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val cookieHeader = cookies.joinToString("; ") { "${it.name}=${it.value}" }
-        val targetAction = if (entry.isLiked) 0 else 1
-        val formBody = "type=1&oid=$currentAid&rpid=${entry.rpid}&action=$targetAction&csrf=$csrf"
-        Thread {
-            try {
-                val conn = (URL("https://api.bilibili.com/x/v2/reply/action").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 6000
-                    requestMethod = "POST"
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                    setRequestProperty("User-Agent", networkManager.currentUA)
-                    setRequestProperty("Referer", "https://www.bilibili.com")
-                    setRequestProperty("Cookie", cookieHeader)
-                }
-                conn.outputStream.use { it.write(formBody.toByteArray(Charsets.UTF_8)) }
-                val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                conn.disconnect()
-                val json = JSONObject(body)
-                val code = json.optInt("code", -1)
-                handler.post {
-                    if (!isAdded) return@post
-                    if (code == 0) {
-                        entry.isLiked = (targetAction == 1)
-                        entry.likes = (entry.likes + if (targetAction == 1) 1 else -1).coerceAtLeast(0)
-                        onUpdated()
-                        Toast.makeText(
-                            requireContext(),
-                            if (entry.isLiked) "已点赞" else "已取消点赞",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        val msg = json.optString("message", "操作失败 ($code)")
-                        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            } catch (e: Exception) {
-                handler.post {
-                    if (!isAdded) return@post
-                    Toast.makeText(requireContext(), "点赞失败: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }.start()
-    }
-
-    private fun makeCommentMessage(text: String): TextView = TextView(requireContext()).apply {
-        this.text = text
-        textSize = 16f
-        setTextColor(Color.parseColor("#CCFFFFFF"))
-        setPadding(16, 24, 16, 24)
     }
 
     private fun ensureRelatedAdapter(): tv.bbll.revive.ui.adapter.VideoGridAdapter? {
@@ -2465,7 +1629,6 @@ class VideoPlayerFragment : Fragment() {
         }
         val ctrl = playerView.controller
         val related = view?.findViewById<View>(R.id.view_related)
-        val comments = view?.findViewById<View>(R.id.view_comments_panel)
 
         // When related videos overlay is visible: LEFT/RIGHT/CENTER navigate & play cards; UP/DOWN/BACK return to controls
         if (related?.visibility == View.VISIBLE) {
@@ -2480,15 +1643,9 @@ class VideoPlayerFragment : Fragment() {
         }
 
         // When comments panel is visible: BACK exits thread first, then closes panel
-        if (comments?.visibility == View.VISIBLE) {
+        if (commentsController?.isVisible() == true) {
             return if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                if (activeThreadRoot != null) {
-                    exitCommentThread()
-                } else {
-                    comments.visibility = View.GONE
-                    ctrl.show()
-                }
-                true
+                commentsController?.handleBackKey() == true
             } else {
                 false
             }
@@ -2583,151 +1740,11 @@ class VideoPlayerFragment : Fragment() {
 
         val pct = ((target * 10000L) / dur).toInt().coerceIn(0, 10000)
         bottomProgressBar.progress = pct
-        showSeekHud(deltaSec > 0, pendingSeekDeltaSec, target, dur)
+        seekHudOverlay?.show(deltaSec > 0, pendingSeekDeltaSec, target, dur)
 
         handler.removeCallbacks(hideSeekHudRunnable)
         handler.removeCallbacks(commitSeekRunnable)
         handler.postDelayed(commitSeekRunnable, 420L)
-    }
-
-    private fun showSeekHud(forward: Boolean, totalDeltaSec: Int, targetMs: Long, durationMs: Long) {
-        val root = view as? ViewGroup ?: return
-        val ctx = requireContext()
-        val dp = resources.displayMetrics.density
-        val halfW = (resources.displayMetrics.widthPixels * 0.44f).toInt()
-        val arcR = resources.displayMetrics.heightPixels * 0.55f
-
-        val hud = seekHudContainer ?: FrameLayout(ctx).apply {
-            clipChildren = true
-            val ripple = View(ctx).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#55FFFFFF"))
-                }
-                alpha = 0f
-                val sz = (240f * dp).toInt()
-                layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
-            }
-            addView(ripple)
-            seekHudRipple = ripple
-
-            val contentCol = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER
-                )
-            }
-            val chevronRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            val chevrons = List(3) {
-                TextView(ctx).apply {
-                    textSize = 36f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(Color.WHITE)
-                    setPadding((4f * dp).toInt(), 0, (4f * dp).toInt(), 0)
-                    alpha = 0.35f
-                }
-            }
-            chevrons.forEach { chevronRow.addView(it) }
-            seekHudChevrons = chevrons
-
-            val delta = TextView(ctx).apply {
-                textSize = 24f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                setPadding(0, (8f * dp).toInt(), 0, (4f * dp).toInt())
-            }
-            val time = TextView(ctx).apply {
-                textSize = 16f
-                setTextColor(Color.parseColor("#DDFFFFFF"))
-                gravity = Gravity.CENTER
-            }
-            contentCol.addView(chevronRow)
-            contentCol.addView(delta)
-            contentCol.addView(time)
-            addView(contentCol)
-
-            seekHudDelta = delta
-            seekHudTime = time
-            seekHudContainer = this
-            root.addView(
-                this,
-                FrameLayout.LayoutParams(
-                    halfW,
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    Gravity.END
-                )
-            )
-        }
-
-        // Half-screen curved arc background (curved inner edge, flat outer edge — classic YouTube/BBLL style)
-        hud.background = GradientDrawable().apply {
-            setColor(Color.parseColor("#66000000"))
-            cornerRadii = if (forward) {
-                floatArrayOf(arcR, arcR, 0f, 0f, 0f, 0f, arcR, arcR)
-            } else {
-                floatArrayOf(0f, 0f, arcR, arcR, arcR, arcR, 0f, 0f)
-            }
-        }
-        val lp = hud.layoutParams as? FrameLayout.LayoutParams
-        if (lp != null) {
-            val desiredGravity = if (forward) Gravity.END else Gravity.START
-            if (lp.gravity != desiredGravity) {
-                lp.gravity = desiredGravity
-                hud.layoutParams = lp
-            }
-        }
-
-        val arrowChar = if (forward) "▸" else "◂"
-        seekHudChevrons.forEach { it.text = arrowChar }
-        val sign = if (totalDeltaSec >= 0) "+" else ""
-        seekHudDelta?.text = "${sign}${totalDeltaSec} 秒"
-        seekHudTime?.text = "${VideoGridAdapter.formatDuration(targetMs / 1000L)} / ${VideoGridAdapter.formatDuration(durationMs / 1000L)}"
-
-        hud.animate().cancel()
-        if (hud.visibility != View.VISIBLE) {
-            hud.alpha = 0f
-            hud.visibility = View.VISIBLE
-            hud.animate().alpha(1f).setDuration(120L).withLayer().start()
-        } else {
-            hud.alpha = 1f
-        }
-
-        // Expanding press-impact ripple on every single keypress
-        seekHudRipple?.let { r ->
-            r.animate().cancel()
-            r.scaleX = 0.25f
-            r.scaleY = 0.25f
-            r.alpha = 0.65f
-            r.animate()
-                .scaleX(2.6f)
-                .scaleY(2.6f)
-                .alpha(0f)
-                .setDuration(320L)
-                .withLayer()
-                .start()
-        }
-
-        // Staggered 3-chevron directional wave
-        val ordered = if (forward) seekHudChevrons else seekHudChevrons.reversed()
-        ordered.forEachIndexed { idx, tv ->
-            tv.animate().cancel()
-            tv.alpha = 0.3f
-            tv.animate()
-                .alpha(1f)
-                .setStartDelay(idx * 55L)
-                .setDuration(110L)
-                .withEndAction {
-                    tv.animate().alpha(0.35f).setDuration(140L).start()
-                }
-                .start()
-        }
     }
 
     override fun onDestroyView() {
@@ -2751,6 +1768,9 @@ class VideoPlayerFragment : Fragment() {
         skipClipController = null
         subtitleController?.release()
         subtitleController = null
+        commentsController?.release()
+        commentsController = null
+        seekHudOverlay = null
         danmakuLoadJob?.cancel()
         danmakuLoadJob = null
     }
