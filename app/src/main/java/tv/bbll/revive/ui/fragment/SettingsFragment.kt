@@ -39,6 +39,7 @@ import tv.bbll.revive.data.prefs.AppPreferences
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.update.AppUpdater
+import tv.bbll.revive.util.DeviceCapabilityDetector
 import tv.bbll.revive.util.PrefUtil
 import org.koin.android.ext.android.inject
 import java.io.File
@@ -499,11 +500,27 @@ class SettingsFragment : Fragment() {
                         if (ipInt != 0) Formatter.formatIpAddress(ipInt) else "已连接"
                     }
                 }.getOrDefault("已连接")
+                val cap = DeviceCapabilityDetector.detect(ctx)
+                val resWithHz = buildString {
+                    append("${dm.widthPixels}x${dm.heightPixels}")
+                    if (cap.refreshRateHz > 0) append(" @ ${cap.refreshRateHz}Hz")
+                }
                 listOf(
+                    SettingRow("视频硬解能力", cap.videoSummary()) {
+                        showHardwareDetailDialog(cap.fullDetailText())
+                    },
+                    SettingRow("HDR 显示能力", cap.hdrSummary()) {
+                        showHardwareDetailDialog(cap.fullDetailText())
+                    },
+                    SettingRow("音频解码能力", cap.audioSummary()) {
+                        showHardwareDetailDialog(cap.fullDetailText())
+                    },
+                    SettingRow("运行内存", cap.memorySummary) {},
+                    SettingRow("内部存储", cap.storageSummary) {},
+                    SettingRow("分辨率", resWithHz) {},
                     SettingRow("CPU", "${Build.HARDWARE} ${Build.SUPPORTED_ABIS.joinToString(" ")}") {},
                     SettingRow("设备", "${Build.MANUFACTURER} ${Build.MODEL}") {},
                     SettingRow("系统", "Android ${Build.VERSION.RELEASE} API${Build.VERSION.SDK_INT}") {},
-                    SettingRow("分辨率", "${dm.widthPixels}x${dm.heightPixels}") {},
                     SettingRow("网络", ipStr) {},
                     SettingRow("User-Agent", networkManager.currentUA.take(46) + "...") {
                         Toast.makeText(ctx, networkManager.currentUA, Toast.LENGTH_LONG).show()
@@ -511,6 +528,76 @@ class SettingsFragment : Fragment() {
                 )
             }
         }
+    }
+
+    private fun showHardwareDetailDialog(detailText: String) {
+        val ctx = requireContext()
+        val dp = resources.displayMetrics.density
+        val dialog = Dialog(ctx)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F222252E"))
+                cornerRadius = 14f * dp
+                setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
+            }
+            setPadding((24f * dp).toInt(), (20f * dp).toInt(), (24f * dp).toInt(), (20f * dp).toInt())
+            layoutParams = ViewGroup.LayoutParams((600f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        val titleTv = TextView(ctx).apply {
+            text = "硬件能力检测详情"
+            textSize = 20f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, (12f * dp).toInt())
+        }
+        container.addView(titleTv)
+
+        val scroll = android.widget.ScrollView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (340f * dp).toInt()
+            )
+            val bodyTv = TextView(ctx).apply {
+                text = detailText
+                textSize = 14f
+                setTextColor(Color.parseColor("#E0E6F0"))
+                setLineSpacing(5f * dp, 1f)
+            }
+            addView(bodyTv)
+        }
+        container.addView(scroll)
+
+        val closeBtn = TextView(ctx).apply {
+            text = "关闭"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            isFocusable = true
+            isFocusableInTouchMode = true
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FB7299"))
+                cornerRadius = 8f * dp
+            }
+            setPadding((24f * dp).toInt(), (10f * dp).toInt(), (24f * dp).toInt(), (10f * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.END
+                topMargin = (14f * dp).toInt()
+            }
+            setOnClickListener { dialog.dismiss() }
+        }
+        container.addView(closeBtn)
+
+        dialog.setContentView(container)
+        dialog.show()
+        closeBtn.requestFocus()
     }
 
     private fun showCastNameDialog(rowPos: Int) {
