@@ -8,7 +8,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.text.Html
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -125,14 +127,46 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                 val loc = webResp.header("Location").orEmpty()
                 if (webResp.code in 300..399 && loc.contains("/releases/tag/")) {
                     latestTag = loc.substringAfter("/releases/tag/").substringBefore("?").trim()
-                    htmlUrl = loc
-                    apkUrl = "https://github.com/beidouchangxi/BBLL-Revive/releases/download/$latestTag/BBLL-Revive-$latestTag-release.apk"
+                    htmlUrl = if (loc.startsWith("http")) loc else "https://github.com$loc"
+                    apkUrl = "https://github.com/beidouchangxi/BBLL-Revive/releases/download/$latestTag/BBLL-Revive-$latestTag.apk"
                 } else {
                     error("HTTP $apiCode / ${webResp.code}")
                 }
             }
+            // Fetch release HTML page to extract release notes when GitHub API is rate-limited
+            if (latestTag.isNotEmpty() && notes.isEmpty()) {
+                runCatching {
+                    val tagReq = Request.Builder()
+                        .url(htmlUrl)
+                        .header("User-Agent", "Mozilla/5.0")
+                        .build()
+                    httpClient.newCall(tagReq).execute().use { tagResp ->
+                        if (tagResp.isSuccessful) {
+                            val html = tagResp.body?.string().orEmpty()
+                            notes = extractNotesFromReleaseHtml(html)
+                        }
+                    }
+                }
+                // Also resolve exact .apk asset URL from expanded_assets fragment
+                runCatching {
+                    val assetsReq = Request.Builder()
+                        .url("https://github.com/beidouchangxi/BBLL-Revive/releases/expanded_assets/$latestTag")
+                        .header("User-Agent", "Mozilla/5.0")
+                        .build()
+                    httpClient.newCall(assetsReq).execute().use { assetsResp ->
+                        if (assetsResp.isSuccessful) {
+                            val html = assetsResp.body?.string().orEmpty()
+                            val matchedHref = Regex("""href="([^"]+/releases/download/[^"]+\.apk)"""")
+                                .find(html)?.groupValues?.getOrNull(1)
+                            if (!matchedHref.isNullOrEmpty()) {
+                                apkUrl = if (matchedHref.startsWith("http")) matchedHref else "https://github.com$matchedHref"
+                            }
+                        }
+                    }
+                }
+            }
         }
-        ReleaseInfo(latestTag, notes, apkUrl, apkSize, htmlUrl)
+        ReleaseInfo(latestTag, formatReleaseNotes(notes), apkUrl, apkSize, htmlUrl)
     }
 
     private fun showUpdateDialog(
@@ -171,16 +205,22 @@ class AppUpdater(private val httpClient: OkHttpClient) {
             setPadding(0, (6f * dp).toInt(), 0, (12f * dp).toInt())
         })
 
+        val dm = ctx.resources.displayMetrics
         val scroll = ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            scrollBarStyle = View.SCROLLBARS_OUTSIDE_INSET
+            isFocusable = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (220f * dp).toInt()
+                (dm.heightPixels * 0.44f).toInt()
             )
             addView(TextView(ctx).apply {
                 text = info.notes.ifEmpty { "点击下方按钮下载并安装最新版本。" }
-                textSize = 14f
+                textSize = 15f
                 setTextColor(Color.parseColor("#E6FFFFFF"))
-                setLineSpacing(0f, 1.3f)
+                setLineSpacing(4f * dp, 1.2f)
+                setPadding(0, 0, (12f * dp).toInt(), (8f * dp).toInt())
             })
         }
         container.addView(scroll)
@@ -195,8 +235,34 @@ class AppUpdater(private val httpClient: OkHttpClient) {
 
         val btnRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, (16f * dp).toInt(), 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (14f * dp).toInt(), 0, 0)
+        }
+        val scrollHintTv = TextView(ctx).apply {
+            text = "遥控器上下键可滚动查看更新说明"
+            textSize = 13f
+            setTextColor(Color.parseColor("#88AABBCC"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        btnRow.addView(scrollHintTv)
+
+        val scrollStepPx = (120f * dp).toInt()
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        scroll.smoothScrollBy(0, scrollStepPx)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        scroll.smoothScrollBy(0, -scrollStepPx)
+                        true
+                    }
+                    else -> false
+                }
+            } else {
+                false
+            }
         }
 
         fun makeActionBtn(label: String): TextView = TextView(ctx).apply {
@@ -242,9 +308,8 @@ class AppUpdater(private val httpClient: OkHttpClient) {
 
         dialog.setContentView(container)
         dialog.show()
-        val dm = ctx.resources.displayMetrics
         dialog.window?.setLayout(
-            (dm.widthPixels * 0.62f).toInt(),
+            (dm.widthPixels * 0.68f).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         downloadBtn.requestFocus()
@@ -329,6 +394,52 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                 if (r != l) return r > l
             }
             return false
+        }
+
+        fun formatReleaseNotes(raw: String): String {
+            if (raw.isBlank()) return ""
+            return raw
+                .replace("\r\n", "\n")
+                .lines()
+                .map { line ->
+                    var s = line.trimEnd()
+                    s = s.replace(Regex("""^#{1,6}\s+"""), "【")
+                        .let { if (it.startsWith("【")) "$it】" else it }
+                    s = s.replace(Regex("""^\s*[-*]\s+"""), "• ")
+                    s = s.replace("**", "")
+                    s = s.replace("`", "")
+                    s
+                }
+                .joinToString("\n")
+                .replace(Regex("""\n{3,}"""), "\n\n")
+                .trim()
+        }
+
+        fun extractNotesFromReleaseHtml(html: String): String {
+            val match = Regex(
+                """<div[^>]*class="[^"]*markdown-body[^"]*"[^>]*>(.*?)</div>""",
+                setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+            ).find(html) ?: return ""
+            val inner = match.groupValues[1]
+                .replace(Regex("""<li[^>]*>""", RegexOption.IGNORE_CASE), "\n• ")
+                .replace(Regex("""<(br|/?p|/?div|/?h[1-6]|/?ul|/?ol)[^>]*>""", RegexOption.IGNORE_CASE), "\n")
+                .replace(Regex("""<[^>]+>"""), "")
+            val decoded = runCatching {
+                @Suppress("DEPRECATION")
+                Html.fromHtml(inner).toString()
+            }.getOrElse {
+                inner.replace("&amp;", "&")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&quot;", "\"")
+                    .replace("&#39;", "'")
+            }
+            return decoded
+                .lines()
+                .map { it.trim() }
+                .joinToString("\n")
+                .replace(Regex("""\n{3,}"""), "\n\n")
+                .trim()
         }
 
         fun formatSize(bytes: Long): String = when {
