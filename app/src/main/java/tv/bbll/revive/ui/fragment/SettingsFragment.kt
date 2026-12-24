@@ -25,8 +25,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.AppCompatTextView
-import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import tv.bbll.revive.AppState
@@ -34,17 +34,14 @@ import tv.bbll.revive.BuildConfig
 import tv.bbll.revive.R
 import tv.bbll.revive.cast.CastDebugLog
 import tv.bbll.revive.cast.CastManager
+import tv.bbll.revive.cast.ui.CastDebugDialog
+import tv.bbll.revive.data.prefs.AppPreferences
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.ui.MainActivity
+import tv.bbll.revive.update.AppUpdater
 import tv.bbll.revive.util.PrefUtil
-import org.json.JSONObject
 import org.koin.android.ext.android.inject
-import java.io.BufferedReader
 import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 
 class SettingsFragment : Fragment() {
@@ -52,6 +49,7 @@ class SettingsFragment : Fragment() {
     private val networkManager: NetworkManager by inject()
     private val appState: AppState by inject()
     private val castManager: CastManager by inject()
+    private val appUpdater by lazy { AppUpdater(networkManager.httpClient) }
 
     data class SettingRow(val title: String, var value: String, val onClick: (Int) -> Unit)
 
@@ -595,142 +593,9 @@ class SettingsFragment : Fragment() {
     }
 
     private fun showCastDebugDialog() {
-        val ctx = requireContext()
-        val dp = resources.displayMetrics.density
-        val dm = resources.displayMetrics
-        val dialog = Dialog(ctx)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        val dialogW = (dm.widthPixels * 0.84f).toInt().coerceAtLeast((560f * dp).toInt())
-        val dialogH = (dm.heightPixels * 0.82f).toInt().coerceAtLeast((380f * dp).toInt())
-
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F51A1D24"))
-                cornerRadius = 12f * dp
-                setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
-            }
-            setPadding((20f * dp).toInt(), (16f * dp).toInt(), (20f * dp).toInt(), (16f * dp).toInt())
-            layoutParams = ViewGroup.LayoutParams(dialogW, dialogH)
-        }
-
-        val headerRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, (10f * dp).toInt())
-        }
-        val titleTv = TextView(ctx).apply {
-            text = "哔哩必连投屏调试台"
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#FFFB7299"))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        headerRow.addView(titleTv)
-
-        fun makeActionBtn(label: String, onClick: () -> Unit): TextView = TextView(ctx).apply {
-            text = label
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            isFocusable = true
-            isClickable = true
-            setPadding((14f * dp).toInt(), (7f * dp).toInt(), (14f * dp).toInt(), (7f * dp).toInt())
-            val normalBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF343846"))
-                cornerRadius = 6f * dp
-            }
-            val focusBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#FFFB7299"))
-                cornerRadius = 6f * dp
-            }
-            background = normalBg
-            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focusBg else normalBg }
-            setOnClickListener { onClick() }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = (8f * dp).toInt() }
-        }
-
-        val restartBtn = makeActionBtn("重启服务") {
-            castManager.restart()
-            Toast.makeText(ctx, "投屏服务已重启", Toast.LENGTH_SHORT).show()
-        }
-        val clearBtn = makeActionBtn("清空日志") {
-            CastDebugLog.clear()
-        }
-        val closeBtn = makeActionBtn("关闭") {
-            dialog.dismiss()
-        }
-        headerRow.addView(restartBtn)
-        headerRow.addView(clearBtn)
-        headerRow.addView(closeBtn)
-        container.addView(headerRow)
-
-        val statusTv = TextView(ctx).apply {
-            textSize = 13f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#FFE0E4F0"))
-            setPadding((12f * dp).toInt(), (10f * dp).toInt(), (12f * dp).toInt(), (10f * dp).toInt())
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF252936"))
-                cornerRadius = 8f * dp
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = (10f * dp).toInt() }
-        }
-        container.addView(statusTv)
-
-        val logTv = TextView(ctx).apply {
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#FFB8C0D4"))
-            setLineSpacing(2f * dp, 1f)
-            setPadding((12f * dp).toInt(), (10f * dp).toInt(), (12f * dp).toInt(), (10f * dp).toInt())
-        }
-        val scrollView = ScrollView(ctx).apply {
-            isFocusable = true
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF0F1117"))
-                cornerRadius = 8f * dp
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-            addView(logTv)
-        }
-        container.addView(scrollView)
-
-        val mainHandler = Handler(Looper.getMainLooper())
-        val render: () -> Unit = {
-            mainHandler.post {
-                statusTv.text = CastDebugLog.statusSummary()
-                val lines = CastDebugLog.snapshot()
-                logTv.text = if (lines.isEmpty()) {
-                    "暂无日志。请在手机 B 站 App 中点击「投屏」，或在电脑/手机浏览器打开上方「网页调试」链接查看实时报文。"
-                } else {
-                    lines.joinToString("\n") { it.formatted() }
-                }
-                scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
-            }
-        }
-
-        CastDebugLog.addListener(render)
-        dialog.setOnDismissListener {
-            CastDebugLog.removeListener(render)
+        CastDebugDialog.show(requireContext(), castManager) {
             showSection(currentSection)
         }
-
-        dialog.setContentView(container)
-        dialog.show()
-        render()
-        closeBtn.requestFocus()
     }
 
     private fun onOff(v: Boolean) = if (v) "开" else "关"
@@ -751,305 +616,10 @@ class SettingsFragment : Fragment() {
 
     private fun checkForGitHubUpdate() {
         val ctx = context ?: return
-        val mainHandler = Handler(Looper.getMainLooper())
-        Toast.makeText(ctx, "正在检查 GitHub 最新版本...", Toast.LENGTH_SHORT).show()
-        Thread {
-            try {
-                val conn = (URL("https://api.github.com/repos/beidouchangxi/BBLL-Revive/releases/latest")
-                    .openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 6000
-                    readTimeout = 8000
-                    requestMethod = "GET"
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "BBLL-Revive/${BuildConfig.VERSION_NAME}")
-                }
-                val code = conn.responseCode
-                var latestTag = ""
-                var notes = ""
-                var htmlUrl = "https://github.com/beidouchangxi/BBLL-Revive/releases"
-                var apkUrl = ""
-                var apkSize = 0L
-
-                if (code == 200) {
-                    val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-                    conn.disconnect()
-                    val json = JSONObject(body)
-                    latestTag = json.optString("tag_name", "").trim()
-                    notes = json.optString("body", "").trim()
-                    htmlUrl = json.optString("html_url", htmlUrl)
-                    val assets = json.optJSONArray("assets")
-                    if (assets != null) {
-                        for (i in 0 until assets.length()) {
-                            val asset = assets.optJSONObject(i) ?: continue
-                            val name = asset.optString("name", "")
-                            if (name.endsWith(".apk", ignoreCase = true)) {
-                                apkUrl = asset.optString("browser_download_url", "")
-                                apkSize = asset.optLong("size", 0L)
-                                break
-                            }
-                        }
-                    }
-                } else {
-                    conn.disconnect()
-                    // Fallback to web /releases/latest 302 redirect (no api.github.com 403 rate limit)
-                    val webConn = (URL("https://github.com/beidouchangxi/BBLL-Revive/releases/latest")
-                        .openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 6000
-                        readTimeout = 8000
-                        instanceFollowRedirects = false
-                        requestMethod = "GET"
-                        setRequestProperty("User-Agent", "Mozilla/5.0")
-                    }
-                    val webCode = webConn.responseCode
-                    val loc = webConn.getHeaderField("Location").orEmpty()
-                    webConn.disconnect()
-                    if (webCode in 300..399 && loc.contains("/releases/tag/")) {
-                        latestTag = loc.substringAfter("/releases/tag/").substringBefore("?").trim()
-                        htmlUrl = loc
-                        apkUrl = "https://github.com/beidouchangxi/BBLL-Revive/releases/download/$latestTag/BBLL-Revive-$latestTag-release.apk"
-                    } else {
-                        mainHandler.post {
-                            if (!isAdded) return@post
-                            Toast.makeText(requireContext(), "检查更新失败 (HTTP $code / $webCode)", Toast.LENGTH_SHORT).show()
-                        }
-                        return@Thread
-                    }
-                }
-                mainHandler.post {
-                    if (!isAdded) return@post
-                    if (latestTag.isEmpty()) {
-                        Toast.makeText(requireContext(), "未获取到版本信息", Toast.LENGTH_SHORT).show()
-                    } else if (isRemoteVersionNewer(latestTag, BuildConfig.VERSION_NAME)) {
-                        showUpdateDialog(latestTag, notes, apkUrl, apkSize, htmlUrl)
-                    } else {
-                        Toast.makeText(
-                            requireContext(),
-                            "当前已是最新版本 (${BuildConfig.VERSION_NAME})",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            } catch (e: Exception) {
-                mainHandler.post {
-                    if (!isAdded) return@post
-                    Toast.makeText(
-                        requireContext(),
-                        "检查更新失败: ${e.message ?: "网络异常"}",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }.start()
+        appUpdater.checkForUpdate(ctx, viewLifecycleOwner.lifecycleScope) { isAdded }
     }
 
-    private fun isRemoteVersionNewer(remoteTag: String, localVersion: String): Boolean {
-        val remoteNums = Regex("\\d+").findAll(remoteTag).map { it.value.toIntOrNull() ?: 0 }.toList()
-        val localNums = Regex("\\d+").findAll(localVersion).map { it.value.toIntOrNull() ?: 0 }.toList()
-        val maxLen = maxOf(remoteNums.size, localNums.size)
-        for (i in 0 until maxLen) {
-            val r = remoteNums.getOrElse(i) { 0 }
-            val l = localNums.getOrElse(i) { 0 }
-            if (r != l) return r > l
-        }
-        return false
-    }
-
-    private fun showUpdateDialog(
-        latestTag: String,
-        notes: String,
-        apkUrl: String,
-        apkSize: Long,
-        htmlUrl: String
-    ) {
-        val ctx = context ?: return
-        val dp = resources.displayMetrics.density
-        val dialog = Dialog(ctx)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F02A2D34"))
-                cornerRadius = 12f * dp
-            }
-            val p = (24f * dp).toInt()
-            setPadding(p, p, p, p)
-            layoutParams = ViewGroup.LayoutParams((560f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-
-        val sizeInfo = if (apkSize > 0L) "  (${formatSize(apkSize)})" else ""
-        val titleTv = TextView(ctx).apply {
-            text = "发现新版本 $latestTag$sizeInfo"
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-        }
-        container.addView(titleTv)
-
-        val subTv = TextView(ctx).apply {
-            text = "当前版本：${BuildConfig.VERSION_NAME}"
-            textSize = 14f
-            setTextColor(Color.parseColor("#B0FFFFFF"))
-            setPadding(0, (6f * dp).toInt(), 0, (12f * dp).toInt())
-        }
-        container.addView(subTv)
-
-        val scroll = ScrollView(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (220f * dp).toInt()
-            )
-        }
-        val notesTv = TextView(ctx).apply {
-            text = notes.ifEmpty { "点击下方按钮下载并安装最新版本。" }
-            textSize = 14f
-            setTextColor(Color.parseColor("#E6FFFFFF"))
-            setLineSpacing(0f, 1.3f)
-        }
-        scroll.addView(notesTv)
-        container.addView(scroll)
-
-        val statusTv = TextView(ctx).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#FFFB7299"))
-            visibility = View.GONE
-            setPadding(0, (10f * dp).toInt(), 0, 0)
-        }
-        container.addView(statusTv)
-
-        val btnRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, (16f * dp).toInt(), 0, 0)
-        }
-
-        fun makeActionBtn(label: String): TextView = TextView(ctx).apply {
-            text = label
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            isFocusable = true
-            isClickable = true
-            setPadding((22f * dp).toInt(), (10f * dp).toInt(), (22f * dp).toInt(), (10f * dp).toInt())
-            val normal = GradientDrawable().apply {
-                setColor(Color.parseColor("#44FFFFFF"))
-                cornerRadius = 8f * dp
-            }
-            val focused = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF9575CD"))
-                cornerRadius = 8f * dp
-            }
-            background = normal
-            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focused else normal }
-        }
-
-        val laterBtn = makeActionBtn("稍后再说").apply {
-            setOnClickListener { dialog.dismiss() }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = (12f * dp).toInt() }
-        }
-        val downloadBtn = makeActionBtn(if (apkUrl.isNotEmpty()) "立即下载安装" else "打开下载页").apply {
-            setOnClickListener {
-                if (apkUrl.isNotEmpty()) {
-                    isEnabled = false
-                    downloadAndInstallApk(apkUrl, statusTv, this, dialog)
-                } else {
-                    runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
-                    }
-                    dialog.dismiss()
-                }
-            }
-        }
-        btnRow.addView(laterBtn)
-        btnRow.addView(downloadBtn)
-        container.addView(btnRow)
-
-        dialog.setContentView(container)
-        dialog.show()
-        downloadBtn.requestFocus()
-    }
-
-    private fun downloadAndInstallApk(
-        apkUrl: String,
-        statusTv: TextView,
-        downloadBtn: TextView,
-        dialog: Dialog
-    ) {
-        val ctx = context ?: return
-        val mainHandler = Handler(Looper.getMainLooper())
-        statusTv.visibility = View.VISIBLE
-        statusTv.text = "正在下载安装包..."
-        Thread {
-            try {
-                val outFile = File(ctx.cacheDir, "bbll_revive_update.apk")
-                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000
-                    readTimeout = 20000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "BBLL-Revive/${BuildConfig.VERSION_NAME}")
-                }
-                val total = conn.contentLengthLong
-                var downloaded = 0L
-                var lastPct = -1
-                conn.inputStream.use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        val buf = ByteArray(16 * 1024)
-                        var n: Int
-                        while (input.read(buf).also { n = it } >= 0) {
-                            output.write(buf, 0, n)
-                            downloaded += n
-                            if (total > 0L) {
-                                val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                                if (pct != lastPct && pct % 2 == 0) {
-                                    lastPct = pct
-                                    mainHandler.post {
-                                        if (dialog.isShowing) {
-                                            statusTv.text = "正在下载安装包... $pct%"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                conn.disconnect()
-                mainHandler.post {
-                    if (!isAdded) return@post
-                    dialog.dismiss()
-                    val apkUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", outFile)
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(apkUri, "application/vnd.android.package-archive")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    runCatching { startActivity(intent) }.onFailure {
-                        Toast.makeText(requireContext(), "无法调起安装器: ${it.message}", Toast.LENGTH_LONG).show()
-                    }
-                }
-            } catch (e: Exception) {
-                mainHandler.post {
-                    if (!isAdded) return@post
-                    downloadBtn.isEnabled = true
-                    statusTv.text = "下载失败: ${e.message ?: "网络异常"}"
-                }
-            }
-        }.start()
-    }
-
-    private fun qualityLabel(qn: Int): String = when (qn) {
-        127 -> "8K"
-        126 -> "杜比视界"
-        125 -> "HDR"
-        120 -> "4K"
-        116 -> "1080P60"
-        112 -> "1080P+"
-        80 -> "1080P"
-        64 -> "720P"
-        32 -> "480P"
-        else -> "${qn}P"
-    }
+    private fun qualityLabel(qn: Int): String = AppPreferences.qualityLabel(qn)
 
     private fun dirSize(dir: File?): Long {
         if (dir == null || !dir.exists()) return 0L
@@ -1098,54 +668,8 @@ class SettingsFragment : Fragment() {
     }
 
     companion object {
-        /**
-         * Exact original BBLL mapping from dmFontSize (30..55) to AkDanmaku textSizeScale.
-         */
-        fun dmFontSizeToScale(size: Int): Float = when (size) {
-            30 -> 0.55f
-            31 -> 0.60f
-            32 -> 0.65f
-            33 -> 0.70f
-            34 -> 0.75f
-            35 -> 0.80f
-            36 -> 0.85f
-            37 -> 0.90f
-            38 -> 0.95f
-            39 -> 1.00f
-            40 -> 1.14f
-            41 -> 1.30f
-            42 -> 1.40f
-            43 -> 1.50f
-            44 -> 1.60f
-            45 -> 1.70f
-            46 -> 1.80f
-            47 -> 2.00f
-            48 -> 2.10f
-            49 -> 2.20f
-            50 -> 2.30f
-            51 -> 2.40f
-            52 -> 2.50f
-            53 -> 2.60f
-            54 -> 2.70f
-            55 -> 2.80f
-            else -> if (size < 30) 0.55f else 2.80f
-        }
-
-        fun dmSpeedToDurationMs(speed: Int): Long = when (speed) {
-            1 -> 6200L
-            2 -> 5200L
-            3 -> 4500L
-            4 -> 3800L
-            5 -> 3200L
-            else -> 3800L
-        }
-
-        fun dmAreaToScreenPart(area: String): Float = when (area) {
-            "1/4" -> 0.25f
-            "1/2" -> 0.50f
-            "3/4" -> 0.75f
-            "全屏" -> 1.00f
-            else -> 0.25f
-        }
+        fun dmFontSizeToScale(size: Int): Float = AppPreferences.dmFontSizeToScale(size)
+        fun dmSpeedToDurationMs(speed: Int): Long = AppPreferences.dmSpeedToDurationMs(speed)
+        fun dmAreaToScreenPart(area: String): Float = AppPreferences.dmAreaToScreenPart(area)
     }
 }
