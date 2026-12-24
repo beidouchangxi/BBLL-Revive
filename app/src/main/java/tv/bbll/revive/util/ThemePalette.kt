@@ -18,6 +18,10 @@ object ThemePalette {
     fun focusHighlightColor(context: Context): Int =
         if (isDarkTheme(context)) Color.parseColor("#FF434A59") else Color.parseColor("#FFFB7299")
 
+    /** Indeterminate ProgressBar / refresh spinner tint matching the active theme. */
+    fun spinnerTintColor(context: Context): Int =
+        if (isDarkTheme(context)) Color.parseColor("#FFE0E4EC") else Color.parseColor("#FFFB7299")
+
     /** Video / poster cover placeholder drawable matching the active theme. */
     fun videoPlaceholderRes(context: Context): Int =
         if (isDarkTheme(context)) R.drawable.video_placeholder_bg_dark else R.drawable.video_placeholder_bg

@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ProgressBar
+import tv.bbll.revive.util.ThemePalette
 
 /**
  * Shared interface for top-level tab fragments so left-sidebar re-click and
@@ -39,15 +40,18 @@ object RefreshSpinnerOverlay {
 
     fun show(anchor: View?) {
         val host = resolveHost(anchor) ?: return
+        val ctx = host.context
+        val tintColor = ThemePalette.spinnerTintColor(ctx)
         val existing = host.findViewWithTag<View>(TAG_SPINNER)
         if (existing != null) {
+            ((existing as? ViewGroup)?.getChildAt(0) as? ProgressBar)?.indeterminateTintList =
+                ColorStateList.valueOf(tintColor)
             existing.animate().cancel()
             existing.alpha = 1f
             existing.visibility = View.VISIBLE
             existing.bringToFront()
             return
         }
-        val ctx = host.context
         val dp = ctx.resources.displayMetrics.density
         val size = (96f * dp).toInt()
         val pad = (16f * dp).toInt()
@@ -62,7 +66,7 @@ object RefreshSpinnerOverlay {
             setPadding(pad, pad, pad, pad)
             val pb = ProgressBar(ctx).apply {
                 isIndeterminate = true
-                indeterminateTintList = ColorStateList.valueOf(Color.parseColor("#FFFB7299"))
+                indeterminateTintList = ColorStateList.valueOf(tintColor)
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
