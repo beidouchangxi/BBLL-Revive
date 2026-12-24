@@ -23,7 +23,7 @@ class UserInfoDialog(
     context: Context,
     private val networkManager: NetworkManager,
     private val appState: AppState,
-    private val onViewSpace: () -> Unit,
+    private val onSwitchAccount: () -> Unit,
     private val onSignedOut: () -> Unit
 ) : Dialog(context) {
 
@@ -78,7 +78,7 @@ class UserInfoDialog(
 
         buttonSpace.setOnClickListener {
             dismiss()
-            onViewSpace()
+            onSwitchAccount()
         }
 
         buttonSignOut.setOnClickListener {

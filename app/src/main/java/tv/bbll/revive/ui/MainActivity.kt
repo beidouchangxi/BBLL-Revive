@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import tv.bbll.revive.AppState
 import tv.bbll.revive.R
+import tv.bbll.revive.data.account.AccountManager
 import tv.bbll.revive.data.prefs.AppPreferences
 import tv.bbll.revive.cast.CastDebugLog
 import tv.bbll.revive.cast.CastManager
@@ -25,6 +26,7 @@ import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.network.response.GetBiliTicketWrapper
+import tv.bbll.revive.ui.dialog.AccountSwitchDialog
 import tv.bbll.revive.ui.dialog.UserInfoDialog
 import tv.bbll.revive.ui.fragment.CategoryFragment
 import tv.bbll.revive.ui.fragment.DynamicFragment
@@ -50,6 +52,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     private val appState: AppState by inject()
     private val appPrefs: AppPreferences by inject()
     private val castManager: CastManager by inject()
+    private val accountManager by lazy { AccountManager(this) }
 
     private lateinit var tabBarView: TabBarView
     private lateinit var divideView: View
@@ -250,21 +253,85 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     private fun showUserInfoDialog() {
+        val currentMid = appState.userMid
         UserInfoDialog(
             context = this,
             networkManager = networkManager,
             appState = appState,
-            onViewSpace = {
-                tabBarView.selectTab(TabBarView.Tab.ME)
-                showMainFragment(MeFragment())
+            onSwitchAccount = {
+                showAccountSwitchDialog()
             },
             onSignedOut = {
+                accountManager.removeAccount(currentMid)
+                networkManager.clearLocalCookies()
                 tabBarView.updateAvatar(null)
                 Toast.makeText(this, "已退出登录", Toast.LENGTH_SHORT).show()
                 tabBarView.selectTab(TabBarView.Tab.HOME)
                 showMainFragment(HomeFragment())
             }
         ).show()
+    }
+
+    private fun saveCurrentAccountSnapshot() {
+        if (!appState.isLogin || appState.userMid <= 0L) return
+        val cookies = networkManager.exportCookieSnapshot()
+        if (cookies.isEmpty()) return
+        accountManager.saveAccount(
+            AccountManager.SavedAccount(
+                mid = appState.userMid,
+                nickname = appState.nickname,
+                avatar = appState.avatar,
+                level = appState.userLevel,
+                vipLabel = appState.userVip,
+                cookies = cookies
+            )
+        )
+    }
+
+    private fun showAccountSwitchDialog() {
+        saveCurrentAccountSnapshot()
+        AccountSwitchDialog(
+            context = this,
+            accountManager = accountManager,
+            currentMid = if (appState.isLogin) appState.userMid else 0L,
+            onSwitchAccount = { target ->
+                switchToAccount(target)
+            },
+            onAddAccount = {
+                saveCurrentAccountSnapshot()
+                networkManager.clearLocalCookies()
+                appState.clearUser()
+                tabBarView.updateAvatar(null)
+                openSignIn()
+            },
+            onRemoveAccount = { target ->
+                accountManager.removeAccount(target.mid)
+                Toast.makeText(this, "已移除账号 ${target.nickname.ifEmpty { target.mid.toString() }}", Toast.LENGTH_SHORT).show()
+            }
+        ).show()
+    }
+
+    private fun switchToAccount(target: AccountManager.SavedAccount) {
+        saveCurrentAccountSnapshot()
+        networkManager.restoreCookieSnapshot(target.cookies)
+        appState.isLogin = true
+        appState.userMid = target.mid
+        appState.nickname = target.nickname
+        appState.avatar = target.avatar
+        appState.userLevel = target.level
+        appState.userVip = target.vipLabel
+        PrefUtil.putLong(this, "user_mid", target.mid)
+        PrefUtil.putString(this, "nickname", target.nickname)
+        PrefUtil.putString(this, "avatar", target.avatar)
+        PrefUtil.putInt(this, "user_level", target.level)
+        PrefUtil.putString(this, "user_vip", target.vipLabel)
+        tabBarView.updateAvatar(target.avatar)
+        Toast.makeText(this, "已切换到 ${target.nickname.ifEmpty { "UID ${target.mid}" }}", Toast.LENGTH_SHORT).show()
+        refreshUserProfile {
+            val targetTab = activeTab ?: TabBarView.Tab.HOME
+            tabBarView.selectTab(targetTab)
+            handleTabSelection(targetTab)
+        }
     }
 
     private fun initSession() {
@@ -312,6 +379,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
                     PrefUtil.putInt(this@MainActivity, "user_level", appState.userLevel)
                     PrefUtil.putFloat(this@MainActivity, "coinMoney", appState.coinMoney)
                     PrefUtil.putString(this@MainActivity, "user_vip", appState.userVip)
+                    saveCurrentAccountSnapshot()
                 } else if (response?.code == -101) {
                     appState.clearUser()
                 }
@@ -336,6 +404,8 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     fun openUserInfoOrSignIn() {
         if (appState.isLogin) {
             showUserInfoDialog()
+        } else if (accountManager.listAccounts().isNotEmpty()) {
+            showAccountSwitchDialog()
         } else {
             openSignIn()
         }

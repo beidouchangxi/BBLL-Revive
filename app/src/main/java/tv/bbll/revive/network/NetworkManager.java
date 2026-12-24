@@ -551,6 +551,36 @@ public final class NetworkManager {
         return this.cookiePersistor;
     }
 
+    public final java.util.Map<String, String> exportCookieSnapshot() {
+        java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<>();
+        android.content.SharedPreferences sp = AppController.getApp()
+            .getSharedPreferences("CookiePersistence", android.content.Context.MODE_PRIVATE);
+        for (java.util.Map.Entry<String, ?> entry : sp.getAll().entrySet()) {
+            if (entry.getValue() instanceof String) {
+                out.put(entry.getKey(), (String) entry.getValue());
+            }
+        }
+        return out;
+    }
+
+    public final void restoreCookieSnapshot(java.util.Map<String, String> snapshot) {
+        this.cookieJar.clear();
+        android.content.SharedPreferences.Editor editor = AppController.getApp()
+            .getSharedPreferences("CookiePersistence", android.content.Context.MODE_PRIVATE)
+            .edit();
+        if (snapshot != null) {
+            for (java.util.Map.Entry<String, String> entry : snapshot.entrySet()) {
+                editor.putString(entry.getKey(), entry.getValue());
+            }
+        }
+        editor.commit();
+        this.cookieCache.addAll(this.cookiePersistor.loadAll());
+    }
+
+    public final void clearLocalCookies() {
+        this.cookieJar.clear();
+    }
+
     public final String getCurrentUA() {
         return this.currentUA;
     }
