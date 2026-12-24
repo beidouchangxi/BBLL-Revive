@@ -491,7 +491,10 @@ class VideoFeedFragment : Fragment() {
                 cornerRadius = 8f * dp
             }
             val focused = GradientDrawable().apply {
-                setColor(Color.parseColor(if (danger) "#FFE53935" else "#FF9575CD"))
+                setColor(
+                    if (danger) Color.parseColor("#FFE53935")
+                    else tv.bbll.revive.util.ThemePalette.focusHighlightColor(ctx)
+                )
                 cornerRadius = 8f * dp
             }
             background = normal

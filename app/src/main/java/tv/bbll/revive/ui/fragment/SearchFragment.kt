@@ -587,7 +587,7 @@ class SearchFragment : Fragment() {
                 cornerRadius = 999f * dp
             }
             val focusedBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF9575CD"))
+                setColor(tv.bbll.revive.util.ThemePalette.focusHighlightColor(parent.context))
                 cornerRadius = 999f * dp
             }
             val tv = TextView(parent.context).apply {

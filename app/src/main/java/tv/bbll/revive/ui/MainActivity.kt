@@ -59,7 +59,11 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     private var pendingTabAfterLogin: TabBarView.Tab? = null
     private var activeTab: TabBarView.Tab? = null
 
+    private var appliedDarkTheme: Boolean = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedDarkTheme = appPrefs.appTheme == "黑色"
+        setTheme(if (appliedDarkTheme) R.style.Theme_Blbl_Dark else R.style.Theme_Blbl_Pink)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -112,8 +116,12 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     fun applyTheme() {
-        val theme = appPrefs.appTheme
-        if (theme == "黑色") {
+        val isDark = appPrefs.appTheme == "黑色"
+        if (isDark != appliedDarkTheme) {
+            recreate()
+            return
+        }
+        if (isDark) {
             mainBackgroundImage.visibility = View.GONE
             rootLayout.setBackgroundColor(android.graphics.Color.BLACK)
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))

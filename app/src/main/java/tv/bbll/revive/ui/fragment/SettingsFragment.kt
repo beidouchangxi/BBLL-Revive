@@ -171,7 +171,10 @@ class SettingsFragment : Fragment() {
                         RecyclerView.LayoutParams.WRAP_CONTENT
                     )
                     setOnFocusChangeListener { v, hasFocus ->
-                        v.setBackgroundColor(if (hasFocus) Color.parseColor("#FF9575CD") else Color.TRANSPARENT)
+                        v.setBackgroundColor(
+                            if (hasFocus) tv.bbll.revive.util.ThemePalette.focusHighlightColor(v.context)
+                            else Color.TRANSPARENT
+                        )
                     }
                 }
                 return OptionVH(tv)
@@ -616,7 +619,7 @@ class SettingsFragment : Fragment() {
             isFocusable = true
             isFocusableInTouchMode = true
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FB7299"))
+                setColor(tv.bbll.revive.util.ThemePalette.focusHighlightColor(ctx))
                 cornerRadius = 8f * dp
             }
             setPadding((32f * dp).toInt(), (10f * dp).toInt(), (32f * dp).toInt(), (10f * dp).toInt())
@@ -715,7 +718,7 @@ class SettingsFragment : Fragment() {
                 cornerRadius = 8f * dp
             }
             val focusBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF9575CD"))
+                setColor(tv.bbll.revive.util.ThemePalette.focusHighlightColor(ctx))
                 cornerRadius = 8f * dp
             }
             background = normalBg

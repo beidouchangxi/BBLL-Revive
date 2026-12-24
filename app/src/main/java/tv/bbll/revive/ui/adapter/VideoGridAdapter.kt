@@ -12,6 +12,7 @@ import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import tv.bbll.revive.R
 import tv.bbll.revive.util.ImageUrlUtils
+import tv.bbll.revive.util.ThemePalette
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -90,13 +91,15 @@ class VideoGridAdapter(
         holder.danmakuCount.text = item.danmakuText
         holder.duration.text = item.durationText
 
+        val placeholderRes = ThemePalette.videoPlaceholderRes(holder.image.context)
+        holder.image.setBackgroundResource(placeholderRes)
         val thumb = ImageUrlUtils.videoThumb(holder.image.context, item.coverUrl)
         Glide.with(holder.image.context)
             .load(thumb.url)
             .override(thumb.width, thumb.height)
             .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
-            .placeholder(R.drawable.video_placeholder_bg)
-            .error(R.drawable.video_placeholder_bg)
+            .placeholder(placeholderRes)
+            .error(placeholderRes)
             .centerCrop()
             .dontAnimate()
             .into(holder.image)

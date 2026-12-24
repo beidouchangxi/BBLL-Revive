@@ -577,13 +577,15 @@ class SeriesLaneFragment : Fragment() {
                 holder.badge.visibility = View.GONE
             }
 
+            val placeholderRes = tv.bbll.revive.util.ThemePalette.videoPlaceholderRes(holder.image.context)
+            holder.image.setBackgroundResource(placeholderRes)
             val thumb = ImageUrlUtils.posterThumb(holder.image.context, item.coverUrl)
             Glide.with(holder.image.context)
                 .load(thumb.url)
                 .override(thumb.width, thumb.height)
                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
-                .placeholder(R.drawable.video_placeholder_bg)
-                .error(R.drawable.video_placeholder_bg)
+                .placeholder(placeholderRes)
+                .error(placeholderRes)
                 .centerCrop()
                 .dontAnimate()
                 .into(holder.image)

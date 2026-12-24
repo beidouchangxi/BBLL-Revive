@@ -99,6 +99,18 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
     </style>
+    <style name="Theme.Blbl.Pink" parent="@style/Theme.Blbl.NoActionBar">
+        <item name="colorAccent">#FFFB7299</item>
+        <item name="colorPrimary">#FFFB7299</item>
+        <item name="colorControlHighlight">#66FB7299</item>
+        <item name="tabBarHighlight">#FFFB7299</item>
+    </style>
+    <style name="Theme.Blbl.Dark" parent="@style/Theme.Blbl.NoActionBar">
+        <item name="colorAccent">#FFE0E4EC</item>
+        <item name="colorPrimary">#FF2C303A</item>
+        <item name="colorControlHighlight">#4DFFFFFF</item>
+        <item name="tabBarHighlight">#FF434A59</item>
+    </style>
     <style name="ThemeOverlay.Design.TextInputEditText" parent="" />
     <style name="TopPageTabText" parent="@android:style/TextAppearance.Widget.TabWidget">
         <item name="android:textSize">@dimen/px40</item>

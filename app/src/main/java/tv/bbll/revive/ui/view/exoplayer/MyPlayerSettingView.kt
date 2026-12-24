@@ -211,7 +211,10 @@ class MyPlayerSettingView @JvmOverloads constructor(
                 val vh = ItemVH(view)
                 vh.clickView.setBackgroundColor(Color.TRANSPARENT)
                 vh.clickView.setOnFocusChangeListener { v, hasFocus ->
-                    v.setBackgroundColor(if (hasFocus) Color.parseColor("#FF9575CD") else Color.TRANSPARENT)
+                    v.setBackgroundColor(
+                        if (hasFocus) tv.bbll.revive.util.ThemePalette.focusHighlightColor(v.context)
+                        else Color.TRANSPARENT
+                    )
                 }
                 vh
             }

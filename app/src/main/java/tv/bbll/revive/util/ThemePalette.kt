@@ -1,0 +1,24 @@
+package tv.bbll.revive.util
+
+import android.content.Context
+import android.graphics.Color
+import tv.bbll.revive.R
+import tv.bbll.revive.data.prefs.AppPreferences
+
+/**
+ * Centralized theme-aware color & drawable palette so Dark ("黑色") and Pink ("粉红")
+ * themes stay visually consistent across spinners, placeholders, and TV focus highlights.
+ */
+object ThemePalette {
+
+    fun isDarkTheme(context: Context): Boolean =
+        PrefUtil.getString(context, AppPreferences.KEY_APP_THEME, "粉红") == "黑色"
+
+    /** Focus highlight fill color for TV buttons, option rows, and keyboard keys. */
+    fun focusHighlightColor(context: Context): Int =
+        if (isDarkTheme(context)) Color.parseColor("#FF434A59") else Color.parseColor("#FFFB7299")
+
+    /** Video / poster cover placeholder drawable matching the active theme. */
+    fun videoPlaceholderRes(context: Context): Int =
+        if (isDarkTheme(context)) R.drawable.video_placeholder_bg_dark else R.drawable.video_placeholder_bg
+}

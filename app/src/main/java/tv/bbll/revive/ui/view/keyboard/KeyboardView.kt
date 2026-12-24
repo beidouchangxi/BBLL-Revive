@@ -1,5 +1,7 @@
 package tv.bbll.revive.ui.view.keyboard
 
+import tv.bbll.revive.util.ThemePalette
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -427,7 +429,7 @@ class KeyboardView @JvmOverloads constructor(
             cornerRadius = radius
         }
         val focusedBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#FF9575CD"))
+            setColor(ThemePalette.focusHighlightColor(context))
             cornerRadius = radius
         }
         tv.background = normalBg
