@@ -253,8 +253,8 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             val entry = items[position]
             val isActive = (position == selectedPos)
             holder.name.text = entry.name
-            holder.indicator.visibility = if (isActive) View.VISIBLE else View.INVISIBLE
-            holder.clickView.isSelected = false
+            holder.indicator.visibility = if (entry.uid == null) View.VISIBLE else View.INVISIBLE
+            holder.clickView.isSelected = isActive
             holder.name.setTextColor(Color.WHITE)
 
             if (entry.uid == null) {
