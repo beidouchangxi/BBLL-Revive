@@ -536,7 +536,7 @@ class SettingsFragment : Fragment() {
                     SettingRow("系统", "Android ${Build.VERSION.RELEASE} API${Build.VERSION.SDK_INT}"),
                     SettingRow("网络", ipStr),
                     SettingRow("User-Agent", networkManager.currentUA.take(46) + "...") {
-                        Toast.makeText(ctx, networkManager.currentUA, Toast.LENGTH_LONG).show()
+                        showHardwareDetailDialog("User-Agent 详情", networkManager.currentUA)
                     }
                 )
             }
