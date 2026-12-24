@@ -183,12 +183,16 @@ class AppUpdater(private val httpClient: OkHttpClient) {
         val container = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F02A2D34"))
-                cornerRadius = 12f * dp
+                setColor(Color.parseColor("#F51E212B"))
+                cornerRadius = 16f * dp
+                setStroke((1.5f * dp).toInt(), Color.parseColor("#44FFFFFF"))
             }
-            val p = (24f * dp).toInt()
-            setPadding(p, p, p, p)
-            layoutParams = ViewGroup.LayoutParams((560f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            val p = (28f * dp).toInt()
+            setPadding(p, (24f * dp).toInt(), p, (22f * dp).toInt())
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
 
         val sizeInfo = if (info.apkSize > 0L) "  (${formatSize(info.apkSize)})" else ""
@@ -309,7 +313,7 @@ class AppUpdater(private val httpClient: OkHttpClient) {
         dialog.setContentView(container)
         dialog.show()
         dialog.window?.setLayout(
-            (dm.widthPixels * 0.68f).toInt(),
+            (dm.widthPixels * 0.72f).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         downloadBtn.requestFocus()
@@ -420,20 +424,21 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                 """<div[^>]*class="[^"]*markdown-body[^"]*"[^>]*>(.*?)</div>""",
                 setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
             ).find(html) ?: return ""
-            val inner = match.groupValues[1]
+            val structured = match.groupValues[1]
+                .replace(Regex("""<h[1-6][^>]*>""", RegexOption.IGNORE_CASE), "\n\n【")
+                .replace(Regex("""</h[1-6]>""", RegexOption.IGNORE_CASE), "】\n")
                 .replace(Regex("""<li[^>]*>""", RegexOption.IGNORE_CASE), "\n• ")
-                .replace(Regex("""<(br|/?p|/?div|/?h[1-6]|/?ul|/?ol)[^>]*>""", RegexOption.IGNORE_CASE), "\n")
+                .replace(Regex("""</li>""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
+                .replace(Regex("""</p>""", RegexOption.IGNORE_CASE), "\n\n")
                 .replace(Regex("""<[^>]+>"""), "")
-            val decoded = runCatching {
-                @Suppress("DEPRECATION")
-                Html.fromHtml(inner).toString()
-            }.getOrElse {
-                inner.replace("&amp;", "&")
-                    .replace("&lt;", "<")
-                    .replace("&gt;", ">")
-                    .replace("&quot;", "\"")
-                    .replace("&#39;", "'")
-            }
+            val decoded = structured
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&nbsp;", " ")
             return decoded
                 .lines()
                 .map { it.trim() }
