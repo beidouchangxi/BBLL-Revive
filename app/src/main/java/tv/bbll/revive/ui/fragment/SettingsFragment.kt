@@ -77,10 +77,11 @@ class SettingsFragment : Fragment() {
         val btnCommon = view.findViewById<View>(R.id.button_setting_common)
         val btnPlay = view.findViewById<View>(R.id.button_setting_play)
         val btnDm = view.findViewById<View>(R.id.button_setting_dm)
+        val btnCast = view.findViewById<View>(R.id.button_setting_cast)
         val btnAbout = view.findViewById<View>(R.id.button_setting_about)
         val btnDevice = view.findViewById<View>(R.id.button_setting_device)
 
-        val sectionButtons = listOf(btnCommon, btnPlay, btnDm, btnAbout, btnDevice)
+        val sectionButtons = listOf(btnCommon, btnPlay, btnDm, btnCast, btnAbout, btnDevice)
         sectionButtons.forEachIndexed { idx, btn ->
             btn.setOnClickListener {
                 sectionButtons.forEachIndexed { i, b -> b.isSelected = (i == idx) }
@@ -93,7 +94,7 @@ class SettingsFragment : Fragment() {
 
     private fun showSection(section: Int) {
         currentSection = section
-        if (section == 3) {
+        if (section == 4) {
             recyclerView.visibility = View.GONE
             aboutContainer.visibility = View.VISIBLE
             return
@@ -290,36 +291,6 @@ class SettingsFragment : Fragment() {
                     showBooleanOptionDialog("以全屏模式运行", "fullScreenMode", true, pos) {
                         (activity as? MainActivity)?.applyFullScreenMode()
                     }
-                },
-                SettingRow(
-                    "哔哩必连投屏",
-                    if (castManager.isEnabled()) {
-                        if (CastDebugLog.isRunning && CastDebugLog.listenIp.isNotEmpty()) {
-                            "开 (${CastDebugLog.listenIp}:${CastDebugLog.listenPort})"
-                        } else {
-                            "开 (等待网络)"
-                        }
-                    } else {
-                        "关"
-                    }
-                ) { pos ->
-                    showOptionDialog(
-                        "哔哩必连投屏（局域网接收）",
-                        listOf("开", "关"),
-                        if (castManager.isEnabled()) 0 else 1
-                    ) { idx ->
-                        castManager.setEnabled(idx == 0)
-                        refreshRow(pos)
-                    }
-                },
-                SettingRow("投屏设备名称", castManager.getDeviceName()) { pos ->
-                    showCastNameDialog(pos)
-                },
-                SettingRow(
-                    "投屏状态与调试日志",
-                    "SSDP:${CastDebugLog.ssdpSearchCount.get()} NVA:${CastDebugLog.nvaFrameCount.get()}"
-                ) {
-                    showCastDebugDialog()
                 }
             )
 
@@ -499,7 +470,41 @@ class SettingsFragment : Fragment() {
                 }
             )
 
-            // 4. 设备信息
+            // 4. 投屏设置
+            3 -> listOf(
+                SettingRow(
+                    "哔哩必连投屏",
+                    if (castManager.isEnabled()) {
+                        if (CastDebugLog.isRunning && CastDebugLog.listenIp.isNotEmpty()) {
+                            "开 (${CastDebugLog.listenIp}:${CastDebugLog.listenPort})"
+                        } else {
+                            "开 (等待网络)"
+                        }
+                    } else {
+                        "关"
+                    }
+                ) { pos ->
+                    showOptionDialog(
+                        "哔哩必连投屏（局域网接收）",
+                        listOf("开", "关"),
+                        if (castManager.isEnabled()) 0 else 1
+                    ) { idx ->
+                        castManager.setEnabled(idx == 0)
+                        refreshRow(pos)
+                    }
+                },
+                SettingRow("投屏设备名称", castManager.getDeviceName()) { pos ->
+                    showCastNameDialog(pos)
+                },
+                SettingRow(
+                    "投屏状态与调试日志",
+                    "SSDP:${CastDebugLog.ssdpSearchCount.get()} NVA:${CastDebugLog.nvaFrameCount.get()}"
+                ) {
+                    showCastDebugDialog()
+                }
+            )
+
+            // 5. 设备信息
             else -> {
                 val dm = resources.displayMetrics
                 val ipStr = runCatching {
