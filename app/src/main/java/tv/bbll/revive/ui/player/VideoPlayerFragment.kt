@@ -25,6 +25,7 @@ import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.appcompat.widget.LinearLayoutCompat
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -46,8 +47,6 @@ import com.kuaishou.akdanmaku.ui.DanmakuPlayer
 import tv.bbll.revive.AppState
 import tv.bbll.revive.R
 import tv.bbll.revive.cast.CastPlaybackState
-import tv.bbll.revive.fix.HighEnergyProgressBridge
-import tv.bbll.revive.fix.SkipIntroOutroBridge
 import tv.bbll.revive.model.dm.DmModel
 import tv.bbll.revive.model.live.LivePlayUrlDataModel
 import tv.bbll.revive.model.player.DashMediaModel
@@ -95,6 +94,8 @@ class VideoPlayerFragment : Fragment() {
     private var danmakuPlayer: DanmakuPlayer? = null
     private var currentDmConfig: DanmakuConfig? = null
     private var liveWebSocket: WebSocketEcho? = null
+    private var highEnergyBarController: HighEnergyBarController? = null
+    private var skipClipController: SkipClipController? = null
 
     private var currentBvid: String = ""
     private var currentAid: Long = 0L
@@ -164,6 +165,9 @@ class VideoPlayerFragment : Fragment() {
             if (p != null && p.duration > 0 && pendingSeekTargetMs < 0L) {
                 val pct = ((p.currentPosition * 10000L) / p.duration).toInt().coerceIn(0, 10000)
                 bottomProgressBar.progress = pct
+                if (!isLive) {
+                    skipClipController?.onPositionTick(p.currentPosition, p.duration)
+                }
             }
             refreshCastStateSnapshot()
             handler.postDelayed(this, 250L)
@@ -215,6 +219,21 @@ class VideoPlayerFragment : Fragment() {
         initPlayer()
         initDanmaku()
         initControls()
+        highEnergyBarController = HighEnergyBarController(
+            curveView = playerView.controller.highEnergyProgress,
+            scope = viewLifecycleOwner.lifecycleScope,
+            userAgentProvider = { networkManager.currentUA }
+        )
+        (view as? ViewGroup)?.let { root ->
+            skipClipController = SkipClipController(
+                rootContainer = root,
+                isEnabledProvider = { PrefUtil.getBoolean(requireContext(), "skipIntroOutro", true) },
+                onSkipSeek = { targetMs ->
+                    exoPlayer?.seekTo(targetMs)
+                    danmakuPlayer?.seekTo(targetMs)
+                }
+            )
+        }
 
         if (isLive && liveRoomId > 0L) {
             loadLiveStream(liveRoomId)
@@ -303,6 +322,7 @@ class VideoPlayerFragment : Fragment() {
     private fun initControls() {
         val ctrl = playerView.controller
         ctrl.onVisibilityChange = { visible ->
+            highEnergyBarController?.setControllerVisible(visible && !isLive)
             if (!isLive && PrefUtil.getBoolean(requireContext(), "showBottomProgressBar", true)) {
                 bottomProgressBar.visibility = if (visible) View.GONE else View.VISIBLE
             }
@@ -1879,14 +1899,11 @@ class VideoPlayerFragment : Fragment() {
                     currentPlayInfo = info
                     playDashOrDurl(info)
                     loadDanmaku(cid)
-                    // Attach restored fix/ bridges
-                    view?.let { root ->
-                        HighEnergyProgressBridge.attach(root, cid)
-                        val clips = info.getClip_info_list()
-                        if (clips != null) {
-                            SkipIntroOutroBridge.attach(root, clips)
-                        }
-                    }
+                    highEnergyBarController?.load(
+                        cid,
+                        PrefUtil.getBoolean(requireContext(), "showHighEnergyProgress", true)
+                    )
+                    skipClipController?.bindVideo(cid, info.getClip_info_list())
                 }
 
                 override fun onFailure(th: Throwable?) {
@@ -1920,6 +1937,11 @@ class VideoPlayerFragment : Fragment() {
                     playDashOrDurl(info)
                     if (cid != null && cid > 0L) {
                         loadDanmaku(cid)
+                        highEnergyBarController?.load(
+                            cid,
+                            PrefUtil.getBoolean(requireContext(), "showHighEnergyProgress", true)
+                        )
+                        skipClipController?.bindVideo(cid, info.getClip_info_list())
                     }
                 }
 
@@ -1950,6 +1972,11 @@ class VideoPlayerFragment : Fragment() {
                     }
                     if (!hadCid && currentCid > 0L) {
                         loadDanmaku(currentCid)
+                        highEnergyBarController?.load(
+                            currentCid,
+                            PrefUtil.getBoolean(requireContext(), "showHighEnergyProgress", true)
+                        )
+                        skipClipController?.bindVideo(currentCid, currentPlayInfo?.getClip_info_list())
                     }
                 }
 
@@ -2404,7 +2431,9 @@ class VideoPlayerFragment : Fragment() {
                 } else false
             }
             KeyEvent.KEYCODE_BACK -> {
-                if (ctrl.isControllerVisible()) {
+                if (skipClipController?.handleBackKey() == true) {
+                    true
+                } else if (ctrl.isControllerVisible()) {
                     ctrl.hide()
                     true
                 } else false
@@ -2586,6 +2615,10 @@ class VideoPlayerFragment : Fragment() {
         danmakuPlayer = null
         liveWebSocket?.release()
         liveWebSocket = null
+        highEnergyBarController?.release()
+        highEnergyBarController = null
+        skipClipController?.release()
+        skipClipController = null
     }
 
     companion object {
