@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     private var lastBackPressMs = 0L
     private var pendingTabAfterLogin: TabBarView.Tab? = null
     private var activeTab: TabBarView.Tab? = null
+    private var pendingRestoreAccount: AccountManager.SavedAccount? = null
 
     private var appliedDarkTheme: Boolean = false
 
@@ -209,6 +210,9 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     private fun handleTabSelection(tab: TabBarView.Tab) {
+        if (tab != TabBarView.Tab.AVATAR && pendingRestoreAccount != null) {
+            restorePendingAccount(silent = false)
+        }
         if (tab == activeTab && tab != TabBarView.Tab.AVATAR && tab != TabBarView.Tab.SETTING && tab != TabBarView.Tab.SEARCH) {
             val current = supportFragmentManager.findFragmentById(R.id.container)
             if (current is tv.bbll.revive.ui.view.Refreshable) {
@@ -243,6 +247,8 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
             TabBarView.Tab.AVATAR -> {
                 if (appState.isLogin) {
                     showUserInfoDialog()
+                } else if (accountManager.listAccounts().isNotEmpty()) {
+                    showAccountSwitchDialog()
                 } else {
                     pendingTabAfterLogin = TabBarView.Tab.HOME
                     showMainFragment(SignInFragment())
@@ -299,6 +305,11 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
             },
             onAddAccount = {
                 saveCurrentAccountSnapshot()
+                pendingRestoreAccount = if (appState.isLogin && appState.userMid > 0L) {
+                    accountManager.listAccounts().firstOrNull { it.mid == appState.userMid }
+                } else {
+                    null
+                }
                 networkManager.clearLocalCookies()
                 appState.clearUser()
                 tabBarView.updateAvatar(null)
@@ -312,7 +323,18 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     private fun switchToAccount(target: AccountManager.SavedAccount) {
+        pendingRestoreAccount = null
         saveCurrentAccountSnapshot()
+        applyAccountSnapshot(target)
+        Toast.makeText(this, "已切换到 ${target.nickname.ifEmpty { "UID ${target.mid}" }}", Toast.LENGTH_SHORT).show()
+        refreshUserProfile {
+            val targetTab = activeTab ?: TabBarView.Tab.HOME
+            tabBarView.selectTab(targetTab)
+            handleTabSelection(targetTab)
+        }
+    }
+
+    private fun applyAccountSnapshot(target: AccountManager.SavedAccount) {
         networkManager.restoreCookieSnapshot(target.cookies)
         appState.isLogin = true
         appState.userMid = target.mid
@@ -326,12 +348,16 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
         PrefUtil.putInt(this, "user_level", target.level)
         PrefUtil.putString(this, "user_vip", target.vipLabel)
         tabBarView.updateAvatar(target.avatar)
-        Toast.makeText(this, "已切换到 ${target.nickname.ifEmpty { "UID ${target.mid}" }}", Toast.LENGTH_SHORT).show()
-        refreshUserProfile {
-            val targetTab = activeTab ?: TabBarView.Tab.HOME
-            tabBarView.selectTab(targetTab)
-            handleTabSelection(targetTab)
+    }
+
+    private fun restorePendingAccount(silent: Boolean): Boolean {
+        val acc = pendingRestoreAccount ?: return false
+        pendingRestoreAccount = null
+        applyAccountSnapshot(acc)
+        if (!silent) {
+            Toast.makeText(this, "已恢复账号 ${acc.nickname.ifEmpty { "UID ${acc.mid}" }}", Toast.LENGTH_SHORT).show()
         }
+        return true
     }
 
     private fun initSession() {
@@ -346,6 +372,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     fun onLoginSuccess() {
+        pendingRestoreAccount = null
         Toast.makeText(this, "登录成功", Toast.LENGTH_SHORT).show()
         refreshUserProfile {
             val target = pendingTabAfterLogin ?: TabBarView.Tab.HOME
@@ -587,6 +614,13 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     override fun onBackPressed() {
         if (supportFragmentManager.backStackEntryCount > 0) {
             supportFragmentManager.popBackStack()
+            return
+        }
+        val current = supportFragmentManager.findFragmentById(R.id.container)
+        if (current is SignInFragment && restorePendingAccount(silent = false)) {
+            val targetTab = activeTab ?: TabBarView.Tab.HOME
+            tabBarView.selectTab(targetTab)
+            handleTabSelection(targetTab)
             return
         }
         val now = System.currentTimeMillis()
