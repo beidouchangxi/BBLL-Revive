@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import tv.bbll.revive.util.LanNetworkUtils
 import tv.bbll.revive.util.PrefUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -692,28 +693,5 @@ class CastManager(private val context: Context) {
         .replace("&apos;", "'")
         .replace("&amp;", "&")
 
-    fun resolveLanIpv4(): String {
-        val candidates = mutableListOf<String>()
-        runCatching {
-            val ifaces = NetworkInterface.getNetworkInterfaces()
-            while (ifaces != null && ifaces.hasMoreElements()) {
-                val ni = ifaces.nextElement()
-                if (!ni.isUp || ni.isLoopback || ni.isVirtual) continue
-                val addrs = ni.inetAddresses
-                while (addrs.hasMoreElements()) {
-                    val addr = addrs.nextElement()
-                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                        val ip = addr.hostAddress.orEmpty()
-                        if (ip.isNotEmpty()) {
-                            candidates.add(ip)
-                        }
-                    }
-                }
-            }
-        }
-        return candidates.firstOrNull { it.startsWith("192.168.") }
-            ?: candidates.firstOrNull { it.startsWith("10.") }
-            ?: candidates.firstOrNull { it.startsWith("172.") }
-            ?: candidates.firstOrNull().orEmpty()
-    }
+    fun resolveLanIpv4(): String = LanNetworkUtils.resolveLanIpv4()
 }

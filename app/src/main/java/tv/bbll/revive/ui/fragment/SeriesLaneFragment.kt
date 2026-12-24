@@ -33,6 +33,7 @@ import tv.bbll.revive.network.response.GetLaneWrapper
 import tv.bbll.revive.network.response.GetTimeLineWrapper
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.view.RefreshSpinnerOverlay
+import tv.bbll.revive.util.ImageUrlUtils
 import org.koin.android.ext.android.inject
 import java.util.regex.Pattern
 
@@ -576,17 +577,10 @@ class SeriesLaneFragment : Fragment() {
                 holder.badge.visibility = View.GONE
             }
 
-            val normUrl = when {
-                item.coverUrl.startsWith("//") -> "https:${item.coverUrl}"
-                item.coverUrl.startsWith("http://") -> item.coverUrl.replaceFirst("http://", "https://")
-                else -> item.coverUrl
-            }
-            val finalUrl = if (normUrl.contains("hdslb.com") && !normUrl.contains("@")) {
-                "${normUrl}@360w_480h_1c.webp"
-            } else normUrl
+            val thumb = ImageUrlUtils.posterThumb(holder.image.context, item.coverUrl)
             Glide.with(holder.image.context)
-                .load(finalUrl)
-                .override(360, 480)
+                .load(thumb.url)
+                .override(thumb.width, thumb.height)
                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 .placeholder(R.drawable.video_placeholder_bg)
                 .error(R.drawable.video_placeholder_bg)

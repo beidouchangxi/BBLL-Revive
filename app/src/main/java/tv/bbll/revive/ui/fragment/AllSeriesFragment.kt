@@ -34,6 +34,7 @@ import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.network.response.GetAllSeriesWrapper
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.view.RefreshSpinnerOverlay
+import tv.bbll.revive.util.ImageUrlUtils
 import tv.bbll.revive.util.PrefUtil
 import org.koin.android.ext.android.inject
 
@@ -634,19 +635,10 @@ class AllSeriesFragment : Fragment() {
                 holder.badge.visibility = View.GONE
             }
 
-            val rawCover = item.cover.orEmpty()
-            val normUrl = when {
-                rawCover.startsWith("//") -> "https:$rawCover"
-                rawCover.startsWith("http://") -> rawCover.replaceFirst("http://", "https://")
-                else -> rawCover
-            }
-            val finalUrl = if (normUrl.contains("hdslb.com") && !normUrl.contains("@")) {
-                "${normUrl}@360w_480h_1c.webp"
-            } else normUrl
-
+            val thumb = ImageUrlUtils.posterThumb(holder.image.context, item.cover)
             Glide.with(holder.image.context)
-                .load(finalUrl)
-                .override(360, 480)
+                .load(thumb.url)
+                .override(thumb.width, thumb.height)
                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 .placeholder(R.drawable.video_placeholder_bg)
                 .error(R.drawable.video_placeholder_bg)

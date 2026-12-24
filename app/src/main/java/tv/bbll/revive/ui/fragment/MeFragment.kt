@@ -84,6 +84,10 @@ class MeFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         }
         viewPager.offscreenPageLimit = 2
         tabLayout.setupWithViewPager(viewPager)
+        val initialTab = arguments?.getInt(ARG_INITIAL_TAB, 0) ?: 0
+        if (initialTab in tabs.indices) {
+            viewPager.currentItem = initialTab
+        }
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab?) {}
             override fun onTabUnselected(tab: TabLayout.Tab?) {}
@@ -96,5 +100,13 @@ class MeFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
     override fun refreshCurrentPage() {
         if (!isAdded || !::viewPager.isInitialized) return
         registeredFragments.get(viewPager.currentItem)?.refresh()
+    }
+
+    companion object {
+        private const val ARG_INITIAL_TAB = "initial_tab"
+
+        fun newInstance(initialTab: Int = 0): MeFragment = MeFragment().apply {
+            arguments = Bundle().apply { putInt(ARG_INITIAL_TAB, initialTab) }
+        }
     }
 }

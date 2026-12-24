@@ -11,7 +11,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import tv.bbll.revive.R
-import tv.bbll.revive.util.PrefUtil
+import tv.bbll.revive.util.ImageUrlUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -90,24 +90,10 @@ class VideoGridAdapter(
         holder.danmakuCount.text = item.danmakuText
         holder.duration.text = item.durationText
 
-        val normalizedUrl = when {
-            item.coverUrl.startsWith("//") -> "https:${item.coverUrl}"
-            item.coverUrl.startsWith("http://") -> item.coverUrl.replaceFirst("http://", "https://")
-            else -> item.coverUrl
-        }
-        val qualityLevel = PrefUtil.getInt(holder.image.context, "imageQualityLevel", 1)
-        val (targetW, targetH, finalUrl) = if (normalizedUrl.contains("hdslb.com") && !normalizedUrl.contains("@")) {
-            when (qualityLevel) {
-                0 -> Triple(384, 240, "${normalizedUrl}@384w_240h_1c.webp")
-                1 -> Triple(672, 378, "${normalizedUrl}@672w_378h_1c.webp")
-                else -> Triple(960, 540, normalizedUrl)
-            }
-        } else {
-            Triple(672, 378, normalizedUrl)
-        }
+        val thumb = ImageUrlUtils.videoThumb(holder.image.context, item.coverUrl)
         Glide.with(holder.image.context)
-            .load(finalUrl)
-            .override(targetW, targetH)
+            .load(thumb.url)
+            .override(thumb.width, thumb.height)
             .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
             .placeholder(R.drawable.video_placeholder_bg)
             .error(R.drawable.video_placeholder_bg)

@@ -5,9 +5,16 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import tv.bbll.revive.AppState
 import tv.bbll.revive.R
+import tv.bbll.revive.data.prefs.AppPreferences
 import tv.bbll.revive.cast.CastDebugLog
 import tv.bbll.revive.cast.CastManager
 import tv.bbll.revive.cast.CastPlayRequest
@@ -39,6 +46,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
 
     private val networkManager: NetworkManager by inject()
     private val appState: AppState by inject()
+    private val appPrefs: AppPreferences by inject()
     private val castManager: CastManager by inject()
 
     private lateinit var tabBarView: TabBarView
@@ -58,6 +66,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
         mainBackgroundImage = findViewById(R.id.mainBackgroundImage)
         rootLayout = mainBackgroundImage.parent as View
         applyTheme()
+        applyFullScreenMode()
 
         tabBarView.updateAvatar(appState.avatar)
         tabBarView.onTabSelected = { tab -> handleTabSelection(tab) }
@@ -70,10 +79,12 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
         }
 
         if (savedInstanceState == null) {
-            tabBarView.selectTab(TabBarView.Tab.HOME)
-            showMainFragment(HomeFragment())
+            openConfiguredStartPage()
         }
 
+        lifecycleScope.launch(Dispatchers.IO) {
+            appPrefs.enforceCacheLimit(cacheDir)
+        }
         initSession()
         castManager.attachBridge(this)
         castManager.startIfEnabled()
@@ -86,7 +97,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     fun applyTheme() {
-        val theme = PrefUtil.getString(this, "appTheme", "粉红")
+        val theme = appPrefs.appTheme
         if (theme == "黑色") {
             mainBackgroundImage.visibility = View.GONE
             rootLayout.setBackgroundColor(android.graphics.Color.BLACK)
@@ -94,6 +105,80 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
         } else {
             mainBackgroundImage.visibility = View.VISIBLE
             rootLayout.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        }
+    }
+
+    fun applyFullScreenMode() {
+        val enabled = appPrefs.fullScreenMode
+        WindowCompat.setDecorFitsSystemWindows(window, !enabled)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (enabled) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun openConfiguredStartPage() {
+        val hasCachedUser = appState.userMid > 0L
+        when (appPrefs.startPage) {
+            "热门" -> {
+                activeTab = TabBarView.Tab.HOME
+                tabBarView.selectTab(TabBarView.Tab.HOME)
+                showMainFragment(HomeFragment.newInstance(1))
+            }
+            "番剧" -> {
+                activeTab = TabBarView.Tab.HOME
+                tabBarView.selectTab(TabBarView.Tab.HOME)
+                showMainFragment(HomeFragment.newInstance(2))
+            }
+            "影视" -> {
+                activeTab = TabBarView.Tab.HOME
+                tabBarView.selectTab(TabBarView.Tab.HOME)
+                showMainFragment(HomeFragment.newInstance(3))
+            }
+            "分区" -> {
+                activeTab = TabBarView.Tab.CATEGORY
+                tabBarView.selectTab(TabBarView.Tab.CATEGORY)
+                showMainFragment(CategoryFragment())
+            }
+            "动态" -> {
+                activeTab = TabBarView.Tab.DYNAMIC
+                tabBarView.selectTab(TabBarView.Tab.DYNAMIC)
+                if (hasCachedUser) {
+                    showMainFragment(DynamicFragment())
+                } else {
+                    pendingTabAfterLogin = TabBarView.Tab.DYNAMIC
+                    showMainFragment(SignInFragment())
+                }
+            }
+            "历史" -> {
+                activeTab = TabBarView.Tab.ME
+                tabBarView.selectTab(TabBarView.Tab.ME)
+                if (hasCachedUser) {
+                    showMainFragment(MeFragment.newInstance(0))
+                } else {
+                    pendingTabAfterLogin = TabBarView.Tab.ME
+                    showMainFragment(SignInFragment())
+                }
+            }
+            "稍后观看" -> {
+                activeTab = TabBarView.Tab.ME
+                tabBarView.selectTab(TabBarView.Tab.ME)
+                if (hasCachedUser) {
+                    showMainFragment(MeFragment.newInstance(4))
+                } else {
+                    pendingTabAfterLogin = TabBarView.Tab.ME
+                    showMainFragment(SignInFragment())
+                }
+            }
+            else -> {
+                activeTab = TabBarView.Tab.HOME
+                tabBarView.selectTab(TabBarView.Tab.HOME)
+                showMainFragment(HomeFragment.newInstance(0))
+            }
         }
     }
 

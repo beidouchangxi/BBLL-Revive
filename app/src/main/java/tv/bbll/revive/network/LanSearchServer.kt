@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import tv.bbll.revive.R
+import tv.bbll.revive.util.LanNetworkUtils
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -196,22 +197,6 @@ class LanSearchServer(
     }
 
     companion object {
-        fun getLanIpAddress(): String? {
-            return runCatching {
-                val candidates = mutableListOf<String>()
-                val ifaces = NetworkInterface.getNetworkInterfaces() ?: return null
-                for (iface in ifaces.toList()) {
-                    if (!iface.isUp || iface.isLoopback) continue
-                    for (addr in iface.inetAddresses.toList()) {
-                        if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
-                            addr.hostAddress?.let { candidates.add(it) }
-                        }
-                    }
-                }
-                candidates.firstOrNull {
-                    it.startsWith("192.168.") || it.startsWith("172.") || it.startsWith("10.")
-                } ?: candidates.firstOrNull()
-            }.getOrNull()
-        }
+        fun getLanIpAddress(): String? = LanNetworkUtils.resolveLanIpv4().ifEmpty { null }
     }
 }

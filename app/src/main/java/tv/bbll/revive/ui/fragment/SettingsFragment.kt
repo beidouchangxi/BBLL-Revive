@@ -269,7 +269,9 @@ class SettingsFragment : Fragment() {
                     }
                 },
                 SettingRow("以全屏模式运行", onOff(PrefUtil.getBoolean(ctx, "fullScreenMode", true))) { pos ->
-                    showBooleanOptionDialog("以全屏模式运行", "fullScreenMode", true, pos)
+                    showBooleanOptionDialog("以全屏模式运行", "fullScreenMode", true, pos) {
+                        (activity as? MainActivity)?.applyFullScreenMode()
+                    }
                 },
                 SettingRow(
                     "哔哩必连投屏",
