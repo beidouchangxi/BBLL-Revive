@@ -242,6 +242,11 @@ class AppUpdater(private val httpClient: OkHttpClient) {
 
         dialog.setContentView(container)
         dialog.show()
+        val dm = ctx.resources.displayMetrics
+        dialog.window?.setLayout(
+            (dm.widthPixels * 0.62f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         downloadBtn.requestFocus()
     }
 

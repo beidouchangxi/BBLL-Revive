@@ -192,6 +192,11 @@ class SettingsFragment : Fragment() {
         container.addView(rv)
         dialog.setContentView(container)
         dialog.show()
+        val dm = resources.displayMetrics
+        dialog.window?.setLayout(
+            (dm.widthPixels * 0.42f).toInt().coerceAtLeast((420f * dp).toInt()),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         rv.scrollToPosition(safeIdx)
         rv.post {
             rv.findViewHolderForAdapterPosition(safeIdx)?.itemView?.requestFocus()
@@ -537,7 +542,8 @@ class SettingsFragment : Fragment() {
 
     private fun showHardwareDetailDialog(detailText: String) {
         val ctx = requireContext()
-        val dp = resources.displayMetrics.density
+        val dm = resources.displayMetrics
+        val dp = dm.density
         val dialog = Dialog(ctx)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -545,33 +551,38 @@ class SettingsFragment : Fragment() {
         val container = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F222252E"))
-                cornerRadius = 14f * dp
-                setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
+                setColor(Color.parseColor("#F51E212B"))
+                cornerRadius = 16f * dp
+                setStroke((1.5f * dp).toInt(), Color.parseColor("#44FFFFFF"))
             }
-            setPadding((24f * dp).toInt(), (20f * dp).toInt(), (24f * dp).toInt(), (20f * dp).toInt())
-            layoutParams = ViewGroup.LayoutParams((600f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setPadding((32f * dp).toInt(), (24f * dp).toInt(), (32f * dp).toInt(), (24f * dp).toInt())
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
 
         val titleTv = TextView(ctx).apply {
             text = "硬件能力检测详情"
-            textSize = 20f
+            textSize = 22f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setPadding(0, 0, 0, (12f * dp).toInt())
+            setPadding(0, 0, 0, (14f * dp).toInt())
         }
         container.addView(titleTv)
 
         val scroll = android.widget.ScrollView(ctx).apply {
+            isFocusable = true
+            isFocusableInTouchMode = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (340f * dp).toInt()
+                (dm.heightPixels * 0.56f).toInt()
             )
             val bodyTv = TextView(ctx).apply {
                 text = detailText
-                textSize = 14f
-                setTextColor(Color.parseColor("#E0E6F0"))
-                setLineSpacing(5f * dp, 1f)
+                textSize = 16f
+                setTextColor(Color.parseColor("#E6ECF5"))
+                setLineSpacing(6f * dp, 1f)
             }
             addView(bodyTv)
         }
@@ -579,7 +590,8 @@ class SettingsFragment : Fragment() {
 
         val closeBtn = TextView(ctx).apply {
             text = "关闭"
-            textSize = 15f
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             isFocusable = true
@@ -588,13 +600,13 @@ class SettingsFragment : Fragment() {
                 setColor(Color.parseColor("#FB7299"))
                 cornerRadius = 8f * dp
             }
-            setPadding((24f * dp).toInt(), (10f * dp).toInt(), (24f * dp).toInt(), (10f * dp).toInt())
+            setPadding((32f * dp).toInt(), (10f * dp).toInt(), (32f * dp).toInt(), (10f * dp).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = Gravity.END
-                topMargin = (14f * dp).toInt()
+                topMargin = (16f * dp).toInt()
             }
             setOnClickListener { dialog.dismiss() }
         }
@@ -602,6 +614,10 @@ class SettingsFragment : Fragment() {
 
         dialog.setContentView(container)
         dialog.show()
+        dialog.window?.setLayout(
+            (dm.widthPixels * 0.72f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         closeBtn.requestFocus()
     }
 
@@ -693,6 +709,11 @@ class SettingsFragment : Fragment() {
 
         dialog.setContentView(container)
         dialog.show()
+        val dm = resources.displayMetrics
+        dialog.window?.setLayout(
+            (dm.widthPixels * 0.48f).toInt().coerceAtLeast((460f * dp).toInt()),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun showCastDebugDialog() {

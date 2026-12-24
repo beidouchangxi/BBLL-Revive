@@ -151,6 +151,10 @@ object CastDebugDialog {
 
         dialog.setContentView(container)
         dialog.show()
+        dialog.window?.setLayout(
+            (dm.widthPixels * 0.78f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         render()
         closeBtn.requestFocus()
     }

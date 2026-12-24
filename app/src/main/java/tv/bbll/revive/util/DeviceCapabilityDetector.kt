@@ -28,10 +28,10 @@ object DeviceCapabilityDetector {
         val decoderName: String
     ) {
         fun shortBadge(): String = when {
-            hasHardware && maxResolution.isNotEmpty() -> "$label(硬解 $maxResolution)"
-            hasHardware -> "$label(硬解)"
-            hasSoftware -> "$label(软解)"
-            else -> "$label(不支持)"
+            hasHardware && maxResolution.isNotEmpty() -> "$label($maxResolution)"
+            hasHardware -> "$label(硬)"
+            hasSoftware -> "$label(软)"
+            else -> "$label(无)"
         }
     }
 

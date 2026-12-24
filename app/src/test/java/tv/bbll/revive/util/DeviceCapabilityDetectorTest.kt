@@ -22,8 +22,8 @@ class DeviceCapabilityDetectorTest {
         val sw = DeviceCapabilityDetector.CodecSupport("AV1", "video/av01", false, true, "", "c2.android.av1.decoder")
         val none = DeviceCapabilityDetector.CodecSupport("AV1", "video/av01", false, false, "", "")
 
-        assertEquals("HEVC(硬解 4K)", hw.shortBadge())
-        assertEquals("AV1(软解)", sw.shortBadge())
-        assertEquals("AV1(不支持)", none.shortBadge())
+        assertEquals("HEVC(4K)", hw.shortBadge())
+        assertEquals("AV1(软)", sw.shortBadge())
+        assertEquals("AV1(无)", none.shortBadge())
     }
 }
