@@ -132,6 +132,18 @@ class VideoPlayerFragment : Fragment() {
     private val handler = Handler(Looper.getMainLooper())
     private var pendingSeekTargetMs: Long = -1L
     private var pendingSeekDeltaSec: Int = 0
+    private var playStartTsSec: Long = System.currentTimeMillis() / 1000L
+    private var initialHistoryReportedForCid: Long = 0L
+    private var lastHeartbeatElapsedMs: Long = 0L
+    private val heartbeatTicker = object : Runnable {
+        override fun run() {
+            val p = exoPlayer
+            if (!isLive && p != null && p.isPlaying) {
+                reportProgress(p.currentPosition / 1000L, force = false)
+            }
+            handler.postDelayed(this, 15_000L)
+        }
+    }
     private val hideSeekHudRunnable = Runnable {
         seekHudOverlay?.hideAnimated()
     }
@@ -142,6 +154,9 @@ class VideoPlayerFragment : Fragment() {
         if (target >= 0L) {
             exoPlayer?.seekTo(target)
             danmakuPlayer?.seekTo(target)
+            if (!isLive) {
+                reportProgress(target / 1000L, force = false)
+            }
         }
         handler.removeCallbacks(hideSeekHudRunnable)
         handler.postDelayed(hideSeekHudRunnable, 350L)
@@ -270,9 +285,17 @@ class VideoPlayerFragment : Fragment() {
                     if (dmEnabled) danmakuPlayer?.start()
                     if (!isLive) {
                         danmakuPlayer?.seekTo(player.currentPosition)
+                        if (currentCid > 0L && initialHistoryReportedForCid != currentCid) {
+                            initialHistoryReportedForCid = currentCid
+                            playStartTsSec = System.currentTimeMillis() / 1000L
+                            reportProgress(player.currentPosition / 1000L, force = true)
+                        }
                     }
                 } else {
                     danmakuPlayer?.pause()
+                    if (!isLive && player.currentPosition > 0L) {
+                        reportProgress(player.currentPosition / 1000L, force = false)
+                    }
                 }
                 refreshCastStateSnapshot()
             }
@@ -280,7 +303,7 @@ class VideoPlayerFragment : Fragment() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 refreshCastStateSnapshot()
                 if (playbackState == Player.STATE_ENDED && !isLive) {
-                    reportProgress(player.duration / 1000L)
+                    reportProgress(player.duration / 1000L, force = true)
                     if (repeatMode == 0 && handleContinuationOnEnded()) {
                         return
                     }
@@ -291,6 +314,7 @@ class VideoPlayerFragment : Fragment() {
             }
         })
         handler.post(bottomBarTicker)
+        handler.postDelayed(heartbeatTicker, 15_000L)
     }
 
     private fun buildDanmakuConfig(speedChanged: Boolean = false): DanmakuConfig {
@@ -339,6 +363,9 @@ class VideoPlayerFragment : Fragment() {
         ctrl.onSeekRequested = { targetMs ->
             exoPlayer?.seekTo(targetMs)
             danmakuPlayer?.seekTo(targetMs)
+            if (!isLive) {
+                reportProgress(targetMs / 1000L, force = false)
+            }
             refreshCastStateSnapshot()
         }
         ctrl.buttonPrevious.setOnClickListener {
@@ -1709,16 +1736,22 @@ class VideoPlayerFragment : Fragment() {
         }
     }
 
-    private fun reportProgress(seconds: Long) {
-        if (!appState.isLogin || currentAid <= 0L || currentCid <= 0L) return
+    private fun reportProgress(seconds: Long, force: Boolean = false) {
+        if (isLive || !appState.isLogin) return
+        if ((currentAid <= 0L && currentBvid.isEmpty()) || currentCid <= 0L) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && now - lastHeartbeatElapsedMs < 2500L) return
+        lastHeartbeatElapsedMs = now
         val vm = VideoModel().apply {
             aid = currentAid
             bvid = currentBvid
             cid = currentCid
+            epid = currentEpId
+            sid = currentSeasonId
             title = currentTitle
         }
-        val durSec = (exoPlayer?.duration ?: 0L) / 1000L
-        networkManager.playHeartbeat(vm, currentCid, seconds, 0, durSec, 0, object : NetResultCallback<BaseResponse<String>> {
+        val posSec = seconds.coerceAtLeast(0L)
+        networkManager.playHeartbeat(vm, appState.userMid, posSec, 0, playStartTsSec, 0, object : NetResultCallback<BaseResponse<String>> {
             override fun onResponse(response: BaseResponse<String>?) {}
             override fun onFailure(th: Throwable?) {}
         })
@@ -1854,8 +1887,8 @@ class VideoPlayerFragment : Fragment() {
         cachedCastState = CastPlaybackState(status = CastPlaybackState.STATUS_STOPPED)
         handler.removeCallbacksAndMessages(null)
         exoPlayer?.let {
-            if (!isLive && it.currentPosition > 5000L) {
-                reportProgress(it.currentPosition / 1000L)
+            if (!isLive && it.currentPosition >= 1000L) {
+                reportProgress(it.currentPosition / 1000L, force = true)
             }
             it.release()
         }
