@@ -14,9 +14,9 @@ object ThemePalette {
     fun isDarkTheme(context: Context): Boolean =
         PrefUtil.getString(context, AppPreferences.KEY_APP_THEME, "粉红") == "黑色"
 
-    /** Focus highlight fill color for TV buttons, option rows, and keyboard keys. */
-    fun focusHighlightColor(context: Context): Int =
-        if (isDarkTheme(context)) Color.parseColor("#FF434A59") else Color.parseColor("#FFFB7299")
+    /** Unified purple focus highlight across all themes so TV remote focus always stands out from active states. */
+    fun focusHighlightColor(@Suppress("UNUSED_PARAMETER") context: Context): Int =
+        Color.parseColor("#FF9575CD")
 
     /** Indeterminate ProgressBar / refresh spinner tint matching the active theme. */
     fun spinnerTintColor(context: Context): Int =

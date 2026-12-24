@@ -102,14 +102,16 @@
     <style name="Theme.Blbl.Pink" parent="@style/Theme.Blbl.NoActionBar">
         <item name="colorAccent">#FFFB7299</item>
         <item name="colorPrimary">#FFFB7299</item>
-        <item name="colorControlHighlight">#66FB7299</item>
+        <item name="colorControlHighlight">#CC9575CD</item>
         <item name="tabBarHighlight">#FFFB7299</item>
+        <item name="fourthBackgroundColor">#FFFB7299</item>
     </style>
     <style name="Theme.Blbl.Dark" parent="@style/Theme.Blbl.NoActionBar">
         <item name="colorAccent">#FFE0E4EC</item>
-        <item name="colorPrimary">#FF2C303A</item>
-        <item name="colorControlHighlight">#4DFFFFFF</item>
-        <item name="tabBarHighlight">#FF434A59</item>
+        <item name="colorPrimary">#FF383D4A</item>
+        <item name="colorControlHighlight">#CC9575CD</item>
+        <item name="tabBarHighlight">#FF383D4A</item>
+        <item name="fourthBackgroundColor">#FF383D4A</item>
     </style>
     <style name="ThemeOverlay.Design.TextInputEditText" parent="" />
     <style name="TopPageTabText" parent="@android:style/TextAppearance.Widget.TabWidget">
