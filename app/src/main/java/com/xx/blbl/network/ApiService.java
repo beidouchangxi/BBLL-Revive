@@ -13,12 +13,10 @@ import com.xx.blbl.model.common.GiveCoinResultModel;
 import com.xx.blbl.model.common.TripleActionResultModel;
 import com.xx.blbl.model.common.ZoneModel;
 import com.xx.blbl.model.favorite.FolderDetailModel;
-import com.xx.blbl.model.interaction.InteractionModel;
 import com.xx.blbl.model.live.LiveAreaCategoryParent;
 import com.xx.blbl.model.live.LivePlayUrlDataModel;
 import com.xx.blbl.model.player.PlayInfoModel;
 import com.xx.blbl.model.player.WatchingTotalNumberModel;
-import com.xx.blbl.model.proto.Dm;
 import com.xx.blbl.model.search.SearchAllResponseData;
 import com.xx.blbl.model.series.CheckUserSeriesResult;
 import com.xx.blbl.model.series.EpisodesDetailModel;
@@ -128,9 +126,6 @@ public interface ApiService {
     @GET("x/web-interface/popular")
     Call<BaseResponse<ListDataModel<VideoModel>>> getHotList(@Query("pn") int i4, @Query("ps") int i7);
 
-    @GET("x/stein/edgeinfo_v2")
-    Call<BaseResponse<InteractionModel>> getInteractionVideoInfo(@Query("aid") Long l7, @Query("bvid") String str, @Query("graph_version") String str2, @Query("edge_id") long j7);
-
     @GET("x/v2/history/toview")
     Call<BaseResponse<LaterWatchWrapper>> getLaterWatch();
 
@@ -202,12 +197,6 @@ public interface ApiService {
 
     @GET("x/web-interface/web/channel/featured/list")
     Call<BaseResponse<GetVideoByChannelWrapper>> getVideoByNewChannel(@Query("channel_id") long j7, @Query("filter_type") int i4, @Query("offset") String str, @Query("page_size") int i7);
-
-    @GET("x/v2/dm/web/seg.so")
-    Call<Dm.DmSegMobileReply> getVideoComment(@Query("type") int i4, @Query("oid") long j7, @Query("pid") long j8, @Query("segment_index") int i7);
-
-    @GET("x/v2/dm/web/seg.so")
-    Call<Dm.DmSegMobileReply> getVideoCommentWbi(@QueryMap Map<String, String> map);
 
     @GET("x/web-interface/view/detail")
     Call<BaseResponse<VideoDetailModel>> getVideoDetail(@Query("aid") Long l7, @Query("bvid") String str);

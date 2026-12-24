@@ -79,13 +79,8 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.0")
     implementation("androidx.cardview:cardview:1.0.0")
     implementation("androidx.viewpager2:viewpager2:1.0.0")
-    implementation("androidx.preference:preference-ktx:1.2.1")
-    implementation("androidx.datastore:datastore-preferences:1.0.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.5")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.5")
-    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.5")
-    implementation("androidx.lifecycle:lifecycle-process:2.8.5")
-    implementation("androidx.media:media:1.7.0")
     implementation("androidx.multidex:multidex:2.0.1")
 
     // Coroutines
@@ -105,17 +100,11 @@ dependencies {
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.retrofit2:converter-scalars:2.11.0")
-    implementation("com.squareup.retrofit2:converter-protobuf:2.11.0") {
-        exclude(group = "com.google.protobuf", module = "protobuf-java")
-    }
     implementation("com.google.code.gson:gson:2.11.0")
-    implementation("com.google.protobuf:protobuf-javalite:3.25.3")
-    implementation("com.google.protobuf:protobuf-kotlin-lite:3.25.3")
     implementation("com.github.franmontiel:PersistentCookieJar:v1.0.1")
 
-    // DI, EventBus, Image Loading, QR Code
+    // DI, Image Loading, QR Code
     implementation("io.insert-koin:koin-android:3.5.6")
-    implementation("org.greenrobot:eventbus:3.3.1")
     implementation("com.github.bumptech.glide:glide:4.16.0")
     implementation("com.google.zxing:core:3.5.3")
 

@@ -9,6 +9,5 @@
     </androidx.media3.ui.AspectRatioFrameLayout>
     <com.kuaishou.akdanmaku.ui.DanmakuView android:layout_gravity="top" android:id="@id/dmk_view" android:layout_width="match_parent" android:layout_height="match_parent" />
     <View android:id="@id/exo_controller_placeholder" android:layout_width="match_parent" android:layout_height="match_parent" />
-    <com.xx.blbl.ui.view.youtubeTapView.youtube.YouTubeOverlay android:id="@id/view_youtube_overlay" android:visibility="gone" android:layout_width="match_parent" android:layout_height="match_parent" />
     <com.xx.blbl.ui.view.exoplayer.MyPlayerSettingView android:id="@id/setting_view" android:visibility="gone" android:layout_width="match_parent" android:layout_height="match_parent" />
 </merge>

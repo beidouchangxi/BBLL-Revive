@@ -38,5 +38,4 @@
             <androidx.appcompat.widget.AppCompatTextView android:textSize="@dimen/px24" android:textStyle="bold" android:textColor="@color/white" android:gravity="center" android:id="@id/button_comment_next_page" android:background="@drawable/cell_background" android:focusable="true" android:clickable="true" android:layout_width="@dimen/px150" android:layout_height="@dimen/px55" android:text="下一页" />
         </androidx.appcompat.widget.LinearLayoutCompat>
     </androidx.appcompat.widget.LinearLayoutCompat>
-    <com.xx.blbl.ui.view.interaction.InteractionVideoHandleView android:id="@id/interaction_view" android:visibility="gone" android:layout_width="match_parent" android:layout_height="match_parent" />
 </FrameLayout>

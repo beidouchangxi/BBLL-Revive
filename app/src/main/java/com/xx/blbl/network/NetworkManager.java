@@ -6,7 +6,6 @@ import com.franmontiel.persistentcookiejar.cache.SetCookieCache;
 import com.franmontiel.persistentcookiejar.persistence.SharedPrefsCookiePersistor;
 import com.google.gson.Gson;
 import com.kuaishou.akdanmaku.data.DanmakuItemData;
-import com.kuaishou.akdanmaku.ecs.component.filter.DanmakuFilters;
 import com.xx.blbl.AppController;
 import com.xx.blbl.model.WbiImage;
 import com.xx.blbl.model.common.CheckFavoriteModel;
@@ -16,12 +15,10 @@ import com.xx.blbl.model.common.GiveCoinResultModel;
 import com.xx.blbl.model.common.TripleActionResultModel;
 import com.xx.blbl.model.common.ZoneModel;
 import com.xx.blbl.model.favorite.FolderDetailModel;
-import com.xx.blbl.model.interaction.InteractionModel;
 import com.xx.blbl.model.live.LiveAreaCategoryParent;
 import com.xx.blbl.model.live.LivePlayUrlDataModel;
 import com.xx.blbl.model.player.PlayInfoModel;
 import com.xx.blbl.model.player.WatchingTotalNumberModel;
-import com.xx.blbl.model.proto.Dm;
 import com.xx.blbl.model.search.SearchAllResponseData;
 import com.xx.blbl.model.search.SearchType;
 import com.xx.blbl.model.series.AllSeriesFilterModel;
@@ -77,7 +74,6 @@ import retrofit2.Callback;
 import retrofit2.Response;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
-import retrofit2.converter.protobuf.ProtoConverterFactory;
 import retrofit2.converter.scalars.ScalarsConverterFactory;
 
 public final class NetworkManager {
@@ -180,7 +176,6 @@ public final class NetworkManager {
             .baseUrl(API_BASE)
             .client(client)
             .addConverterFactory(ScalarsConverterFactory.create())
-            .addConverterFactory(ProtoConverterFactory.create())
             .addConverterFactory(GsonConverterFactory.create(this.gson))
             .build();
         this.netService = retrofit.create(ApiService.class);
@@ -269,7 +264,7 @@ public final class NetworkManager {
         });
     }
 
-    public final void checkSeriesUserState(@retrofit2.http.Query("season_id") Long l7, @retrofit2.http.Query("ep_id") Long l8, final NetResultCallback<Base2Response<CheckUserSeriesResult>> callback) {
+    public final void checkSeriesUserState(Long l7, Long l8, final NetResultCallback<Base2Response<CheckUserSeriesResult>> callback) {
         Intrinsics.checkNotNullParameter(callback, "callback");
         this.netService.checkSeriesUserStat(l7, l8, System.currentTimeMillis()).enqueue(new Callback<Base2Response<CheckUserSeriesResult>>() { // from class: com.xx.blbl.network.NetworkManager.checkSeriesUserState.1
             @Override // retrofit2.Callback
@@ -765,26 +760,6 @@ public final class NetworkManager {
         });
     }
 
-    public final void getInteractionVideoInfo(Long l7, String str, String graph_version, long j7, final NetResultCallback<BaseResponse<InteractionModel>> callback) {
-        Intrinsics.checkNotNullParameter(graph_version, "graph_version");
-        Intrinsics.checkNotNullParameter(callback, "callback");
-        this.netService.getInteractionVideoInfo(l7, str, graph_version, j7).enqueue(new Callback<BaseResponse<InteractionModel>>() { // from class: com.xx.blbl.network.NetworkManager.getInteractionVideoInfo.1
-            @Override // retrofit2.Callback
-            public void onFailure(Call<BaseResponse<InteractionModel>> call, Throwable t7) {
-                Intrinsics.checkNotNullParameter(call, "call");
-                Intrinsics.checkNotNullParameter(t7, "t");
-                callback.onFailure(t7);
-            }
-
-            @Override // retrofit2.Callback
-            public void onResponse(Call<BaseResponse<InteractionModel>> call, Response<BaseResponse<InteractionModel>> response) {
-                Intrinsics.checkNotNullParameter(call, "call");
-                Intrinsics.checkNotNullParameter(response, "response");
-                callback.onResponse((BaseResponse<InteractionModel>) response.body());
-            }
-        });
-    }
-
     public final void getLane(int i4, int i7, long j7, NetResultCallback<BaseResponse<GetLaneWrapper>> callback) {
         Intrinsics.checkNotNullParameter(callback, "callback");
         if (i4 == 2) {
@@ -1252,49 +1227,6 @@ public final class NetworkManager {
         });
     }
 
-    public final void getVideoComment(long j7, long j8, int i4, final NetResultCallback<Dm.DmSegMobileReply> callback) {
-        Intrinsics.checkNotNullParameter(callback, "callback");
-        this.netService.getVideoComment(1, j7, j8, i4).enqueue(new Callback<Dm.DmSegMobileReply>() { // from class: com.xx.blbl.network.NetworkManager.getVideoComment.1
-            @Override // retrofit2.Callback
-            public void onFailure(Call<Dm.DmSegMobileReply> call, Throwable t7) {
-                Intrinsics.checkNotNullParameter(call, "call");
-                Intrinsics.checkNotNullParameter(t7, "t");
-                callback.onFailure(t7);
-            }
-
-            @Override // retrofit2.Callback
-            public void onResponse(Call<Dm.DmSegMobileReply> call, Response<Dm.DmSegMobileReply> response) {
-                Intrinsics.checkNotNullParameter(call, "call");
-                Intrinsics.checkNotNullParameter(response, "response");
-                callback.onResponse((Dm.DmSegMobileReply) response.body());
-            }
-        });
-    }
-
-    public final void getVideoCommentWbi(long j7, long j8, int i4, final NetResultCallback<Dm.DmSegMobileReply> callback) {
-        Intrinsics.checkNotNullParameter(callback, "callback");
-        HashMap<String, String> map = new HashMap<>();
-        map.put("type", "1");
-        map.put("oid", String.valueOf(j7));
-        map.put("pid", String.valueOf(j8));
-        map.put("segment_index", String.valueOf(i4));
-        this.netService.getVideoCommentWbi(this.wbiGenerator.generatorWbi(map, this.wbiImageKey, this.wbiSubKey)).enqueue(new Callback<Dm.DmSegMobileReply>() { // from class: com.xx.blbl.network.NetworkManager.getVideoCommentWbi.1
-            @Override // retrofit2.Callback
-            public void onFailure(Call<Dm.DmSegMobileReply> call, Throwable t7) {
-                Intrinsics.checkNotNullParameter(call, "call");
-                Intrinsics.checkNotNullParameter(t7, "t");
-                callback.onFailure(t7);
-            }
-
-            @Override // retrofit2.Callback
-            public void onResponse(Call<Dm.DmSegMobileReply> call, Response<Dm.DmSegMobileReply> response) {
-                Intrinsics.checkNotNullParameter(call, "call");
-                Intrinsics.checkNotNullParameter(response, "response");
-                callback.onResponse((Dm.DmSegMobileReply) response.body());
-            }
-        });
-    }
-
     public final void getVideoDetail(Long l7, String str, final NetResultCallback<BaseResponse<VideoDetailModel>> callback) {
         Intrinsics.checkNotNullParameter(callback, "callback");
         if (TextUtils.isEmpty(str)) {
@@ -1319,7 +1251,7 @@ public final class NetworkManager {
         });
     }
 
-    public final void getVideoEpisodes(@retrofit2.http.Query("season_id") Long l7, @retrofit2.http.Query("ep_id") Long l8, final NetResultCallback<Base2Response<EpisodesDetailModel>> callback) {
+    public final void getVideoEpisodes(Long l7, Long l8, final NetResultCallback<Base2Response<EpisodesDetailModel>> callback) {
         Intrinsics.checkNotNullParameter(callback, "callback");
         this.netService.getVideoEpisodes(l7, l8).enqueue(new Callback<Base2Response<EpisodesDetailModel>>() { // from class: com.xx.blbl.network.NetworkManager.getVideoEpisodes.1
             @Override // retrofit2.Callback

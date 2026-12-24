@@ -1,8 +1,6 @@
 package com.xx.blbl
 
-import com.xx.blbl.util.DiskCache
 import com.xx.blbl.util.PrefUtil
-import java.io.File
 
 /**
  * Global application state and cached user profile/preferences (restored from p020c5.d).
@@ -20,14 +18,12 @@ class AppState {
     @JvmField var screenWidth: Int = 1920
     @JvmField var screenHeight: Int = 1080
     @JvmField var continuationPlayType: Int = 0
-    @JvmField val diskCache: DiskCache
     @JvmField var imageQualityLevel: Int = 1
     @JvmField var showVideoDetail: Boolean = false
     @JvmField var simpleKeyPress: Boolean = false
 
     init {
         val app = AppController.instance
-        diskCache = DiskCache.get(File(app.cacheDir, "BBLLCache"))
         avatar = PrefUtil.getString(app, "avatar")
         nickname = PrefUtil.getString(app, "nickname")
         userMid = PrefUtil.getLong(app, "user_mid", 0L)

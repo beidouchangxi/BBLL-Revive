@@ -17,7 +17,6 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.SubtitleView
 import com.kuaishou.akdanmaku.ui.DanmakuView
 import com.xx.blbl.R
-import com.xx.blbl.ui.view.youtubeTapView.youtube.YouTubeOverlay
 
 @OptIn(UnstableApi::class)
 class MyPlayerView @JvmOverloads constructor(
@@ -38,7 +37,6 @@ class MyPlayerView @JvmOverloads constructor(
     val errorMessageView: TextView
     val danmakuView: DanmakuView
     val controller: MyPlayerControlView
-    val youtubeOverlay: YouTubeOverlay
     val settingView: MyPlayerSettingView
 
     var player: Player? = null
@@ -84,7 +82,6 @@ class MyPlayerView @JvmOverloads constructor(
         bufferingView = findViewById(R.id.exo_buffering)
         errorMessageView = findViewById(R.id.exo_error_message)
         danmakuView = findViewById(R.id.dmk_view)
-        youtubeOverlay = findViewById(R.id.view_youtube_overlay)
         settingView = findViewById(R.id.setting_view)
 
         surfaceView = SurfaceView(context).apply {

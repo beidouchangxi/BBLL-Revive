@@ -225,7 +225,6 @@ class SettingsFragment : Fragment() {
                 SettingRow("清除缓存", formatSize(dirSize(ctx.cacheDir))) { pos ->
                     showOptionDialog("清除缓存", listOf("确认清除缓存", "取消"), 0) { idx ->
                         if (idx == 0) {
-                            appState.diskCache.clear()
                             deleteChildren(ctx.cacheDir)
                             Toast.makeText(ctx, "缓存已清理", Toast.LENGTH_SHORT).show()
                             refreshRow(pos)
