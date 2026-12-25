@@ -14,8 +14,6 @@ import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -27,16 +25,10 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.bumptech.glide.Glide
-import com.bumptech.glide.request.RequestOptions
-import com.kuaishou.akdanmaku.DanmakuConfig
-import com.kuaishou.akdanmaku.data.DanmakuItemData
-import com.kuaishou.akdanmaku.render.SimpleRenderer
-import com.kuaishou.akdanmaku.ui.DanmakuPlayer
 import tv.bbll.revive.AppState
 import tv.bbll.revive.R
 import tv.bbll.revive.cast.CastPlaybackState
 import tv.bbll.revive.data.prefs.AppPreferences
-import tv.bbll.revive.model.dm.DmModel
 import tv.bbll.revive.model.live.LivePlayUrlDataModel
 import tv.bbll.revive.model.player.DashMediaModel
 import tv.bbll.revive.model.player.PlayInfoModel
@@ -47,17 +39,13 @@ import tv.bbll.revive.model.video.detail.VideoDetailModel
 import tv.bbll.revive.model.video.quality.FnvalGenerator
 import tv.bbll.revive.model.video.quality.VideoQuality
 import tv.bbll.revive.network.BiliExtApi
-import tv.bbll.revive.network.DanmakuSegDecoder
 import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
-import tv.bbll.revive.network.chat.WebSocketEcho
 import tv.bbll.revive.network.response.BaseResponse
-import tv.bbll.revive.network.response.ChatRoomWrapper
 import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
 import tv.bbll.revive.ui.dialog.OwnerVideosDialog
 import tv.bbll.revive.ui.dialog.VideoActionDialog
-import tv.bbll.revive.ui.view.exoplayer.MyPlayerSettingView
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerView
 import tv.bbll.revive.util.ImageUrlUtils
 import org.koin.android.ext.android.inject
@@ -79,18 +67,13 @@ class VideoPlayerFragment : Fragment() {
     private lateinit var bottomProgressBar: ProgressBar
 
     private var exoPlayer: ExoPlayer? = null
-    private var danmakuPlayer: DanmakuPlayer? = null
-    private var currentDmConfig: DanmakuConfig? = null
-    private var liveWebSocket: WebSocketEcho? = null
+    private var danmakuController: PlayerDanmakuController? = null
+    private var settingsMenuController: PlayerSettingsMenuController? = null
     private var highEnergyBarController: HighEnergyBarController? = null
     private var skipClipController: SkipClipController? = null
     private var subtitleController: SubtitleController? = null
     private var commentsController: PlayerCommentsController? = null
     private var seekHudOverlay: SeekHudOverlay? = null
-    private var danmakuLoadJob: Job? = null
-    private var rawSegDanmakus: List<DanmakuSegDecoder.SegDanmakuElem> = emptyList()
-    private var rawXmlDanmakus: List<DanmakuItemData> = emptyList()
-    private var hasVodDanmaku: Boolean = false
     private var currentPgcDetail: EpisodesDetailModel? = null
 
     private var currentBvid: String = ""
@@ -113,16 +96,11 @@ class VideoPlayerFragment : Fragment() {
     private var isLive: Boolean = false
     private var liveRoomId: Long = 0L
     private var liveQuality: Int = 10000
-    private val liveDmSeq = java.util.concurrent.atomic.AtomicLong(1L)
-    private var wsReceivedDmCount: Int = 0
-    private val seenLiveDmKeys = LinkedHashSet<String>()
-    private var liveFallbackPollRunnable: Runnable? = null
 
     private var currentPlayInfo: PlayInfoModel? = null
     private var selectedQuality: Int = 80 // 1080P default
     private var selectedSpeed: Float = 1.0f
     private var selectedScreenRatio: String = "自适应"
-    private var dmEnabled: Boolean = true
     private var repeatMode: Int = 0 // 0=order, 1=loop one, 2=stop after play
     @Volatile
     private var cachedCastState: CastPlaybackState = CastPlaybackState(status = CastPlaybackState.STATUS_LOADING)
@@ -151,7 +129,7 @@ class VideoPlayerFragment : Fragment() {
         pendingSeekDeltaSec = 0
         if (target >= 0L) {
             exoPlayer?.seekTo(target)
-            danmakuPlayer?.seekTo(target)
+            danmakuController?.seekTo(target)
             if (!isLive) {
                 reportProgress(target / 1000L, force = false)
             }
@@ -197,7 +175,6 @@ class VideoPlayerFragment : Fragment() {
         bottomProgressBar.visibility = if (appPrefs.showBottomProgressBar) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.text_clock)?.visibility =
             if (appPrefs.showClockInPlayer) View.VISIBLE else View.GONE
-        dmEnabled = appPrefs.dmSwitch
         selectedQuality = appPrefs.defaultQuality
         selectedSpeed = appPrefs.defaultPlaySpeed
         repeatMode = if (appPrefs.continuationPlayType == AppPreferences.CONTINUATION_NONE) 2 else 0
@@ -224,6 +201,7 @@ class VideoPlayerFragment : Fragment() {
 
         initPlayer()
         initDanmaku()
+        initSettingsMenu()
         initControls()
         highEnergyBarController = HighEnergyBarController(
             curveView = playerView.controller.highEnergyProgress,
@@ -236,7 +214,7 @@ class VideoPlayerFragment : Fragment() {
                 isEnabledProvider = { appPrefs.skipIntroOutro },
                 onSkipSeek = { targetMs ->
                     exoPlayer?.seekTo(targetMs)
-                    danmakuPlayer?.seekTo(targetMs)
+                    danmakuController?.seekTo(targetMs)
                 }
             )
             seekHudOverlay = SeekHudOverlay(root)
@@ -284,7 +262,7 @@ class VideoPlayerFragment : Fragment() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
-                    syncDanmakuPlaybackState(seekToPlayer = true)
+                    danmakuController?.syncPlaybackState(seekToPlayer = true)
                     if (!isLive) {
                         if (currentCid > 0L && initialHistoryReportedForCid != currentCid) {
                             initialHistoryReportedForCid = currentCid
@@ -293,7 +271,7 @@ class VideoPlayerFragment : Fragment() {
                         }
                     }
                 } else {
-                    danmakuPlayer?.pause()
+                    danmakuController?.pause()
                     if (!isLive && player.currentPosition > 0L) {
                         reportProgress(player.currentPosition / 1000L, force = false)
                     }
@@ -318,67 +296,93 @@ class VideoPlayerFragment : Fragment() {
         handler.postDelayed(heartbeatTicker, 15_000L)
     }
 
-    private fun buildDanmakuConfig(speedChanged: Boolean = false): DanmakuConfig {
-        val fontSize = appPrefs.dmFontSize
-        val scale = AppPreferences.dmFontSizeToScale(fontSize)
-        val alpha = appPrefs.dmAlpha
-        val area = appPrefs.dmScreenArea
-        val speed = appPrefs.dmSpeed
-        val durationMs = AppPreferences.dmSpeedToDurationMs(speed)
-        val existing = currentDmConfig
-        val rollingMs = when {
-            existing != null && !speedChanged -> existing.rollingDurationMs
-            playerView.danmakuView.width > 0 -> {
-                ((playerView.danmakuView.width / 682f) * durationMs).toLong().coerceIn(3000L, 9000L)
-            }
-            else -> durationMs
-        }
-        val next = (existing ?: DanmakuConfig()).copy(
-            visibility = dmEnabled,
-            textSizeScale = scale,
-            alpha = alpha,
-            screenPart = AppPreferences.dmAreaToScreenPart(area),
-            durationMs = durationMs,
-            rollingDurationMs = rollingMs
-        )
-        currentDmConfig = next
-        return next
-    }
-
-    private fun shouldRunDanmaku(): Boolean = dmEnabled && (isLive || hasVodDanmaku)
-
-    private fun syncDanmakuPlaybackState(seekToPlayer: Boolean = false) {
-        val active = shouldRunDanmaku()
-        playerView.danmakuView.visibility = if (active) View.VISIBLE else View.GONE
-        val p = exoPlayer
-        if (active && p?.isPlaying == true) {
-            danmakuPlayer?.start()
-            if (seekToPlayer && !isLive) {
-                danmakuPlayer?.seekTo(p.currentPosition)
-            }
-        } else {
-            danmakuPlayer?.pause()
-        }
-    }
-
-    private fun setDanmakuEnabled(enabled: Boolean, persist: Boolean) {
-        dmEnabled = enabled
-        if (persist) {
-            appPrefs.dmSwitch = enabled
-        }
-        playerView.controller.buttonDmSwitch.setImageResource(
-            if (enabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable
-        )
-        danmakuPlayer?.updateConfig(buildDanmakuConfig())
-        syncDanmakuPlaybackState(seekToPlayer = true)
-    }
-
     private fun initDanmaku() {
-        val dmPlayer = DanmakuPlayer(SimpleRenderer())
-        dmPlayer.bindView(playerView.danmakuView)
-        dmPlayer.updateConfig(buildDanmakuConfig(speedChanged = true))
-        danmakuPlayer = dmPlayer
-        syncDanmakuPlaybackState()
+        danmakuController = PlayerDanmakuController(
+            danmakuView = playerView.danmakuView,
+            scope = viewLifecycleOwner.lifecycleScope,
+            handler = handler,
+            appPrefs = appPrefs,
+            appState = appState,
+            networkManager = networkManager,
+            extApi = extApi,
+            isLive = isLive,
+            isHostAlive = { isAdded },
+            isPlayerPlaying = { exoPlayer?.isPlaying == true },
+            currentPositionMs = { exoPlayer?.currentPosition ?: 0L },
+            onSwitchUiChanged = { enabled ->
+                playerView.controller.buttonDmSwitch.setImageResource(
+                    if (enabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable
+                )
+            }
+        ).also { it.init() }
+    }
+
+    private fun initSettingsMenu() {
+        settingsMenuController = PlayerSettingsMenuController(
+            settingView = playerView.settingView,
+            appPrefs = appPrefs,
+            callbacks = object : PlayerSettingsMenuController.Callbacks {
+                override fun getSelectedQuality(): Int = selectedQuality
+                override fun onQualitySelected(qn: Int) {
+                    selectedQuality = qn
+                    reloadCurrentStreamPreservingPosition()
+                }
+                override fun getLiveQuality(): Int = liveQuality
+                override fun onLiveQualitySelected(qn: Int) {
+                    liveQuality = qn
+                    if (liveRoomId > 0L) loadLiveStream(liveRoomId)
+                }
+                override fun getSelectedSpeed(): Float = selectedSpeed
+                override fun onSpeedSelected(speed: Float) {
+                    selectedSpeed = speed
+                    exoPlayer?.setPlaybackParameters(PlaybackParameters(selectedSpeed))
+                }
+                override fun getSelectedScreenRatio(): String = selectedScreenRatio
+                override fun onScreenRatioSelected(ratio: String) {
+                    selectedScreenRatio = ratio
+                    applyScreenRatio(ratio)
+                }
+                override fun onSubtitleToggled(enabled: Boolean) {
+                    subtitleController?.configure(enabled, appPrefs.subtitleFontSize)
+                    if (enabled) {
+                        subtitleController?.load(
+                            currentAid.takeIf { it > 0L },
+                            currentBvid.takeIf { it.isNotEmpty() },
+                            currentCid
+                        )
+                    }
+                }
+                override fun onCodecOrAudioChanged() {
+                    reloadCurrentStreamPreservingPosition()
+                }
+                override fun isDanmakuEnabled(): Boolean = danmakuController?.isEnabled ?: appPrefs.dmSwitch
+                override fun onDanmakuToggled(enabled: Boolean) {
+                    danmakuController?.setEnabled(enabled, persist = true)
+                }
+                override fun onDanmakuConfigChanged(speedChanged: Boolean) {
+                    danmakuController?.refreshConfig(speedChanged = speedChanged)
+                }
+                override fun onDanmakuFilterChanged() {
+                    danmakuController?.applyFilters()
+                }
+            }
+        )
+    }
+
+    private fun applyScreenRatio(ratio: String) {
+        when (ratio) {
+            "自适应" -> playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            "填充" -> playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            "拉伸" -> playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+            "16:9" -> {
+                playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                playerView.contentFrame.setAspectRatio(16f / 9f)
+            }
+            "4:3" -> {
+                playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                playerView.contentFrame.setAspectRatio(4f / 3f)
+            }
+        }
     }
 
     private fun initControls() {
@@ -391,7 +395,7 @@ class VideoPlayerFragment : Fragment() {
         }
         ctrl.onSeekRequested = { targetMs ->
             exoPlayer?.seekTo(targetMs)
-            danmakuPlayer?.seekTo(targetMs)
+            danmakuController?.seekTo(targetMs)
             if (!isLive) {
                 reportProgress(targetMs / 1000L, force = false)
             }
@@ -405,18 +409,20 @@ class VideoPlayerFragment : Fragment() {
             playAdjacentEpisode(+1, silentIfNone = false)
             ctrl.resetAutoHide()
         }
-        ctrl.buttonDmSwitch.setImageResource(if (dmEnabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable)
+        val initialDm = danmakuController?.isEnabled ?: appPrefs.dmSwitch
+        ctrl.buttonDmSwitch.setImageResource(if (initialDm) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable)
         ctrl.buttonDmSwitch.setOnClickListener {
-            setDanmakuEnabled(!dmEnabled, persist = true)
+            val next = !(danmakuController?.isEnabled ?: appPrefs.dmSwitch)
+            danmakuController?.setEnabled(next, persist = true)
             ctrl.resetAutoHide()
         }
         ctrl.buttonSettings.setOnClickListener {
             ctrl.hide()
-            openPlayerSettings()
+            settingsMenuController?.openMainMenu()
         }
         ctrl.buttonLiveSettings.setOnClickListener {
             ctrl.hide()
-            openLiveQualitySettings()
+            settingsMenuController?.openLiveQualityMenu()
         }
         ctrl.buttonChooseEpisode.setOnClickListener {
             ctrl.hide()
@@ -611,282 +617,6 @@ class VideoPlayerFragment : Fragment() {
         } else {
             preloadRelatedVideos()
         }
-    }
-
-    private fun openLiveQualitySettings() {
-        val qualities = listOf(10000 to "原画", 400 to "蓝光", 250 to "超清", 150 to "高清")
-        val curIdx = qualities.indexOfFirst { it.first == liveQuality }.coerceAtLeast(0)
-        val opts = qualities.map { (qn, label) ->
-            MyPlayerSettingView.Option(
-                title = label,
-                isChecked = (qn == liveQuality)
-            ) {
-                liveQuality = qn
-                playerView.settingView.hide()
-                if (liveRoomId > 0L) {
-                    loadLiveStream(liveRoomId)
-                }
-            }
-        }
-        playerView.settingView.showRootMenu("画质", opts, curIdx)
-    }
-
-    private fun buildMainPlayerSettings(): List<MyPlayerSettingView.Option> {
-        val subtitleOn = appPrefs.defaultSubtitle
-        val codec = appPrefs.videoCodec
-        val audio = appPrefs.defaultAudioQuality
-        val skipIntro = appPrefs.skipIntroOutro
-        return listOf(
-            MyPlayerSettingView.Option(
-                title = "画质",
-                value = AppPreferences.qualityLabel(selectedQuality),
-                iconRes = R.drawable.icon_video_play_count,
-                hasSubmenu = true
-            ) { showQualitySubMenu() },
-            MyPlayerSettingView.Option(
-                title = "播放速度",
-                value = "${selectedSpeed}x",
-                iconRes = R.drawable.exo_styled_controls_speed,
-                hasSubmenu = true
-            ) { showSpeedSubMenu() },
-            MyPlayerSettingView.Option(
-                title = "字幕",
-                value = if (subtitleOn) "开" else "关",
-                iconRes = R.drawable.icon_subtitles,
-                hasSubmenu = true
-            ) { showSubtitleSubMenu() },
-            MyPlayerSettingView.Option(
-                title = "视频编码",
-                value = codec,
-                iconRes = R.drawable.icon_setting,
-                hasSubmenu = true
-            ) { showCodecSubMenu() },
-            MyPlayerSettingView.Option(
-                title = "音轨",
-                value = audio,
-                iconRes = R.drawable.exo_styled_controls_audiotrack,
-                hasSubmenu = true
-            ) { showAudioSubMenu() },
-            MyPlayerSettingView.Option(
-                title = "画面缩放",
-                value = selectedScreenRatio,
-                iconRes = R.drawable.icon_screen_ratio,
-                hasSubmenu = true
-            ) { showScreenRatioSubMenu() },
-            MyPlayerSettingView.Option(
-                title = "弹幕设置",
-                value = "",
-                iconRes = R.drawable.icon_dm_enable,
-                hasSubmenu = true
-            ) { showDanmakuSubMenu(push = true) },
-            MyPlayerSettingView.Option(
-                title = "自动跳过片头片尾",
-                value = if (skipIntro) "已开启" else "已关闭",
-                iconRes = R.drawable.icon_fast_forward,
-                hasSubmenu = true
-            ) { showSkipIntroSubMenu() }
-        )
-    }
-
-    private fun openPlayerSettings(focusIndex: Int = 0) {
-        playerView.settingView.showRootMenu("设置", buildMainPlayerSettings(), focusIndex)
-    }
-
-    private fun showQualitySubMenu() {
-        val qualities = listOf(127, 126, 125, 120, 116, 112, 80, 64, 32)
-        val curIdx = qualities.indexOf(selectedQuality).coerceAtLeast(0)
-        val items = qualities.map { qn ->
-            MyPlayerSettingView.Option(
-                title = AppPreferences.qualityLabel(qn),
-                isChecked = (qn == selectedQuality)
-            ) {
-                selectedQuality = qn
-                appPrefs.defaultQuality = qn
-                playerView.settingView.hide()
-                reloadCurrentStreamPreservingPosition()
-            }
-        }
-        playerView.settingView.pushSubMenu("画质", items, curIdx)
-    }
-
-    private fun showSpeedSubMenu() {
-        val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-        val curIdx = speeds.indexOfFirst { kotlin.math.abs(it - selectedSpeed) < 0.05f }.coerceAtLeast(0)
-        val items = speeds.map { sp ->
-            MyPlayerSettingView.Option(
-                title = "${sp}x",
-                isChecked = kotlin.math.abs(sp - selectedSpeed) < 0.05f
-            ) {
-                selectedSpeed = sp
-                exoPlayer?.setPlaybackParameters(PlaybackParameters(selectedSpeed))
-                openPlayerSettings(focusIndex = 1)
-            }
-        }
-        playerView.settingView.pushSubMenu("播放速度", items, curIdx)
-    }
-
-    private fun showSubtitleSubMenu() {
-        val cur = appPrefs.defaultSubtitle
-        val items = listOf(
-            MyPlayerSettingView.Option(title = "关", isChecked = !cur) {
-                appPrefs.defaultSubtitle = false
-                subtitleController?.configure(false, appPrefs.subtitleFontSize)
-                openPlayerSettings(focusIndex = 2)
-            },
-            MyPlayerSettingView.Option(title = "开", isChecked = cur) {
-                appPrefs.defaultSubtitle = true
-                subtitleController?.configure(true, appPrefs.subtitleFontSize)
-                subtitleController?.load(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
-                openPlayerSettings(focusIndex = 2)
-            }
-        )
-        playerView.settingView.pushSubMenu("字幕", items, if (cur) 1 else 0)
-    }
-
-    private fun showCodecSubMenu() {
-        val codecs = listOf("HEVC", "AVC", "AV1")
-        val cur = appPrefs.videoCodec
-        val curIdx = codecs.indexOf(cur).coerceAtLeast(0)
-        val items = codecs.map { c ->
-            MyPlayerSettingView.Option(title = c, isChecked = (c == cur)) {
-                appPrefs.videoCodec = c
-                playerView.settingView.hide()
-                reloadCurrentStreamPreservingPosition()
-            }
-        }
-        playerView.settingView.pushSubMenu("视频编码", items, curIdx)
-    }
-
-    private fun showAudioSubMenu() {
-        val audios = listOf("Hi-Res", "杜比全景声", "192Kbps", "132Kbps", "64Kbps")
-        val cur = appPrefs.defaultAudioQuality
-        val curIdx = audios.indexOf(cur).coerceAtLeast(0)
-        val items = audios.map { a ->
-            MyPlayerSettingView.Option(title = a, isChecked = (a == cur)) {
-                appPrefs.defaultAudioQuality = a
-                playerView.settingView.hide()
-                reloadCurrentStreamPreservingPosition()
-            }
-        }
-        playerView.settingView.pushSubMenu("音轨", items, curIdx)
-    }
-
-    private fun showScreenRatioSubMenu() {
-        val ratios = listOf("自适应", "填充", "拉伸", "16:9", "4:3")
-        val curIdx = ratios.indexOf(selectedScreenRatio).coerceAtLeast(0)
-        val items = ratios.map { r ->
-            MyPlayerSettingView.Option(title = r, isChecked = (r == selectedScreenRatio)) {
-                selectedScreenRatio = r
-                when (r) {
-                    "自适应" -> playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    "填充" -> playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                    "拉伸" -> playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-                    "16:9" -> {
-                        playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        playerView.contentFrame.setAspectRatio(16f / 9f)
-                    }
-                    "4:3" -> {
-                        playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        playerView.contentFrame.setAspectRatio(4f / 3f)
-                    }
-                }
-                openPlayerSettings(focusIndex = 5)
-            }
-        }
-        playerView.settingView.pushSubMenu("画面缩放", items, curIdx)
-    }
-
-    private fun showDanmakuSubMenu(push: Boolean, focusIndex: Int = 0) {
-        val alpha = appPrefs.dmAlpha
-        val fontSize = appPrefs.dmFontSize
-        val area = appPrefs.dmScreenArea
-        val speed = appPrefs.dmSpeed
-        val allowTop = appPrefs.dmAllowTop
-        val allowBottom = appPrefs.dmAllowBottom
-        val items = listOf(
-            MyPlayerSettingView.Option("弹幕开关", if (dmEnabled) "开" else "关", hasSubmenu = true) {
-                setDanmakuEnabled(!dmEnabled, persist = true)
-                showDanmakuSubMenu(push = false, focusIndex = 0)
-            },
-            MyPlayerSettingView.Option("弹幕透明度", String.format(Locale.US, "%.2f", alpha), hasSubmenu = true) {
-                val opts = listOf(0.4f, 0.6f, 0.8f, 1.0f)
-                val curIdx = opts.indexOfFirst { kotlin.math.abs(it - alpha) < 0.05f }.coerceAtLeast(0)
-                playerView.settingView.pushSubMenu("弹幕透明度", opts.map { v ->
-                    MyPlayerSettingView.Option(String.format(Locale.US, "%.2f", v), isChecked = kotlin.math.abs(v - alpha) < 0.05f) {
-                        appPrefs.dmAlpha = v
-                        danmakuPlayer?.updateConfig(buildDanmakuConfig())
-                        playerView.settingView.popOrHide()
-                        showDanmakuSubMenu(push = false, focusIndex = 1)
-                    }
-                }, curIdx)
-            },
-            MyPlayerSettingView.Option("弹幕字体大小", fontSize.toString(), hasSubmenu = true) {
-                val opts = (30..55).toList()
-                val curIdx = opts.indexOf(fontSize.coerceIn(30, 55)).coerceAtLeast(0)
-                playerView.settingView.pushSubMenu("弹幕字体大小", opts.map { sz ->
-                    MyPlayerSettingView.Option(sz.toString(), isChecked = (sz == fontSize)) {
-                        appPrefs.dmFontSize = sz
-                        danmakuPlayer?.updateConfig(buildDanmakuConfig())
-                        playerView.settingView.popOrHide()
-                        showDanmakuSubMenu(push = false, focusIndex = 2)
-                    }
-                }, curIdx)
-            },
-            MyPlayerSettingView.Option("弹幕占屏比", area, hasSubmenu = true) {
-                val opts = listOf("1/4", "1/2", "3/4", "全屏")
-                val curIdx = opts.indexOf(area).coerceAtLeast(0)
-                playerView.settingView.pushSubMenu("弹幕占屏比", opts.map { a ->
-                    MyPlayerSettingView.Option(a, isChecked = (a == area)) {
-                        appPrefs.dmScreenArea = a
-                        danmakuPlayer?.updateConfig(buildDanmakuConfig())
-                        playerView.settingView.popOrHide()
-                        showDanmakuSubMenu(push = false, focusIndex = 3)
-                    }
-                }, curIdx)
-            },
-            MyPlayerSettingView.Option("弹幕速度", speed.toString(), hasSubmenu = true) {
-                val opts = listOf(1, 2, 3, 4, 5)
-                val curIdx = opts.indexOf(speed).coerceAtLeast(0)
-                playerView.settingView.pushSubMenu("弹幕速度", opts.map { sp ->
-                    MyPlayerSettingView.Option(sp.toString(), isChecked = (sp == speed)) {
-                        appPrefs.dmSpeed = sp
-                        danmakuPlayer?.updateConfig(buildDanmakuConfig(speedChanged = true))
-                        playerView.settingView.popOrHide()
-                        showDanmakuSubMenu(push = false, focusIndex = 4)
-                    }
-                }, curIdx)
-            },
-            MyPlayerSettingView.Option("允许顶部悬停弹幕", if (allowTop) "开" else "关", hasSubmenu = true) {
-                appPrefs.dmAllowTop = !allowTop
-                applyFilteredDanmakuToPlayer()
-                showDanmakuSubMenu(push = false, focusIndex = 5)
-            },
-            MyPlayerSettingView.Option("允许底部悬停弹幕", if (allowBottom) "开" else "关", hasSubmenu = true) {
-                appPrefs.dmAllowBottom = !allowBottom
-                applyFilteredDanmakuToPlayer()
-                showDanmakuSubMenu(push = false, focusIndex = 6)
-            }
-        )
-        if (push) {
-            playerView.settingView.pushSubMenu("弹幕设置", items, focusIndex)
-        } else {
-            playerView.settingView.replaceCurrentMenu("弹幕设置", items, focusIndex)
-        }
-    }
-
-    private fun showSkipIntroSubMenu() {
-        val cur = appPrefs.skipIntroOutro
-        val items = listOf(
-            MyPlayerSettingView.Option("已开启", isChecked = cur) {
-                appPrefs.skipIntroOutro = true
-                openPlayerSettings(focusIndex = 7)
-            },
-            MyPlayerSettingView.Option("已关闭", isChecked = !cur) {
-                appPrefs.skipIntroOutro = false
-                openPlayerSettings(focusIndex = 7)
-            }
-        )
-        playerView.settingView.pushSubMenu("自动跳过片头片尾", items, if (cur) 0 else 1)
     }
 
     private fun loadVideoDetail(autoPlayIfMissingCid: Boolean) {
@@ -1091,20 +821,19 @@ class VideoPlayerFragment : Fragment() {
         val player = exoPlayer ?: return
         val clamped = if (player.duration > 0L) positionMs.coerceIn(0L, player.duration) else positionMs.coerceAtLeast(0L)
         player.seekTo(clamped)
-        danmakuPlayer?.seekTo(clamped)
+        danmakuController?.seekTo(clamped)
         refreshCastStateSnapshot()
     }
 
     fun castSetSpeed(speed: Float) {
         selectedSpeed = speed
         exoPlayer?.setPlaybackParameters(PlaybackParameters(speed))
-        currentDmConfig = buildDanmakuConfig(speedChanged = true)
-        currentDmConfig?.let { danmakuPlayer?.updateConfig(it) }
+        danmakuController?.refreshConfig(speedChanged = true)
         refreshCastStateSnapshot()
     }
 
     fun castSetDanmaku(enabled: Boolean) {
-        setDanmakuEnabled(enabled, persist = false)
+        danmakuController?.setEnabled(enabled, persist = false)
         refreshCastStateSnapshot()
     }
 
@@ -1138,7 +867,7 @@ class VideoPlayerFragment : Fragment() {
             positionMs = p?.currentPosition?.coerceAtLeast(0L) ?: 0L,
             durationMs = p?.duration?.coerceAtLeast(0L) ?: 0L,
             speed = selectedSpeed,
-            danmakuEnabled = dmEnabled,
+            danmakuEnabled = danmakuController?.isEnabled ?: appPrefs.dmSwitch,
             aid = currentAid,
             bvid = currentBvid,
             cid = currentCid,
@@ -1198,7 +927,7 @@ class VideoPlayerFragment : Fragment() {
         if (resumeMs > 0L) {
             pendingResumeMs = 0L
             player.seekTo(resumeMs)
-            danmakuPlayer?.seekTo(resumeMs)
+            danmakuController?.seekTo(resumeMs)
             Toast.makeText(
                 requireContext(),
                 "已从上次观看位置 ${VideoGridAdapter.formatDuration(resumeMs / 1000L)} 继续播放",
@@ -1220,56 +949,23 @@ class VideoPlayerFragment : Fragment() {
         }
     }
 
-    private fun handleContinuationOnEnded(): Boolean {
-        return when (appPrefs.continuationPlayType) {
-            AppPreferences.CONTINUATION_RECOMMENDED -> {
-                playNextRecommendedVideo() || playAdjacentEpisode(+1, includePvSections = false, silentIfNone = true)
-            }
-            AppPreferences.CONTINUATION_PLAYLIST_NEXT -> {
-                playAdjacentEpisode(+1, includePvSections = false, silentIfNone = true)
-            }
-            AppPreferences.CONTINUATION_EPISODE_AND_PV -> {
-                playAdjacentEpisode(+1, includePvSections = true, silentIfNone = true)
-            }
-            else -> false
-        }
-    }
+    private fun currentContinuationContext(): ContinuationPlanner.CurrentContext =
+        ContinuationPlanner.CurrentContext(
+            isLive = isLive,
+            aid = currentAid,
+            bvid = currentBvid,
+            cid = currentCid,
+            epId = currentEpId,
+            seasonId = currentSeasonId,
+            pgcDetail = currentPgcDetail,
+            videoDetail = currentVideoDetail,
+            relatedCards = relatedCards
+        )
 
-    private fun playNextRecommendedVideo(): Boolean {
-        val nextCard = relatedCards.firstOrNull {
-            (it.bvid.isNotEmpty() && it.bvid != currentBvid) || (it.aid > 0L && it.aid != currentAid)
-        }
-        val act = activity as? tv.bbll.revive.ui.MainActivity
-        if (nextCard != null && act != null) {
-            Toast.makeText(requireContext(), "即将播放推荐: ${nextCard.title}", Toast.LENGTH_SHORT).show()
-            parentFragmentManager.popBackStack()
-            act.openVideoPlayer(
-                bvid = nextCard.bvid,
-                aid = nextCard.aid,
-                cid = nextCard.cid,
-                title = nextCard.title,
-                upName = nextCard.upName,
-                bypassDetail = true
-            )
-            return true
-        }
-        val fallback = currentVideoDetail?.related.orEmpty().firstOrNull {
-            (!it.bvid.isNullOrEmpty() && it.bvid != currentBvid) || (it.aid > 0L && it.aid != currentAid)
-        }
-        if (fallback != null && act != null) {
-            Toast.makeText(requireContext(), "即将播放推荐: ${fallback.title.orEmpty()}", Toast.LENGTH_SHORT).show()
-            parentFragmentManager.popBackStack()
-            act.openVideoPlayer(
-                bvid = fallback.bvid.orEmpty(),
-                aid = fallback.aid,
-                cid = fallback.cid,
-                title = fallback.title.orEmpty(),
-                upName = fallback.owner?.name.orEmpty(),
-                bypassDetail = true
-            )
-            return true
-        }
-        return false
+    private fun handleContinuationOnEnded(): Boolean {
+        val action = ContinuationPlanner.resolveOnEnded(appPrefs.continuationPlayType, currentContinuationContext())
+            ?: return false
+        return executeContinuationAction(action)
     }
 
     private fun playAdjacentEpisode(
@@ -1277,98 +973,9 @@ class VideoPlayerFragment : Fragment() {
         silentIfNone: Boolean,
         includePvSections: Boolean = (appPrefs.continuationPlayType == AppPreferences.CONTINUATION_EPISODE_AND_PV)
     ): Boolean {
-        if (isLive) return false
-        val pgcDetail = currentPgcDetail
-        if (pgcDetail != null && (currentEpId > 0L || currentSeasonId > 0L)) {
-            data class PgcEntry(
-                val epId: Long,
-                val aid: Long,
-                val bvid: String,
-                val cid: Long,
-                val title: String,
-                val isPgcEp: Boolean
-            )
-            val seasonTitle = pgcDetail.season_title.orEmpty()
-            val combined = mutableListOf<PgcEntry>()
-            pgcDetail.episodes.orEmpty().forEach { ep ->
-                val epTitle = ep.long_title.orEmpty().ifEmpty { ep.title.orEmpty() }
-                combined.add(
-                    PgcEntry(
-                        epId = ep.id,
-                        aid = ep.aid,
-                        bvid = ep.bvid.orEmpty(),
-                        cid = ep.cid,
-                        title = listOf(seasonTitle, epTitle).filter { it.isNotEmpty() }.joinToString(" - "),
-                        isPgcEp = true
-                    )
-                )
-            }
-            if (includePvSections) {
-                pgcDetail.section.orEmpty().forEach { sec ->
-                    val secTitle = sec.title.orEmpty()
-                    sec.episodes.orEmpty().forEach { pv ->
-                        val pvTitle = pv.title.orEmpty()
-                        combined.add(
-                            PgcEntry(
-                                epId = pv.id,
-                                aid = pv.aid,
-                                bvid = pv.bvid.orEmpty(),
-                                cid = pv.cid,
-                                title = listOf(seasonTitle, secTitle, pvTitle).filter { it.isNotEmpty() }.joinToString(" - "),
-                                isPgcEp = pv.id > 0L
-                            )
-                        )
-                    }
-                }
-            }
-            if (combined.size > 1) {
-                val idx = combined.indexOfFirst {
-                    (currentEpId > 0L && it.epId == currentEpId) ||
-                        (currentCid > 0L && it.cid == currentCid)
-                }
-                val next = if (idx >= 0) combined.getOrNull(idx + delta) else null
-                if (next != null) {
-                    currentEpId = next.epId
-                    currentAid = next.aid
-                    currentBvid = next.bvid
-                    currentCid = next.cid
-                    currentTitle = next.title
-                    playerView.controller.textTitle.text = currentTitle
-                    if (next.isPgcEp && next.epId > 0L) {
-                        loadPgcPlayUrl(currentEpId, currentSeasonId.takeIf { it > 0L }, currentCid.takeIf { it > 0L }, currentAid.takeIf { it > 0L })
-                    } else {
-                        loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
-                    }
-                    return true
-                }
-            }
-        }
-        val pages = currentVideoDetail?.view?.pages.orEmpty()
-        if (pages.size > 1) {
-            val idx = pages.indexOfFirst { it.cid == currentCid }
-            val next = pages.getOrNull(idx + delta)
-            if (next != null) {
-                currentCid = next.cid
-                currentTitle = "P${idx + delta + 1}  ${next.part.orEmpty()}"
-                playerView.controller.textTitle.text = currentTitle
-                loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
-                return true
-            }
-        }
-        val ugcEps = currentVideoDetail?.view?.ugc_season?.sections.orEmpty().flatMap { it.episodes.orEmpty() }
-        if (ugcEps.size > 1) {
-            val idx = ugcEps.indexOfFirst { it.cid == currentCid || (it.aid > 0L && it.aid == currentAid) }
-            val next = ugcEps.getOrNull(idx + delta)
-            if (next != null) {
-                currentAid = next.aid
-                currentBvid = next.bvid.orEmpty()
-                currentCid = next.cid
-                currentTitle = next.title.orEmpty()
-                playerView.controller.textTitle.text = currentTitle
-                loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
-                loadVideoDetail(autoPlayIfMissingCid = false)
-                return true
-            }
+        val action = ContinuationPlanner.resolveAdjacent(currentContinuationContext(), delta, includePvSections)
+        if (action != null) {
+            return executeContinuationAction(action)
         }
         if (!silentIfNone) {
             Toast.makeText(requireContext(), if (delta > 0) "已是最后一集" else "已是第一集", Toast.LENGTH_SHORT).show()
@@ -1376,91 +983,59 @@ class VideoPlayerFragment : Fragment() {
         return false
     }
 
-    private fun loadDanmaku(cid: Long) {
-        danmakuLoadJob?.cancel()
-        rawSegDanmakus = emptyList()
-        rawXmlDanmakus = emptyList()
-        hasVodDanmaku = false
-        syncDanmakuPlaybackState()
-        danmakuLoadJob = viewLifecycleOwner.lifecycleScope.launch {
-            val segs = extApi.fetchSegDanmaku(cid, currentAid, 1)
-            if (!isAdded) return@launch
-            if (segs.isNotEmpty()) {
-                rawSegDanmakus = segs
-                applyFilteredDanmakuToPlayer()
-                val durMs = ((currentVideoDetail?.view?.duration ?: 0L) * 1000L)
-                    .coerceAtLeast(exoPlayer?.duration ?: 0L)
-                val segCount = ((durMs / 360_000L).toInt() + 1).coerceIn(1, 12)
-                if (segCount > 1) {
-                    val all = segs.toMutableList()
-                    for (idx in 2..segCount) {
-                        val more = extApi.fetchSegDanmaku(cid, currentAid, idx)
-                        if (more.isEmpty()) break
-                        all.addAll(more)
-                    }
-                    if (isAdded) {
-                        rawSegDanmakus = all
-                        applyFilteredDanmakuToPlayer()
-                    }
-                }
+    private fun executeContinuationAction(action: ContinuationPlanner.NextAction): Boolean = when (action) {
+        is ContinuationPlanner.NextAction.OpenRecommended -> {
+            val act = activity as? tv.bbll.revive.ui.MainActivity ?: return false
+            Toast.makeText(requireContext(), "即将播放推荐: ${action.title}", Toast.LENGTH_SHORT).show()
+            parentFragmentManager.popBackStack()
+            act.openVideoPlayer(
+                bvid = action.bvid,
+                aid = action.aid,
+                cid = action.cid,
+                title = action.title,
+                upName = action.upName,
+                bypassDetail = true
+            )
+            true
+        }
+        is ContinuationPlanner.NextAction.PlayPgcEpisode -> {
+            currentEpId = action.epId
+            currentAid = action.aid
+            currentBvid = action.bvid
+            currentCid = action.cid
+            currentTitle = action.title
+            playerView.controller.textTitle.text = currentTitle
+            if (action.isPgcEp && action.epId > 0L) {
+                loadPgcPlayUrl(
+                    currentEpId,
+                    currentSeasonId.takeIf { it > 0L },
+                    currentCid.takeIf { it > 0L },
+                    currentAid.takeIf { it > 0L }
+                )
             } else {
-                networkManager.getDm(cid, object : NetResultCallback<List<DanmakuItemData>> {
-                    override fun onResponse(list: List<DanmakuItemData>?) {
-                        if (!isAdded || list.isNullOrEmpty()) return
-                        rawXmlDanmakus = list
-                        applyFilteredDanmakuToPlayer()
-                    }
-
-                    override fun onFailure(th: Throwable?) {}
-                })
+                loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
             }
+            true
+        }
+        is ContinuationPlanner.NextAction.PlayVideoPage -> {
+            currentAid = action.aid
+            currentBvid = action.bvid
+            currentCid = action.cid
+            currentTitle = action.title
+            playerView.controller.textTitle.text = currentTitle
+            loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+            if (action.reloadDetail) {
+                loadVideoDetail(autoPlayIfMissingCid = false)
+            }
+            true
         }
     }
 
-    private fun applyFilteredDanmakuToPlayer() {
-        val allowTop = appPrefs.dmAllowTop
-        val allowBottom = appPrefs.dmAllowBottom
-        val blockLevel = appPrefs.dmBlockLevel
-        val allowVipColor = appPrefs.dmAllowColor
-
-        val filtered: List<DanmakuItemData> = if (rawSegDanmakus.isNotEmpty()) {
-            rawSegDanmakus.mapNotNull { elem ->
-                if (blockLevel in 1..10 && elem.weight < blockLevel) return@mapNotNull null
-                val mappedMode = when (elem.mode) {
-                    4 -> {
-                        if (!allowBottom) return@mapNotNull null
-                        DanmakuItemData.DANMAKU_MODE_CENTER_BOTTOM
-                    }
-                    5 -> {
-                        if (!allowTop) return@mapNotNull null
-                        DanmakuItemData.DANMAKU_MODE_CENTER_TOP
-                    }
-                    else -> DanmakuItemData.DANMAKU_MODE_ROLLING
-                }
-                val color = if (elem.isVipGradualColor && !allowVipColor) 0xFFFFFF else elem.color
-                DanmakuItemData(
-                    elem.id,
-                    elem.progressMs,
-                    elem.content,
-                    mappedMode,
-                    elem.fontSize,
-                    color,
-                    0, 0, 0, null, 0
-                )
-            }
-        } else {
-            rawXmlDanmakus.filter { item ->
-                when (item.mode) {
-                    DanmakuItemData.DANMAKU_MODE_CENTER_TOP -> allowTop
-                    DanmakuItemData.DANMAKU_MODE_CENTER_BOTTOM -> allowBottom
-                    else -> true
-                }
-            }
+    private fun loadDanmaku(cid: Long) {
+        danmakuController?.loadVodDanmaku(cid, currentAid) {
+            ((currentVideoDetail?.view?.duration ?: 0L) * 1000L)
+                .coerceAtLeast(exoPlayer?.duration ?: 0L)
         }
-
-        danmakuPlayer?.updateData(filtered)
-        hasVodDanmaku = filtered.isNotEmpty()
-        syncDanmakuPlaybackState(seekToPlayer = true)
     }
 
     private fun loadLiveStream(roomId: Long) {
@@ -1480,9 +1055,7 @@ class VideoPlayerFragment : Fragment() {
                 exoPlayer?.setMediaSource(source)
                 exoPlayer?.prepare()
                 exoPlayer?.playWhenReady = true
-                danmakuPlayer?.updateData(emptyList())
-                syncDanmakuPlaybackState()
-                connectLiveDanmaku(roomId)
+                danmakuController?.connectLiveDanmaku(roomId)
             }
 
             override fun onFailure(th: Throwable?) {
@@ -1490,107 +1063,6 @@ class VideoPlayerFragment : Fragment() {
                 playerView.showError("获取直播流失败: ${th?.message}")
             }
         })
-    }
-
-    private fun buildCookieHeader(): String = runCatching {
-        networkManager.cookiePersistor.loadAll().joinToString("; ") { "${it.name}=${it.value}" }
-    }.getOrDefault("")
-
-    private fun injectLiveDanmaku(content: String, color: Int = 0xFFFFFF, delayOffsetMs: Long = 50L) {
-        if (!isAdded || !dmEnabled || content.isEmpty()) return
-        val dmPlayer = danmakuPlayer ?: return
-        val nowMs = dmPlayer.getCurrentTimeMs()
-        val item = DanmakuItemData(
-            liveDmSeq.incrementAndGet(),
-            (nowMs + delayOffsetMs).coerceAtLeast(100L),
-            content,
-            DanmakuItemData.DANMAKU_MODE_ROLLING,
-            25,
-            color,
-            0, 0, 0, null, 0
-        )
-        dmPlayer.send(item)
-    }
-
-    private fun connectLiveDanmaku(roomId: Long) {
-        liveWebSocket?.release()
-        liveWebSocket = null
-        liveFallbackPollRunnable?.let { handler.removeCallbacks(it) }
-        liveFallbackPollRunnable = null
-        wsReceivedDmCount = 0
-        seenLiveDmKeys.clear()
-
-        // Fetch initial & fallback live history danmaku so comments appear immediately
-        pollLiveHistoryDanmaku(roomId, isInitial = true)
-        val pollTask = object : Runnable {
-            override fun run() {
-                if (!isAdded || !isLive || wsReceivedDmCount > 0) return
-                pollLiveHistoryDanmaku(roomId, isInitial = false)
-                handler.postDelayed(this, 4500L)
-            }
-        }
-        liveFallbackPollRunnable = pollTask
-        handler.postDelayed(pollTask, 4500L)
-
-        // Ensure we have buvid3 before requesting getDanmuInfo & opening WebSocket
-        viewLifecycleOwner.lifecycleScope.launch {
-            val buvid = extApi.ensureBuvidCookies()
-            if (!isAdded) return@launch
-            requestDanmuInfoAndConnect(roomId, buvid)
-        }
-    }
-
-    private fun pollLiveHistoryDanmaku(roomId: Long, isInitial: Boolean) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val history = extApi.fetchLiveHistoryDanmaku(roomId)
-            if (!isAdded || !dmEnabled || history.isEmpty()) return@launch
-            val startIdx = if (isInitial) (history.size - 6).coerceAtLeast(0) else 0
-            val newItems = mutableListOf<String>()
-            for (i in startIdx until history.size) {
-                val item = history[i]
-                val key = "${item.uid}|${item.timeline}|${item.text}"
-                if (seenLiveDmKeys.add(key)) {
-                    if (seenLiveDmKeys.size > 200) {
-                        seenLiveDmKeys.iterator().let { it.next(); it.remove() }
-                    }
-                    newItems.add(item.text)
-                }
-            }
-            newItems.forEachIndexed { idx, text ->
-                injectLiveDanmaku(text, 0xFFFFFF, 100L + idx * 350L)
-            }
-        }
-    }
-
-    private fun requestDanmuInfoAndConnect(roomId: Long, buvid: String) {
-        networkManager.getLiveChatRoomUrl(roomId, object : NetResultCallback<BaseResponse<ChatRoomWrapper>> {
-            override fun onResponse(response: BaseResponse<ChatRoomWrapper>?) {
-                if (!isAdded) return
-                val data = response?.data
-                val host = data?.host_list?.firstOrNull()
-                val wsUrl = if (host != null) {
-                    "wss://${host.host}:${host.wss_port}/sub"
-                } else {
-                    "wss://broadcastlv.chat.bilibili.com:443/sub"
-                }
-                val token = data?.token.orEmpty()
-                startLiveWebSocket(wsUrl, token, roomId, buvid)
-            }
-
-            override fun onFailure(th: Throwable?) {
-                if (!isAdded) return
-                startLiveWebSocket("wss://broadcastlv.chat.bilibili.com:443/sub", "", roomId, buvid)
-            }
-        })
-    }
-
-    private fun startLiveWebSocket(wsUrl: String, token: String, roomId: Long, buvid: String) {
-        liveWebSocket = WebSocketEcho.build(wsUrl, token, roomId, appState.userMid, buvid, networkManager.httpClient).apply {
-            setOnDmListener { dm: DmModel ->
-                wsReceivedDmCount++
-                injectLiveDanmaku(dm.content, dm.color, 50L)
-            }
-        }
     }
 
     private fun reportProgress(seconds: Long, force: Boolean = false) {
@@ -1692,7 +1164,7 @@ class VideoPlayerFragment : Fragment() {
             }
             KeyEvent.KEYCODE_MENU -> {
                 if (ctrl.isControllerVisible()) ctrl.hide()
-                if (isLive) openLiveQualitySettings() else openPlayerSettings()
+                if (isLive) settingsMenuController?.openLiveQualityMenu() else settingsMenuController?.openMainMenu()
                 true
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -1748,10 +1220,9 @@ class VideoPlayerFragment : Fragment() {
             it.release()
         }
         exoPlayer = null
-        danmakuPlayer?.release()
-        danmakuPlayer = null
-        liveWebSocket?.release()
-        liveWebSocket = null
+        danmakuController?.release()
+        danmakuController = null
+        settingsMenuController = null
         highEnergyBarController?.release()
         highEnergyBarController = null
         skipClipController?.release()
@@ -1761,8 +1232,6 @@ class VideoPlayerFragment : Fragment() {
         commentsController?.release()
         commentsController = null
         seekHudOverlay = null
-        danmakuLoadJob?.cancel()
-        danmakuLoadJob = null
     }
 
     companion object {
