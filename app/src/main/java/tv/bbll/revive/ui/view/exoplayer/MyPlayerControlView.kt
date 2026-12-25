@@ -7,6 +7,8 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.OptIn
@@ -32,7 +34,17 @@ class MyPlayerControlView @JvmOverloads constructor(
     }
 
     val textTitle: TextView
+    val textUpName: TextView
     val textSubTitle: TextView
+    val viewStatsRow: LinearLayout
+    val buttonStatLike: TextView
+    val buttonStatCoin: TextView
+    val buttonStatFavorite: TextView
+    val buttonStatShare: TextView
+    val textOrigFilename: TextView
+    val scrollVideoTags: HorizontalScrollView
+    val viewVideoTags: LinearLayout
+    val textVideoDesc: TextView
     val timeBar: DefaultTimeBar
     val highEnergyProgress: HighEnergyProgressView
     val buttonPlay: AppCompatImageView
@@ -83,7 +95,17 @@ class MyPlayerControlView @JvmOverloads constructor(
     init {
         LayoutInflater.from(context).inflate(R.layout.my_player_control_view, this, true)
         textTitle = findViewById(R.id.text_title)
+        textUpName = findViewById(R.id.text_up_name)
         textSubTitle = findViewById(R.id.text_sub_title)
+        viewStatsRow = findViewById(R.id.view_stats_row)
+        buttonStatLike = findViewById(R.id.button_stat_like)
+        buttonStatCoin = findViewById(R.id.button_stat_coin)
+        buttonStatFavorite = findViewById(R.id.button_stat_favorite)
+        buttonStatShare = findViewById(R.id.button_stat_share)
+        textOrigFilename = findViewById(R.id.text_orig_filename)
+        scrollVideoTags = findViewById(R.id.scroll_video_tags)
+        viewVideoTags = findViewById(R.id.view_video_tags)
+        textVideoDesc = findViewById(R.id.text_video_desc)
         timeBar = findViewById(R.id.exo_progress)
         highEnergyProgress = findViewById(R.id.high_energy_progress)
         buttonPlay = findViewById(R.id.button_play)
@@ -180,8 +202,47 @@ class MyPlayerControlView @JvmOverloads constructor(
         })
     }
 
+    fun updateTopMetadataFocusChain() {
+        val rows = mutableListOf<List<View>>()
+        if (textUpName.visibility == View.VISIBLE && textUpName.isFocusable) {
+            rows.add(listOf(textUpName))
+        }
+        if (viewStatsRow.visibility == View.VISIBLE) {
+            val stats = listOf(buttonStatLike, buttonStatCoin, buttonStatFavorite, buttonStatShare)
+                .filter { it.visibility == View.VISIBLE && it.isFocusable }
+            if (stats.isNotEmpty()) rows.add(stats)
+        }
+        if (textVideoDesc.visibility == View.VISIBLE && textVideoDesc.isFocusable) {
+            rows.add(listOf(textVideoDesc))
+        }
+        if (scrollVideoTags.visibility == View.VISIBLE) {
+            val tags = (0 until viewVideoTags.childCount).map { viewVideoTags.getChildAt(it) }
+            if (tags.isNotEmpty()) rows.add(tags)
+        }
+
+        if (rows.isEmpty()) {
+            timeBar.nextFocusUpId = timeBar.id
+            return
+        }
+
+        timeBar.nextFocusUpId = rows.last().first().id
+        rows.forEachIndexed { rowIdx, row ->
+            val upId = if (rowIdx > 0) rows[rowIdx - 1].first().id else View.NO_ID
+            val downId = if (rowIdx < rows.lastIndex) rows[rowIdx + 1].first().id else timeBar.id
+            row.forEachIndexed { colIdx, v ->
+                v.nextFocusLeftId = if (colIdx > 0) row[colIdx - 1].id else v.id
+                v.nextFocusRightId = if (colIdx < row.lastIndex) row[colIdx + 1].id else v.id
+                v.nextFocusUpId = if (upId != View.NO_ID) upId else v.id
+                v.nextFocusDownId = downId
+            }
+        }
+    }
+
     fun configureForLive(isLive: Boolean) {
         if (!isLive) return
+        viewStatsRow.visibility = View.GONE
+        scrollVideoTags.visibility = View.GONE
+        textVideoDesc.visibility = View.GONE
         timeBar.visibility = View.GONE
         highEnergyProgress.visibility = View.GONE
         findViewById<View>(R.id.exo_time)?.visibility = View.GONE
@@ -201,11 +262,29 @@ class MyPlayerControlView @JvmOverloads constructor(
         }
     }
 
-    fun show() {
+    fun isBottomControlButton(view: View): Boolean =
+        (view.parent as? View)?.id == R.id.view_bottom_controller
+
+    private fun firstTopMetadataFocusTarget(): View? {
+        if (scrollVideoTags.visibility == View.VISIBLE && viewVideoTags.childCount > 0) {
+            return viewVideoTags.getChildAt(0)
+        }
+        if (textVideoDesc.visibility == View.VISIBLE && textVideoDesc.isFocusable) {
+            return textVideoDesc
+        }
+        return null
+    }
+
+    fun show(preferTopMetadata: Boolean = false) {
         visibility = View.VISIBLE
         updateProgress()
         updatePlayPauseButton()
-        buttonPlay.requestFocus()
+        val target = if (preferTopMetadata) {
+            firstTopMetadataFocusTarget() ?: buttonPlay
+        } else {
+            buttonPlay
+        }
+        target.requestFocus()
         handler.removeCallbacks(updateProgressRunnable)
         handler.post(updateProgressRunnable)
         resetAutoHide()

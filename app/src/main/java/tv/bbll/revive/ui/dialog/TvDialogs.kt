@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -273,12 +274,16 @@ object TvDialogs {
         body: CharSequence,
         hintText: String = "遥控器上下键滚动 · 确认/返回键关闭",
         closeLabel: String = "关闭",
-        widthRatio: Float = 0.72f
+        widthRatio: Float = 0.72f,
+        mentions: List<Pair<String, String>> = emptyList(),
+        onMentionClick: ((mid: String, name: String) -> Unit)? = null
     ) {
         val dm = context.resources.displayMetrics
         val dp = dm.density
         val dialog = createDialog(context)
         val container = createPanel(context, cornerRadiusDp = 16f, padHDp = 32f, padVDp = 24f)
+        val focusColor = ThemePalette.focusHighlightColor(context)
+        val hasMentions = mentions.isNotEmpty() && onMentionClick != null
 
         container.addView(TextView(context).apply {
             text = title
@@ -288,15 +293,33 @@ object TvDialogs {
             setPadding(0, 0, 0, (14f * dp).toInt())
         })
 
+        val scrollNormalBg = GradientDrawable().apply {
+            setColor(Color.TRANSPARENT)
+            cornerRadius = 8f * dp
+        }
+        val scrollFocusBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#18FFFFFF"))
+            cornerRadius = 8f * dp
+            setStroke((1.5f * dp).toInt().coerceAtLeast(1), focusColor)
+        }
+        val scrollHeightRatio = if (hasMentions) 0.44f else 0.56f
         val scroll = ScrollView(context).apply {
+            id = View.generateViewId()
             isVerticalScrollBarEnabled = true
             isScrollbarFadingEnabled = false
             scrollBarStyle = View.SCROLLBARS_OUTSIDE_INSET
-            isFocusable = false
+            isFocusable = hasMentions
+            background = scrollNormalBg
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (dm.heightPixels * 0.56f).toInt()
+                (dm.heightPixels * scrollHeightRatio).toInt()
             )
+            if (hasMentions) {
+                setPadding((8f * dp).toInt(), (6f * dp).toInt(), (8f * dp).toInt(), (6f * dp).toInt())
+                setOnFocusChangeListener { v, hasFocus ->
+                    v.background = if (hasFocus) scrollFocusBg else scrollNormalBg
+                }
+            }
             addView(TextView(context).apply {
                 text = body
                 textSize = 16f
@@ -306,6 +329,73 @@ object TvDialogs {
             })
         }
         container.addView(scroll)
+
+        val mentionButtons = mutableListOf<TextView>()
+        if (hasMentions) {
+            val mentionSectionRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (14f * dp).toInt() }
+            }
+            mentionSectionRow.addView(TextView(context).apply {
+                text = "提及的 UP 主"
+                textSize = 14f
+                setTextColor(Color.parseColor("#AABBCC"))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = (12f * dp).toInt() }
+            })
+            val mentionRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            mentions.forEach { (mid, name) ->
+                val chipNormalBg = GradientDrawable().apply {
+                    setColor(Color.parseColor("#38FFFFFF"))
+                    cornerRadius = 16f * dp
+                    setStroke((1f * dp).toInt().coerceAtLeast(1), Color.parseColor("#55FFFFFF"))
+                }
+                val chipFocusBg = GradientDrawable().apply {
+                    setColor(focusColor)
+                    cornerRadius = 16f * dp
+                }
+                val chip = TextView(context).apply {
+                    id = View.generateViewId()
+                    text = name
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                    isClickable = true
+                    background = chipNormalBg
+                    setPadding((16f * dp).toInt(), (7f * dp).toInt(), (16f * dp).toInt(), (7f * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = (10f * dp).toInt() }
+                    setOnFocusChangeListener { v, hasFocus ->
+                        v.background = if (hasFocus) chipFocusBg else chipNormalBg
+                    }
+                    setOnClickListener {
+                        dialog.dismiss()
+                        onMentionClick?.invoke(mid, name)
+                    }
+                }
+                mentionRow.addView(chip)
+                mentionButtons.add(chip)
+            }
+            mentionSectionRow.addView(HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(mentionRow)
+            })
+            container.addView(mentionSectionRow)
+        }
 
         val footerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -324,20 +414,38 @@ object TvDialogs {
         val closeBtn = makeActionButton(
             context = context,
             label = closeLabel,
-            normalColor = ThemePalette.focusHighlightColor(context),
-            focusColor = ThemePalette.focusHighlightColor(context),
+            normalColor = if (hasMentions) Color.parseColor("#2AFFFFFF") else focusColor,
+            focusColor = focusColor,
             padHDp = 32f,
             padVDp = 10f
         ) { dialog.dismiss() }.apply {
+            id = View.generateViewId()
             setTypeface(null, Typeface.BOLD)
             isFocusableInTouchMode = true
         }
         footerRow.addView(closeBtn)
         container.addView(footerRow)
 
-        attachDpadScroll(dialog, scroll)
+        if (hasMentions) {
+            val firstMentionId = mentionButtons.first().id
+            scroll.nextFocusDownId = firstMentionId
+            closeBtn.nextFocusUpId = firstMentionId
+            mentionButtons.forEachIndexed { idx, chip ->
+                chip.nextFocusLeftId = if (idx > 0) mentionButtons[idx - 1].id else chip.id
+                chip.nextFocusRightId = if (idx < mentionButtons.lastIndex) mentionButtons[idx + 1].id else chip.id
+                chip.nextFocusUpId = scroll.id
+                chip.nextFocusDownId = closeBtn.id
+            }
+        } else {
+            attachDpadScroll(dialog, scroll)
+        }
+
         showWithWidthRatio(dialog, container, widthRatio = widthRatio)
-        closeBtn.requestFocus()
+        if (hasMentions) {
+            mentionButtons.first().requestFocus()
+        } else {
+            closeBtn.requestFocus()
+        }
     }
 
     private class OptionVH(val tv: TextView) : RecyclerView.ViewHolder(tv)

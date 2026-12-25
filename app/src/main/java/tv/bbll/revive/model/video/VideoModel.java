@@ -4,6 +4,7 @@ import tv.bbll.revive.model.series.UgcSeriesModel;
 import tv.bbll.revive.model.user.OwnerModel;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.List;
 import kotlin.jvm.internal.Intrinsics;
 import com.google.gson.annotations.SerializedName;
 
@@ -67,6 +68,9 @@ public final class VideoModel implements Serializable {
     @SerializedName("desc")
     private String desc = "";
 
+    @SerializedName("desc_v2")
+    private List<DescV2Item> desc_v2;
+
     @SerializedName("redirect_url")
     private String redirect_url = "";
 
@@ -95,6 +99,10 @@ public final class VideoModel implements Serializable {
 
     public final String getDesc() {
         return this.desc;
+    }
+
+    public final List<DescV2Item> getDesc_v2() {
+        return this.desc_v2;
     }
 
     public final long getDuration() {

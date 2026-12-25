@@ -1,17 +1,31 @@
 package tv.bbll.revive.ui.player
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
@@ -25,10 +39,15 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.bumptech.glide.Glide
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.MultiFormatWriter
 import tv.bbll.revive.AppState
 import tv.bbll.revive.R
 import tv.bbll.revive.cast.CastPlaybackState
 import tv.bbll.revive.data.prefs.AppPreferences
+import tv.bbll.revive.model.common.CheckGiveCoinModel
+import tv.bbll.revive.model.common.CollectionResultModel
+import tv.bbll.revive.model.common.GiveCoinResultModel
 import tv.bbll.revive.model.live.LivePlayUrlDataModel
 import tv.bbll.revive.model.player.DashMediaModel
 import tv.bbll.revive.model.player.PlayInfoModel
@@ -42,12 +61,16 @@ import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.response.BaseResponse
+import tv.bbll.revive.network.response.FavoriteFoldersWrapper
+import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
 import tv.bbll.revive.ui.dialog.OwnerVideosDialog
+import tv.bbll.revive.ui.dialog.TvDialogs
 import tv.bbll.revive.ui.dialog.VideoActionDialog
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerView
 import tv.bbll.revive.util.ImageUrlUtils
+import tv.bbll.revive.util.ThemePalette
 import org.koin.android.ext.android.inject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -90,6 +113,13 @@ class VideoPlayerFragment : Fragment() {
     private var currentPubDate: Long = 0L
     private var currentWatchingTotal: String = ""
     private var currentVideoDetail: VideoDetailModel? = null
+    private var currentLiked = false
+    private var currentCoined = false
+    private var currentCollected = false
+    private var currentLikeCount = 0L
+    private var currentCoinCount = 0L
+    private var currentFavoriteCount = 0L
+    private var currentShareCount = 0L
     private var relatedAdapter: tv.bbll.revive.ui.adapter.VideoGridAdapter? = null
     private var relatedCards: List<tv.bbll.revive.ui.adapter.MediaCardItem> = emptyList()
     private var relatedLoaded: Boolean = false
@@ -193,7 +223,7 @@ class VideoPlayerFragment : Fragment() {
         liveRoomId = args?.getLong(ARG_LIVE_ROOM_ID, 0L) ?: 0L
 
         playerView.controller.textTitle.text = currentTitle
-        playerView.controller.textSubTitle.text = currentUpName
+        updatePlayerSubtitle()
         if (isLive) {
             bottomProgressBar.visibility = View.GONE
             playerView.controller.configureForLive(true)
@@ -371,16 +401,25 @@ class VideoPlayerFragment : Fragment() {
 
     private fun applyScreenRatio(ratio: String) {
         when (ratio) {
-            "自适应" -> playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-            "填充" -> playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            "拉伸" -> playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+            "自适应" -> {
+                playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                playerView.setForcedAspectRatio(null)
+            }
+            "填充" -> {
+                playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                playerView.setForcedAspectRatio(null)
+            }
+            "拉伸" -> {
+                playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+                playerView.setForcedAspectRatio(null)
+            }
             "16:9" -> {
                 playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                playerView.contentFrame.setAspectRatio(16f / 9f)
+                playerView.setForcedAspectRatio(16f / 9f)
             }
             "4:3" -> {
                 playerView.contentFrame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                playerView.contentFrame.setAspectRatio(4f / 3f)
+                playerView.setForcedAspectRatio(4f / 3f)
             }
         }
     }
@@ -501,7 +540,11 @@ class VideoPlayerFragment : Fragment() {
         }
     }
 
-    private fun openOwnerVideosDialog() {
+    private fun openOwnerVideosDialog(
+        targetMid: String = currentUpMid,
+        targetName: String = currentUpName,
+        targetFace: String = currentUpFace
+    ) {
         val wasPlaying = exoPlayer?.isPlaying == true
         if (wasPlaying) {
             exoPlayer?.pause()
@@ -511,11 +554,11 @@ class VideoPlayerFragment : Fragment() {
             context = requireContext(),
             networkManager = networkManager,
             appState = appState,
-            upMid = currentUpMid,
-            upName = currentUpName,
-            upFace = currentUpFace,
-            currentBvid = currentBvid,
-            currentAid = currentAid
+            upMid = targetMid,
+            upName = targetName,
+            upFace = targetFace,
+            currentBvid = if (targetMid == currentUpMid) currentBvid else "",
+            currentAid = if (targetMid == currentUpMid) currentAid else 0L
         ) { item ->
             switchedVideo = true
             (activity as? tv.bbll.revive.ui.MainActivity)?.let { act ->
@@ -643,6 +686,7 @@ class VideoPlayerFragment : Fragment() {
                         currentPubDate = viewInfo.pubdate
                         playerView.controller.textTitle.text = currentTitle
                         updatePlayerSubtitle()
+                        updatePlayerMetadata()
                         if (currentCid > 0L) {
                             fetchWatchingNumber()
                         }
@@ -688,15 +732,443 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun updatePlayerSubtitle() {
+        val ctrl = playerView.controller
+        val ctx = context
+        if (currentUpName.isNotEmpty() && ctx != null) {
+            val dp = resources.displayMetrics.density
+            val normalBg = ColorDrawable(Color.TRANSPARENT)
+            val focusBg = GradientDrawable().apply {
+                setColor(ThemePalette.focusHighlightColor(ctx))
+                cornerRadius = 8f * dp
+            }
+            ctrl.textUpName.text = currentUpName
+            ctrl.textUpName.background = if (ctrl.textUpName.hasFocus()) focusBg else normalBg
+            ctrl.textUpName.visibility = View.VISIBLE
+            ctrl.textUpName.setOnFocusChangeListener { v, hasFocus ->
+                v.background = if (hasFocus) focusBg else normalBg
+                if (hasFocus) ctrl.resetAutoHide()
+            }
+            ctrl.textUpName.setOnClickListener {
+                if (currentUpMid.isNotEmpty()) {
+                    ctrl.hide()
+                    openOwnerVideosDialog()
+                } else {
+                    Toast.makeText(ctx, "正在获取 UP 主信息，请稍后再试", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else {
+            ctrl.textUpName.visibility = View.GONE
+            ctrl.textUpName.setOnClickListener(null)
+        }
+
         val parts = mutableListOf<String>()
-        if (currentUpName.isNotEmpty()) parts.add(currentUpName)
         if (currentViewCount > 0L) parts.add("${VideoGridAdapter.formatCount(currentViewCount)}次观看")
         if (currentPubDate > 0L) {
             val fmt = SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(currentPubDate * 1000L))
             parts.add("发布于: $fmt")
         }
         if (currentWatchingTotal.isNotEmpty()) parts.add("${currentWatchingTotal}人正在看")
-        playerView.controller.textSubTitle.text = parts.joinToString(" · ")
+        val suffix = parts.joinToString(" · ")
+        ctrl.textSubTitle.text = if (currentUpName.isNotEmpty() && suffix.isNotEmpty()) {
+            " · $suffix"
+        } else {
+            suffix
+        }
+        ctrl.updateTopMetadataFocusChain()
+    }
+
+    private fun updatePlayerMetadata() {
+        val ctrl = playerView.controller
+        val detail = currentVideoDetail
+        val viewInfo = detail?.view
+        if (isLive || viewInfo == null) {
+            ctrl.viewStatsRow.visibility = View.GONE
+            ctrl.scrollVideoTags.visibility = View.GONE
+            ctrl.viewVideoTags.removeAllViews()
+            ctrl.textVideoDesc.visibility = View.GONE
+            ctrl.updateTopMetadataFocusChain()
+            return
+        }
+
+        val ctx = context ?: return
+        val dp = resources.displayMetrics.density
+        val focusColor = ThemePalette.focusHighlightColor(ctx)
+        val accentColor = ThemePalette.accentTextColor(ctx)
+
+        currentLiked = false
+        currentCoined = false
+        currentCollected = false
+        viewInfo.stat?.let { st ->
+            currentLikeCount = st.like
+            currentCoinCount = st.coin
+            currentFavoriteCount = st.favorite
+            currentShareCount = st.share
+        }
+
+        val iconSize = (18f * dp).toInt()
+        val iconPad = (6f * dp).toInt()
+        fun applyStatIconAndText(btn: TextView, iconRes: Int, count: Long, active: Boolean) {
+            val tint = if (active) accentColor else Color.parseColor("#E6FFFFFF")
+            val rawDrawable = ContextCompat.getDrawable(ctx, iconRes)?.mutate()
+            if (rawDrawable != null) {
+                val wrapped = DrawableCompat.wrap(rawDrawable)
+                DrawableCompat.setTint(wrapped, tint)
+                wrapped.setBounds(0, 0, iconSize, iconSize)
+                btn.setCompoundDrawablesRelative(wrapped, null, null, null)
+                btn.compoundDrawablePadding = iconPad
+            }
+            btn.gravity = Gravity.CENTER_VERTICAL
+            btn.text = VideoGridAdapter.formatCount(count)
+            btn.setTextColor(tint)
+        }
+
+        fun refreshStatButtons() {
+            if (!isAdded) return
+            applyStatIconAndText(ctrl.buttonStatLike, R.drawable.icon_like, currentLikeCount, currentLiked)
+            applyStatIconAndText(ctrl.buttonStatCoin, R.drawable.icon_coin, currentCoinCount, currentCoined)
+            applyStatIconAndText(ctrl.buttonStatFavorite, R.drawable.icon_favorite, currentFavoriteCount, currentCollected)
+            applyStatIconAndText(ctrl.buttonStatShare, R.drawable.icon_share, currentShareCount, false)
+        }
+
+        fun styleStatButton(btn: TextView, onClick: () -> Unit) {
+            val normalBg = ColorDrawable(Color.TRANSPARENT)
+            val focusBg = GradientDrawable().apply {
+                setColor(focusColor)
+                cornerRadius = 10f * dp
+            }
+            btn.background = if (btn.hasFocus()) focusBg else normalBg
+            btn.setOnFocusChangeListener { v, hasFocus ->
+                v.background = if (hasFocus) focusBg else normalBg
+                if (hasFocus) ctrl.resetAutoHide()
+            }
+            btn.setOnClickListener {
+                ctrl.resetAutoHide()
+                onClick()
+            }
+        }
+
+        val aidArg = currentAid.takeIf { it > 0L }
+        val bvidArg = currentBvid.takeIf { it.isNotEmpty() }
+
+        styleStatButton(ctrl.buttonStatLike) {
+            if (!appState.isLogin) {
+                Toast.makeText(ctx, "请先登录", Toast.LENGTH_SHORT).show()
+                return@styleStatButton
+            }
+            val op = if (currentLiked) 2 else 1
+            networkManager.like(aidArg, bvidArg, op, object : NetResultCallback<BaseResponse<Int>> {
+                override fun onResponse(response: BaseResponse<Int>?) {
+                    if (!isAdded) return
+                    if (response?.code == 0) {
+                        currentLiked = (op == 1)
+                        currentLikeCount = (currentLikeCount + if (currentLiked) 1 else -1).coerceAtLeast(0L)
+                        refreshStatButtons()
+                        Toast.makeText(ctx, if (currentLiked) "已点赞" else "已取消点赞", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(ctx, response?.message ?: "点赞失败", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    if (isAdded) Toast.makeText(ctx, "点赞失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+
+        styleStatButton(ctrl.buttonStatCoin) {
+            if (!appState.isLogin) {
+                Toast.makeText(ctx, "请先登录", Toast.LENGTH_SHORT).show()
+                return@styleStatButton
+            }
+            val coinNum = appPrefs.defaultCoinCount
+            networkManager.giveCoin(aidArg, bvidArg, coinNum, object : NetResultCallback<BaseResponse<GiveCoinResultModel>> {
+                override fun onResponse(response: BaseResponse<GiveCoinResultModel>?) {
+                    if (!isAdded) return
+                    if (response?.code == 0) {
+                        currentCoined = true
+                        currentCoinCount += coinNum
+                        refreshStatButtons()
+                        Toast.makeText(ctx, "投币成功 (+$coinNum)", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(ctx, response?.message ?: "投币失败", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    if (isAdded) Toast.makeText(ctx, "投币失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+
+        fun performFavoriteWithFolder(folderId: String) {
+            if (currentAid <= 0L) return
+            val add = !currentCollected
+            networkManager.collection(currentAid, add, folderId, object : NetResultCallback<BaseResponse<CollectionResultModel>> {
+                override fun onResponse(response: BaseResponse<CollectionResultModel>?) {
+                    if (!isAdded) return
+                    if (response?.code == 0) {
+                        currentCollected = add
+                        currentFavoriteCount = (currentFavoriteCount + if (add) 1 else -1).coerceAtLeast(0L)
+                        refreshStatButtons()
+                        Toast.makeText(ctx, if (add) "已收藏到默认收藏夹" else "已取消收藏", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(ctx, response?.message ?: "收藏失败", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                override fun onFailure(th: Throwable?) {
+                    if (isAdded) Toast.makeText(ctx, "收藏失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+
+        styleStatButton(ctrl.buttonStatFavorite) {
+            if (!appState.isLogin) {
+                Toast.makeText(ctx, "请先登录", Toast.LENGTH_SHORT).show()
+                return@styleStatButton
+            }
+            val cachedFid = appState.defaultFavoriteId.takeIf { it > 0L }?.toString()
+            if (!cachedFid.isNullOrEmpty()) {
+                performFavoriteWithFolder(cachedFid)
+            } else if (appState.userMid > 0L) {
+                networkManager.getFavoriteFolders(appState.userMid, object : NetResultCallback<BaseResponse<FavoriteFoldersWrapper>> {
+                    override fun onResponse(response: BaseResponse<FavoriteFoldersWrapper>?) {
+                        if (!isAdded) return
+                        val firstId = response?.data?.list?.firstOrNull()?.id ?: 0L
+                        if (firstId > 0L) {
+                            appState.defaultFavoriteId = firstId
+                            performFavoriteWithFolder(firstId.toString())
+                        } else {
+                            Toast.makeText(ctx, "未找到默认收藏夹", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+
+                    override fun onFailure(th: Throwable?) {
+                        if (isAdded) Toast.makeText(ctx, "获取收藏夹失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+        }
+
+        styleStatButton(ctrl.buttonStatShare) {
+            ctrl.resetAutoHide(60_000L)
+            showShareQrDialog()
+        }
+
+        refreshStatButtons()
+
+        if (appState.isLogin) {
+            networkManager.hasLike(aidArg, bvidArg, object : NetResultCallback<BaseResponse<Int>> {
+                override fun onResponse(response: BaseResponse<Int>?) {
+                    currentLiked = (response?.data ?: 0) == 1
+                    refreshStatButtons()
+                }
+                override fun onFailure(th: Throwable?) {}
+            })
+            networkManager.hasGiveCoin(aidArg, bvidArg, object : NetResultCallback<BaseResponse<CheckGiveCoinModel>> {
+                override fun onResponse(response: BaseResponse<CheckGiveCoinModel>?) {
+                    currentCoined = (response?.data?.multiply ?: 0) > 0
+                    refreshStatButtons()
+                }
+                override fun onFailure(th: Throwable?) {}
+            })
+        }
+
+        val origFileName = (viewInfo.pages
+            ?.firstOrNull { it.cid == currentCid }?.part?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: viewInfo.pages?.firstOrNull()?.part?.trim()?.takeIf { it.isNotEmpty() })
+            ?.takeIf { it != currentTitle.trim() && it != viewInfo.title.orEmpty().trim() }
+        if (!origFileName.isNullOrEmpty()) {
+            ctrl.textOrigFilename.text = "|   原始名: $origFileName"
+            ctrl.textOrigFilename.visibility = View.VISIBLE
+        } else {
+            ctrl.textOrigFilename.visibility = View.GONE
+        }
+        ctrl.viewStatsRow.visibility = View.VISIBLE
+
+        val tagNames = detail.tag.orEmpty()
+            .mapNotNull { it.tag_name?.trim()?.trim('#')?.trim()?.takeIf { name -> name.isNotEmpty() } }
+            .distinct()
+        ctrl.viewVideoTags.removeAllViews()
+        if (tagNames.isNotEmpty()) {
+            tagNames.forEach { tagName ->
+                val normalBg = GradientDrawable().apply {
+                    setColor(Color.parseColor("#38FFFFFF"))
+                    cornerRadius = 14f * dp
+                    setStroke((1f * dp).toInt().coerceAtLeast(1), Color.parseColor("#44FFFFFF"))
+                }
+                val focusBg = GradientDrawable().apply {
+                    setColor(focusColor)
+                    cornerRadius = 14f * dp
+                }
+                val chip = TextView(ctx).apply {
+                    id = View.generateViewId()
+                    text = tagName
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    isFocusable = true
+                    isClickable = true
+                    maxLines = 1
+                    background = normalBg
+                    setPadding((12f * dp).toInt(), (4f * dp).toInt(), (12f * dp).toInt(), (4f * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginEnd = (8f * dp).toInt()
+                    }
+                    setOnFocusChangeListener { v, hasFocus ->
+                        v.background = if (hasFocus) focusBg else normalBg
+                        if (hasFocus) ctrl.resetAutoHide()
+                    }
+                    setOnClickListener {
+                        ctrl.hide()
+                        (activity as? MainActivity)?.openSearch(tagName)
+                    }
+                }
+                ctrl.viewVideoTags.addView(chip)
+            }
+            ctrl.scrollVideoTags.visibility = View.VISIBLE
+        } else {
+            ctrl.scrollVideoTags.visibility = View.GONE
+        }
+
+        val mentions = mutableListOf<Pair<String, String>>()
+        val seenMentionMids = hashSetOf<String>()
+        val descV2 = viewInfo.desc_v2.orEmpty()
+        val formattedFullDesc: CharSequence = if (descV2.isNotEmpty()) {
+            val ssb = SpannableStringBuilder()
+            descV2.forEach { seg ->
+                val raw = seg.raw_text.orEmpty().replace("\r", "")
+                if (seg.type == 2 && seg.biz_id > 0L) {
+                    val cleanName = raw.trim().removePrefix("@").ifEmpty { "UID ${seg.biz_id}" }
+                    val midStr = seg.biz_id.toString()
+                    if (seenMentionMids.add(midStr)) {
+                        mentions.add(midStr to cleanName)
+                    }
+                    val start = ssb.length
+                    ssb.append("@").append(cleanName).append(" ")
+                    val end = ssb.length - 1
+                    ssb.setSpan(ForegroundColorSpan(accentColor), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    ssb.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                } else {
+                    ssb.append(raw)
+                }
+            }
+            ssb.trim()
+        } else {
+            viewInfo.desc.orEmpty().replace("\r", "").trim()
+        }
+        val rawDescPlain = formattedFullDesc.toString().trim()
+        val compactDesc = rawDescPlain.replace(Regex("\\s*\n+\\s*"), "  ").trim()
+        if (compactDesc.isNotEmpty() && compactDesc != "-") {
+            val isLong = rawDescPlain.length > 55 || rawDescPlain.contains('\n')
+            ctrl.textVideoDesc.text = when {
+                mentions.isNotEmpty() -> "简介 (点击展开 / @${mentions.first().second}): $compactDesc"
+                isLong -> "简介 (点击查看完整): $compactDesc"
+                else -> "简介: $compactDesc"
+            }
+            val descNormalBg = ColorDrawable(Color.TRANSPARENT)
+            val descFocusBg = GradientDrawable().apply {
+                setColor(focusColor)
+                cornerRadius = 8f * dp
+            }
+            ctrl.textVideoDesc.background = descNormalBg
+            ctrl.textVideoDesc.setOnFocusChangeListener { v, hasFocus ->
+                v.background = if (hasFocus) descFocusBg else descNormalBg
+                if (hasFocus) ctrl.resetAutoHide()
+            }
+            ctrl.textVideoDesc.setOnClickListener {
+                ctrl.resetAutoHide(60_000L)
+                val hint = if (mentions.isNotEmpty()) {
+                    "上键滚动简介 · 左右选 @UP主 · 确认打开个人卡片"
+                } else {
+                    "遥控器上下键滚动 · 确认/返回键关闭"
+                }
+                TvDialogs.showScrollableText(
+                    context = ctx,
+                    title = "视频简介",
+                    body = formattedFullDesc,
+                    hintText = hint,
+                    mentions = mentions,
+                    onMentionClick = if (mentions.isNotEmpty()) {
+                        { mid, name ->
+                            ctrl.hide()
+                            openOwnerVideosDialog(targetMid = mid, targetName = name, targetFace = "")
+                        }
+                    } else null
+                )
+            }
+            ctrl.textVideoDesc.visibility = View.VISIBLE
+        } else {
+            ctrl.textVideoDesc.visibility = View.GONE
+            ctrl.textVideoDesc.setOnClickListener(null)
+        }
+
+        ctrl.updateTopMetadataFocusChain()
+    }
+
+    private fun showShareQrDialog() {
+        val ctx = context ?: return
+        val shareUrl = when {
+            currentBvid.isNotEmpty() -> "https://www.bilibili.com/video/$currentBvid"
+            currentAid > 0L -> "https://www.bilibili.com/video/av$currentAid"
+            else -> return
+        }
+        val dp = resources.displayMetrics.density
+        val dialog = TvDialogs.createDialog(ctx)
+        val panel = TvDialogs.createPanel(ctx, cornerRadiusDp = 16f, padHDp = 28f, padVDp = 22f).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        panel.addView(TextView(ctx).apply {
+            text = "分享 / 扫码观看"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, (14f * dp).toInt())
+        })
+        val qrSize = (220f * dp).toInt()
+        val qrBitmap = runCatching {
+            val matrix = MultiFormatWriter().encode(shareUrl, BarcodeFormat.QR_CODE, qrSize, qrSize)
+            Bitmap.createBitmap(qrSize, qrSize, Bitmap.Config.RGB_565).apply {
+                for (x in 0 until qrSize) {
+                    for (y in 0 until qrSize) {
+                        setPixel(x, y, if (matrix.get(x, y)) Color.BLACK else Color.WHITE)
+                    }
+                }
+            }
+        }.getOrNull()
+        if (qrBitmap != null) {
+            panel.addView(ImageView(ctx).apply {
+                setImageBitmap(qrBitmap)
+                setPadding((10f * dp).toInt(), (10f * dp).toInt(), (10f * dp).toInt(), (10f * dp).toInt())
+                setBackgroundColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(qrSize + (20f * dp).toInt(), qrSize + (20f * dp).toInt()).apply {
+                    bottomMargin = (14f * dp).toInt()
+                }
+            })
+        }
+        panel.addView(TextView(ctx).apply {
+            text = shareUrl
+            textSize = 14f
+            setTextColor(Color.parseColor("#CCFFFFFF"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, (16f * dp).toInt())
+        })
+        val closeBtn = TvDialogs.makeActionButton(
+            context = ctx,
+            label = "关闭",
+            normalColor = ThemePalette.focusHighlightColor(ctx),
+            focusColor = ThemePalette.focusHighlightColor(ctx),
+            padHDp = 32f,
+            padVDp = 10f
+        ) { dialog.dismiss() }
+        panel.addView(closeBtn)
+        TvDialogs.showWithWidthRatio(dialog, panel, widthRatio = 0.42f, minWidthDp = 420f)
+        closeBtn.requestFocus()
     }
 
     private fun loadVideoPlayUrl(aid: Long?, bvid: String?, cid: Long) {
@@ -1143,11 +1615,11 @@ class VideoPlayerFragment : Fragment() {
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (!ctrl.isControllerVisible()) {
-                    ctrl.show()
+                    ctrl.show(preferTopMetadata = false)
                     true
                 } else if (!isLive && !appPrefs.simpleKeyPress) {
                     val focused = activity?.currentFocus
-                    if (focused != null && focused.id != R.id.exo_progress) {
+                    if (focused != null && ctrl.isBottomControlButton(focused)) {
                         ctrl.hide()
                         toggleRelatedVideos()
                         true
@@ -1158,7 +1630,7 @@ class VideoPlayerFragment : Fragment() {
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (!ctrl.isControllerVisible()) {
-                    ctrl.show()
+                    ctrl.show(preferTopMetadata = true)
                     true
                 } else false
             }

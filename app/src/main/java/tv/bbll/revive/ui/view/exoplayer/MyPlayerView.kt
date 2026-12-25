@@ -39,6 +39,25 @@ class MyPlayerView @JvmOverloads constructor(
     val controller: MyPlayerControlView
     val settingView: MyPlayerSettingView
 
+    private var nativeAspectRatio: Float = 0f
+    private var forcedAspectRatio: Float? = null
+
+    fun setForcedAspectRatio(ratio: Float?) {
+        forcedAspectRatio = ratio
+        if (ratio != null && ratio > 0f) {
+            contentFrame.setAspectRatio(ratio)
+        } else {
+            val vs = player?.videoSize
+            val restored = when {
+                nativeAspectRatio > 0f -> nativeAspectRatio
+                vs != null && vs.width > 0 && vs.height > 0 ->
+                    (vs.width.toFloat() * vs.pixelWidthHeightRatio) / vs.height.toFloat()
+                else -> 16f / 9f
+            }
+            contentFrame.setAspectRatio(restored)
+        }
+    }
+
     var player: Player? = null
         set(value) {
             field?.removeListener(playerListener)
@@ -56,7 +75,10 @@ class MyPlayerView @JvmOverloads constructor(
         override fun onVideoSizeChanged(videoSize: VideoSize) {
             if (videoSize.height > 0 && videoSize.width > 0) {
                 val ratio = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
-                contentFrame.setAspectRatio(ratio)
+                nativeAspectRatio = ratio
+                if (forcedAspectRatio == null) {
+                    contentFrame.setAspectRatio(ratio)
+                }
             }
         }
 
