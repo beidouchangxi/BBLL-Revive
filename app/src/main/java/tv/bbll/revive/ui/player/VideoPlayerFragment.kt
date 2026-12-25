@@ -53,8 +53,8 @@ import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.chat.WebSocketEcho
 import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.network.response.ChatRoomWrapper
+import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
-import tv.bbll.revive.ui.dialog.EpisodePickerDialog
 import tv.bbll.revive.ui.dialog.OwnerVideosDialog
 import tv.bbll.revive.ui.dialog.VideoActionDialog
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerSettingView
@@ -472,127 +472,16 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun openEpisodePicker() {
-        val detail = currentVideoDetail?.view
-        val pages = detail?.pages.orEmpty()
-        val sections = detail?.ugc_season?.sections.orEmpty()
-
-        val allUgcEpisodes = sections.flatMap { it.episodes.orEmpty() }
-        val hasNestedPages = allUgcEpisodes.isNotEmpty() && (
-            pages.size > 1 ||
-                allUgcEpisodes.any { (it.pages?.size ?: 0) > 1 }
-            )
-
-        if (hasNestedPages) {
-            val groups = allUgcEpisodes.map { ep ->
-                val epPages = when {
-                    !ep.pages.isNullOrEmpty() -> ep.pages
-                    ep.aid == currentAid && pages.isNotEmpty() -> pages
-                    else -> emptyList()
-                }
-                val children = epPages.mapIndexed { idx, p ->
-                    val part = p.part.orEmpty().ifEmpty { "第 ${idx + 1} P" }
-                    EpisodePickerDialog.EpisodeItem(
-                        label = "P${idx + 1}  $part",
-                        aid = ep.aid,
-                        bvid = ep.bvid.orEmpty(),
-                        cid = p.cid
-                    )
-                }
-                EpisodePickerDialog.EpisodeGroup(
-                    title = ep.title.orEmpty(),
-                    aid = ep.aid,
-                    bvid = ep.bvid.orEmpty(),
-                    cid = ep.cid,
-                    children = children
-                )
-            }
-            val dialogTitle = detail?.ugc_season?.title?.takeIf { it.isNotEmpty() } ?: "合集选集"
-            EpisodePickerDialog(
-                context = requireContext(),
-                title = dialogTitle,
-                episodes = emptyList(),
-                currentCid = currentCid,
-                currentAid = currentAid,
-                groups = groups,
-                lazyFetchChildren = { group, onLoaded ->
-                    networkManager.getVideoPv(
-                        group.aid.takeIf { it > 0L },
-                        group.bvid.takeIf { it.isNotEmpty() },
-                        object : NetResultCallback<BaseResponse<List<tv.bbll.revive.model.video.VideoPvModel>>> {
-                            override fun onResponse(response: BaseResponse<List<tv.bbll.revive.model.video.VideoPvModel>>?) {
-                                if (!isAdded) return
-                                val list = response?.data.orEmpty().mapIndexed { idx, p ->
-                                    val part = p.part.orEmpty().ifEmpty { "第 ${idx + 1} P" }
-                                    EpisodePickerDialog.EpisodeItem(
-                                        label = "P${idx + 1}  $part",
-                                        aid = group.aid,
-                                        bvid = group.bvid,
-                                        cid = p.cid
-                                    )
-                                }
-                                onLoaded(list)
-                            }
-
-                            override fun onFailure(th: Throwable?) {
-                                if (!isAdded) return
-                                onLoaded(emptyList())
-                            }
-                        }
-                    )
-                }
-            ) { ep ->
-                val aidChanged = ep.aid != currentAid
-                currentAid = ep.aid
-                currentBvid = ep.bvid
-                currentCid = ep.cid
-                currentTitle = ep.label
-                playerView.controller.textTitle.text = currentTitle
-                loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
-                if (aidChanged) {
-                    loadVideoDetail(autoPlayIfMissingCid = false)
-                }
-            }.show()
-            return
-        }
-
-        val episodes = mutableListOf<EpisodePickerDialog.EpisodeItem>()
-        if (pages.size > 1) {
-            pages.forEachIndexed { idx, p ->
-                val part = p.part.orEmpty().ifEmpty { "第 ${idx + 1} P" }
-                episodes.add(
-                    EpisodePickerDialog.EpisodeItem(
-                        label = "P${idx + 1}  $part",
-                        aid = currentAid,
-                        bvid = currentBvid,
-                        cid = p.cid
-                    )
-                )
-            }
-        }
-        if (episodes.isEmpty() && allUgcEpisodes.isNotEmpty()) {
-            allUgcEpisodes.forEachIndexed { idx, ep ->
-                episodes.add(
-                    EpisodePickerDialog.EpisodeItem(
-                        label = "${idx + 1}. ${ep.title.orEmpty()}",
-                        aid = ep.aid,
-                        bvid = ep.bvid.orEmpty(),
-                        cid = ep.cid
-                    )
-                )
-            }
-        }
-        if (episodes.isEmpty()) {
-            episodes.add(
-                EpisodePickerDialog.EpisodeItem(
-                    label = "P1  ${currentTitle.ifEmpty { "当前视频" }}",
-                    aid = currentAid,
-                    bvid = currentBvid,
-                    cid = currentCid
-                )
-            )
-        }
-        val dialogTitle = detail?.ugc_season?.title?.takeIf { it.isNotEmpty() } ?: "选集 (${episodes.size})"
-        EpisodePickerDialog(requireContext(), dialogTitle, episodes, currentCid) { ep ->
+        EpisodeTreeBuilder.showPickerDialog(
+            context = requireContext(),
+            detail = currentVideoDetail?.view,
+            currentAid = currentAid,
+            currentBvid = currentBvid,
+            currentCid = currentCid,
+            currentTitle = currentTitle,
+            networkManager = networkManager,
+            isHostAlive = { isAdded }
+        ) { ep ->
             val aidChanged = ep.aid != currentAid
             currentAid = ep.aid
             currentBvid = ep.bvid
@@ -603,7 +492,7 @@ class VideoPlayerFragment : Fragment() {
             if (aidChanged) {
                 loadVideoDetail(autoPlayIfMissingCid = false)
             }
-        }.show()
+        }
     }
 
     private fun openOwnerVideosDialog() {
@@ -672,20 +561,7 @@ class VideoPlayerFragment : Fragment() {
                     if (!isAdded) return
                     val cards = response?.data.orEmpty()
                         .filter { !it.title.isNullOrBlank() }
-                        .map { v ->
-                            tv.bbll.revive.ui.adapter.MediaCardItem(
-                                title = v.title.orEmpty(),
-                                coverUrl = if (!v.pic.isNullOrEmpty()) v.pic else v.cover.orEmpty(),
-                                upName = v.owner?.name.orEmpty(),
-                                pubTimeText = tv.bbll.revive.ui.adapter.VideoGridAdapter.formatRelativeTime(if (v.pubdate > 0L) v.pubdate else v.pub_time),
-                                playCountText = tv.bbll.revive.ui.adapter.VideoGridAdapter.formatCount(v.stat?.view ?: 0L),
-                                danmakuText = tv.bbll.revive.ui.adapter.VideoGridAdapter.formatCount(v.stat?.danmaku ?: 0L),
-                                durationText = tv.bbll.revive.ui.adapter.VideoGridAdapter.formatDuration(v.duration),
-                                bvid = v.bvid.orEmpty(),
-                                aid = v.aid,
-                                cid = v.cid
-                            )
-                        }
+                        .map { MediaCardMapper.fromVideo(it) }
                     if (cards.isNotEmpty()) {
                         relatedLoaded = true
                         relatedCards = cards

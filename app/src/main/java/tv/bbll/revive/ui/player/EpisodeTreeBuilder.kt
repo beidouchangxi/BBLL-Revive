@@ -1,7 +1,11 @@
 package tv.bbll.revive.ui.player
 
+import android.content.Context
 import tv.bbll.revive.model.video.VideoModel
 import tv.bbll.revive.model.video.VideoPvModel
+import tv.bbll.revive.network.NetResultCallback
+import tv.bbll.revive.network.NetworkManager
+import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.ui.dialog.EpisodePickerDialog
 
 /**
@@ -100,5 +104,62 @@ object EpisodeTreeBuilder {
         }
         val dialogTitle = detail?.ugc_season?.title?.takeIf { it.isNotEmpty() } ?: "选集 (${episodes.size})"
         return PickerModel.Flat(dialogTitle = dialogTitle, episodes = episodes)
+    }
+
+    /**
+     * Opens [EpisodePickerDialog] in dual-pane tree mode or flat mode based on [build],
+     * wiring lazy `getVideoPv` page fetching for multi-page collections.
+     */
+    fun showPickerDialog(
+        context: Context,
+        detail: VideoModel?,
+        currentAid: Long,
+        currentBvid: String,
+        currentCid: Long,
+        currentTitle: String,
+        networkManager: NetworkManager,
+        isHostAlive: () -> Boolean,
+        onSelect: (EpisodePickerDialog.EpisodeItem) -> Unit
+    ) {
+        when (val model = build(detail, currentAid, currentBvid, currentCid, currentTitle)) {
+            is PickerModel.Tree -> {
+                EpisodePickerDialog(
+                    context = context,
+                    title = model.dialogTitle,
+                    episodes = emptyList(),
+                    currentCid = currentCid,
+                    currentAid = currentAid,
+                    groups = model.groups,
+                    lazyFetchChildren = { group, onLoaded ->
+                        networkManager.getVideoPv(
+                            group.aid.takeIf { it > 0L },
+                            group.bvid.takeIf { it.isNotEmpty() },
+                            object : NetResultCallback<BaseResponse<List<VideoPvModel>>> {
+                                override fun onResponse(response: BaseResponse<List<VideoPvModel>>?) {
+                                    if (!isHostAlive()) return
+                                    onLoaded(mapPages(response?.data.orEmpty(), group.aid, group.bvid))
+                                }
+
+                                override fun onFailure(th: Throwable?) {
+                                    if (!isHostAlive()) return
+                                    onLoaded(emptyList())
+                                }
+                            }
+                        )
+                    },
+                    onSelect = onSelect
+                ).show()
+            }
+            is PickerModel.Flat -> {
+                EpisodePickerDialog(
+                    context = context,
+                    title = model.dialogTitle,
+                    episodes = model.episodes,
+                    currentCid = currentCid,
+                    currentAid = currentAid,
+                    onSelect = onSelect
+                ).show()
+            }
+        }
     }
 }

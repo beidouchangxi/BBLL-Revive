@@ -29,10 +29,10 @@ import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.ui.MainActivity
-import tv.bbll.revive.ui.adapter.MediaCardItem
+import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
-import tv.bbll.revive.ui.dialog.EpisodePickerDialog
 import tv.bbll.revive.ui.dialog.VideoActionDialog
+import tv.bbll.revive.ui.player.EpisodeTreeBuilder
 import tv.bbll.revive.util.ImageUrlUtils
 import tv.bbll.revive.util.ThemePalette
 
@@ -347,11 +347,8 @@ class VideoDetailFragment : Fragment() {
 
         val pages = v.pages.orEmpty()
         val seasonSections = v.ugc_season?.sections.orEmpty()
-        val totalEpisodes = if (seasonSections.isNotEmpty()) {
-            seasonSections.sumOf { it.episodes.orEmpty().size }
-        } else {
-            pages.size
-        }
+        val seasonEpisodeCount = seasonSections.sumOf { it.episodes.orEmpty().size }
+        val totalEpisodes = maxOf(seasonEpisodeCount, pages.size)
         if (totalEpisodes > 1) {
             episodeButton.visibility = View.VISIBLE
             episodeButton.text = "选集 ($totalEpisodes)"
@@ -360,60 +357,37 @@ class VideoDetailFragment : Fragment() {
         val related = detail.related.orEmpty()
         if (related.isNotEmpty()) {
             relatedHeader.visibility = View.VISIBLE
-            relatedAdapter.submitList(related.map { toCardItem(it) })
+            relatedAdapter.submitList(related.map { MediaCardMapper.fromVideo(it) })
         }
     }
 
     private fun openEpisodePicker() {
         val v = videoDetail?.view ?: return
-        val pages = v.pages.orEmpty()
-        val seasonSections = v.ugc_season?.sections.orEmpty()
-        if (seasonSections.isNotEmpty()) {
-            val items = mutableListOf<EpisodePickerDialog.EpisodeItem>()
-            seasonSections.forEach { sec ->
-                sec.episodes.orEmpty().forEachIndexed { idx, ep ->
-                    items.add(
-                        EpisodePickerDialog.EpisodeItem(
-                            label = ep.title.orEmpty().ifEmpty { "第 ${idx + 1} 集" },
-                            aid = ep.aid,
-                            bvid = ep.bvid.orEmpty(),
-                            cid = ep.cid
-                        )
-                    )
-                }
+        EpisodeTreeBuilder.showPickerDialog(
+            context = requireContext(),
+            detail = v,
+            currentAid = aid,
+            currentBvid = bvid,
+            currentCid = cid,
+            currentTitle = title,
+            networkManager = networkManager,
+            isHostAlive = { isAdded }
+        ) { ep ->
+            val targetAid = if (ep.aid > 0L) ep.aid else aid
+            val targetBvid = ep.bvid.ifEmpty { bvid }
+            val targetTitle = if (targetAid == aid && ep.label.startsWith("P")) {
+                "$title - ${ep.label}"
+            } else {
+                ep.label
             }
-            if (items.isNotEmpty()) {
-                EpisodePickerDialog(
-                    context = requireContext(),
-                    title = v.ugc_season?.title.orEmpty().ifEmpty { "合集选集" },
-                    episodes = items,
-                    currentCid = cid,
-                    currentAid = aid
-                ) { ep ->
-                    launchDirectPlay(
-                        bvid = ep.bvid.ifEmpty { bvid },
-                        aid = if (ep.aid > 0L) ep.aid else aid,
-                        cid = ep.cid,
-                        title = ep.label,
-                        upName = upName,
-                        resumeSec = 0L
-                    )
-                }.show()
-                return
-            }
-        }
-        if (pages.size > 1) {
-            val items = pages.mapIndexed { idx, p ->
-                EpisodePickerDialog.EpisodeItem(
-                    label = "P${idx + 1} ${p.part.orEmpty()}".trim(),
-                    aid = aid,
-                    bvid = bvid,
-                    cid = p.cid
-                )
-            }
-            EpisodePickerDialog(requireContext(), "分P选集", items, cid, aid) { ep ->
-                launchDirectPlay(bvid, aid, ep.cid, "$title - ${ep.label}", upName, 0L)
-            }.show()
+            launchDirectPlay(
+                bvid = targetBvid,
+                aid = targetAid,
+                cid = ep.cid,
+                title = targetTitle,
+                upName = upName,
+                resumeSec = 0L
+            )
         }
     }
 
@@ -433,23 +407,6 @@ class VideoDetailFragment : Fragment() {
             upName = upName,
             resumeSec = resumeSec,
             bypassDetail = true
-        )
-    }
-
-    private fun toCardItem(v: VideoModel): MediaCardItem {
-        val views = v.stat?.view?.toLong() ?: 0L
-        val dm = v.stat?.danmaku?.toLong() ?: 0L
-        return MediaCardItem(
-            title = v.title.orEmpty(),
-            coverUrl = v.pic.orEmpty(),
-            upName = v.owner?.name.orEmpty(),
-            durationText = if (v.duration > 0) VideoGridAdapter.formatDuration(v.duration.toLong()) else "",
-            playCountText = if (views > 0) VideoGridAdapter.formatCount(views) else "",
-            danmakuText = if (dm > 0) VideoGridAdapter.formatCount(dm) else "",
-            pubTimeText = VideoGridAdapter.formatRelativeTime(if (v.pubdate > 0L) v.pubdate else v.pub_time),
-            bvid = v.bvid.orEmpty(),
-            aid = v.aid,
-            cid = v.cid
         )
     }
 
