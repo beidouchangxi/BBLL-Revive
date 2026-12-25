@@ -30,6 +30,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import tv.bbll.revive.BuildConfig
+import tv.bbll.revive.ui.dialog.TvDialogs
+import tv.bbll.revive.util.FormatUtils
 import tv.bbll.revive.util.ThemePalette
 import java.io.File
 import java.io.FileOutputStream
@@ -179,25 +181,10 @@ class AppUpdater(private val httpClient: OkHttpClient) {
         isHostAlive: () -> Boolean,
         info: ReleaseInfo
     ) {
-        val dp = ctx.resources.displayMetrics.density
-        val dialog = Dialog(ctx)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F51E212B"))
-                cornerRadius = 16f * dp
-                setStroke((1.5f * dp).toInt(), Color.parseColor("#44FFFFFF"))
-            }
-            val p = (28f * dp).toInt()
-            setPadding(p, (24f * dp).toInt(), p, (22f * dp).toInt())
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
+        val dm = ctx.resources.displayMetrics
+        val dp = dm.density
+        val dialog = TvDialogs.createDialog(ctx)
+        val container = TvDialogs.createPanel(ctx, cornerRadiusDp = 16f, padHDp = 28f, padVDp = 22f)
 
         val sizeInfo = if (info.apkSize > 0L) "  (${formatSize(info.apkSize)})" else ""
         container.addView(TextView(ctx).apply {
@@ -213,7 +200,6 @@ class AppUpdater(private val httpClient: OkHttpClient) {
             setPadding(0, (6f * dp).toInt(), 0, (12f * dp).toInt())
         })
 
-        val dm = ctx.resources.displayMetrics
         val scroll = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = true
             isScrollbarFadingEnabled = false
@@ -258,72 +244,35 @@ class AppUpdater(private val httpClient: OkHttpClient) {
         }
         btnRow.addView(scrollHintTv)
 
-        val scrollStepPx = (120f * dp).toInt()
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        scroll.smoothScrollBy(0, scrollStepPx)
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        scroll.smoothScrollBy(0, -scrollStepPx)
-                        true
-                    }
-                    else -> false
-                }
-            } else {
-                false
-            }
-        }
+        TvDialogs.attachDpadScroll(dialog, scroll)
 
-        fun makeActionBtn(label: String): TextView = TextView(ctx).apply {
-            text = label
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            isFocusable = true
-            isClickable = true
-            setPadding((22f * dp).toInt(), (10f * dp).toInt(), (22f * dp).toInt(), (10f * dp).toInt())
-            val normal = GradientDrawable().apply {
-                setColor(Color.parseColor("#44FFFFFF"))
-                cornerRadius = 8f * dp
-            }
-            val focused = GradientDrawable().apply {
-                setColor(ThemePalette.focusHighlightColor(ctx))
-                cornerRadius = 8f * dp
-            }
-            background = normal
-            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focused else normal }
-        }
-
-        val laterBtn = makeActionBtn("稍后再说").apply {
-            setOnClickListener { dialog.dismiss() }
+        val laterBtn = TvDialogs.makeActionButton(ctx, "稍后再说", padHDp = 22f) {
+            dialog.dismiss()
+        }.apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = (12f * dp).toInt() }
         }
-        val downloadBtn = makeActionBtn(if (info.apkUrl.isNotEmpty()) "立即下载安装" else "打开下载页").apply {
-            setOnClickListener {
-                if (info.apkUrl.isNotEmpty()) {
-                    isEnabled = false
-                    downloadAndInstallApk(ctx, scope, isHostAlive, info.apkUrl, statusTv, this, dialog)
-                } else {
-                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl))) }
-                    dialog.dismiss()
-                }
+        lateinit var downloadBtn: TextView
+        downloadBtn = TvDialogs.makeActionButton(
+            ctx,
+            if (info.apkUrl.isNotEmpty()) "立即下载安装" else "打开下载页",
+            padHDp = 22f
+        ) {
+            if (info.apkUrl.isNotEmpty()) {
+                downloadBtn.isEnabled = false
+                downloadAndInstallApk(ctx, scope, isHostAlive, info.apkUrl, statusTv, downloadBtn, dialog)
+            } else {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl))) }
+                dialog.dismiss()
             }
         }
         btnRow.addView(laterBtn)
         btnRow.addView(downloadBtn)
         container.addView(btnRow)
 
-        dialog.setContentView(container)
-        dialog.show()
-        dialog.window?.setLayout(
-            (dm.widthPixels * 0.72f).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        TvDialogs.showWithWidthRatio(dialog, container, widthRatio = 0.72f)
         downloadBtn.requestFocus()
     }
 
@@ -477,10 +426,6 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                 .trim()
         }
 
-        fun formatSize(bytes: Long): String = when {
-            bytes >= 1024 * 1024 -> String.format(Locale.US, "%.2fM", bytes / (1024.0 * 1024.0))
-            bytes >= 1024 -> String.format(Locale.US, "%.1fK", bytes / 1024.0)
-            else -> "${bytes}B"
-        }
+        fun formatSize(bytes: Long): String = FormatUtils.formatByteSize(bytes)
     }
 }

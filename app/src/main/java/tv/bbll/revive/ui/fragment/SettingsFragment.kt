@@ -37,8 +37,10 @@ import tv.bbll.revive.cast.ui.CastDebugDialog
 import tv.bbll.revive.data.prefs.AppPreferences
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.ui.MainActivity
+import tv.bbll.revive.ui.dialog.TvDialogs
 import tv.bbll.revive.update.AppUpdater
 import tv.bbll.revive.util.DeviceCapabilityDetector
+import tv.bbll.revive.util.FormatUtils
 import tv.bbll.revive.util.ThemePalette
 import org.koin.android.ext.android.inject
 import java.io.File
@@ -120,91 +122,7 @@ class SettingsFragment : Fragment() {
         currentIndex: Int,
         onSelected: (Int) -> Unit
     ) {
-        val ctx = requireContext()
-        val dp = resources.displayMetrics.density
-        val dialog = Dialog(ctx)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F02A2D36"))
-                cornerRadius = 10f * dp
-                setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
-            }
-            setPadding(0, (14f * dp).toInt(), 0, (14f * dp).toInt())
-            layoutParams = ViewGroup.LayoutParams((460f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-
-        val titleTv = TextView(ctx).apply {
-            text = title
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            setPadding((24f * dp).toInt(), (8f * dp).toInt(), (24f * dp).toInt(), (14f * dp).toInt())
-        }
-        container.addView(titleTv)
-
-        val rv = RecyclerView(ctx).apply {
-            layoutManager = LinearLayoutManager(ctx)
-            val maxH = (420f * dp).toInt()
-            val estH = (options.size * 56f * dp).toInt().coerceAtMost(maxH)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                estH
-            )
-        }
-
-        val safeIdx = currentIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
-        rv.adapter = object : RecyclerView.Adapter<OptionVH>() {
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): OptionVH {
-                val tv = TextView(parent.context).apply {
-                    textSize = 18f
-                    setTextColor(Color.WHITE)
-                    gravity = Gravity.CENTER_VERTICAL
-                    isFocusable = true
-                    isClickable = true
-                    setPadding((24f * dp).toInt(), (14f * dp).toInt(), (24f * dp).toInt(), (14f * dp).toInt())
-                    layoutParams = RecyclerView.LayoutParams(
-                        RecyclerView.LayoutParams.MATCH_PARENT,
-                        RecyclerView.LayoutParams.WRAP_CONTENT
-                    )
-                    setOnFocusChangeListener { v, hasFocus ->
-                        v.setBackgroundColor(
-                            if (hasFocus) tv.bbll.revive.util.ThemePalette.focusHighlightColor(v.context)
-                            else Color.TRANSPARENT
-                        )
-                    }
-                }
-                return OptionVH(tv)
-            }
-
-            override fun onBindViewHolder(holder: OptionVH, position: Int) {
-                val label = options[position]
-                holder.tv.text = if (position == safeIdx) "$label   ✓" else label
-                holder.tv.setOnClickListener {
-                    dialog.dismiss()
-                    onSelected(position)
-                }
-            }
-
-            override fun getItemCount(): Int = options.size
-        }
-
-        container.addView(rv)
-        dialog.setContentView(container)
-        dialog.show()
-        val dm = resources.displayMetrics
-        dialog.window?.setLayout(
-            (dm.widthPixels * 0.42f).toInt().coerceAtLeast((420f * dp).toInt()),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        rv.scrollToPosition(safeIdx)
-        rv.post {
-            rv.findViewHolderForAdapterPosition(safeIdx)?.itemView?.requestFocus()
-                ?: rv.getChildAt(0)?.requestFocus()
-        }
+        TvDialogs.showOptionList(requireContext(), title, options, currentIndex, onSelected)
     }
 
     private fun showBooleanOptionDialog(
@@ -550,145 +468,30 @@ class SettingsFragment : Fragment() {
     }
 
     private fun showHardwareDetailDialog(title: String, detailText: String) {
-        val ctx = requireContext()
-        val dm = resources.displayMetrics
-        val dp = dm.density
-        val dialog = Dialog(ctx)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F51E212B"))
-                cornerRadius = 16f * dp
-                setStroke((1.5f * dp).toInt(), Color.parseColor("#44FFFFFF"))
-            }
-            setPadding((32f * dp).toInt(), (24f * dp).toInt(), (32f * dp).toInt(), (24f * dp).toInt())
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        val titleTv = TextView(ctx).apply {
-            text = title
-            textSize = 22f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            setPadding(0, 0, 0, (14f * dp).toInt())
-        }
-        container.addView(titleTv)
-
-        val scroll = android.widget.ScrollView(ctx).apply {
-            isVerticalScrollBarEnabled = true
-            isScrollbarFadingEnabled = false
-            scrollBarStyle = View.SCROLLBARS_OUTSIDE_INSET
-            isFocusable = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (dm.heightPixels * 0.56f).toInt()
-            )
-            val bodyTv = TextView(ctx).apply {
-                text = detailText
-                textSize = 16f
-                setTextColor(Color.parseColor("#E6ECF5"))
-                setLineSpacing(6f * dp, 1f)
-                setPadding(0, 0, (12f * dp).toInt(), (8f * dp).toInt())
-            }
-            addView(bodyTv)
-        }
-        container.addView(scroll)
-
-        val footerRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (14f * dp).toInt()
-            }
-        }
-        val hintTv = TextView(ctx).apply {
-            text = "遥控器上下键滚动 · 确认/返回键关闭"
-            textSize = 13f
-            setTextColor(Color.parseColor("#88AABBCC"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val closeBtn = TextView(ctx).apply {
-            text = "关闭"
-            textSize = 16f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            isFocusable = true
-            isFocusableInTouchMode = true
-            background = GradientDrawable().apply {
-                setColor(tv.bbll.revive.util.ThemePalette.focusHighlightColor(ctx))
-                cornerRadius = 8f * dp
-            }
-            setPadding((32f * dp).toInt(), (10f * dp).toInt(), (32f * dp).toInt(), (10f * dp).toInt())
-            setOnClickListener { dialog.dismiss() }
-        }
-        footerRow.addView(hintTv)
-        footerRow.addView(closeBtn)
-        container.addView(footerRow)
-
-        val scrollStepPx = (120f * dp).toInt()
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-                when (keyCode) {
-                    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        scroll.smoothScrollBy(0, scrollStepPx)
-                        true
-                    }
-                    android.view.KeyEvent.KEYCODE_DPAD_UP -> {
-                        scroll.smoothScrollBy(0, -scrollStepPx)
-                        true
-                    }
-                    else -> false
-                }
-            } else {
-                false
-            }
-        }
-
-        dialog.setContentView(container)
-        dialog.show()
-        dialog.window?.setLayout(
-            (dm.widthPixels * 0.72f).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        closeBtn.requestFocus()
+        TvDialogs.showScrollableText(requireContext(), title, detailText)
     }
 
     private fun showCastNameDialog(rowPos: Int) {
         val ctx = requireContext()
         val dp = resources.displayMetrics.density
-        val dialog = Dialog(ctx)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val dialog = TvDialogs.createDialog(ctx)
+        val container = TvDialogs.createPanel(
+            context = ctx,
+            cornerRadiusDp = 12f,
+            bgColor = Color.parseColor("#F22A2D36"),
+            strokeColor = Color.parseColor("#33FFFFFF"),
+            strokeWidthDp = 1f,
+            padHDp = 24f,
+            padVDp = 20f
+        )
 
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F22A2D36"))
-                cornerRadius = 12f * dp
-                setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
-            }
-            setPadding((24f * dp).toInt(), (20f * dp).toInt(), (24f * dp).toInt(), (20f * dp).toInt())
-            layoutParams = ViewGroup.LayoutParams((480f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-
-        val titleTv = TextView(ctx).apply {
+        container.addView(TextView(ctx).apply {
             text = "投屏设备名称"
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             setPadding(0, 0, 0, (12f * dp).toInt())
-        }
-        container.addView(titleTv)
+        })
 
         val input = EditText(ctx).apply {
             setText(castManager.getDeviceName())
@@ -712,53 +515,33 @@ class SettingsFragment : Fragment() {
             setPadding(0, (16f * dp).toInt(), 0, 0)
         }
 
-        fun makeBtn(label: String, accent: Boolean, onClick: () -> Unit): TextView = TextView(ctx).apply {
-            text = label
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            isFocusable = true
-            isClickable = true
-            setPadding((18f * dp).toInt(), (10f * dp).toInt(), (18f * dp).toInt(), (10f * dp).toInt())
-            val normalBg = GradientDrawable().apply {
-                setColor(
-                    if (accent) tv.bbll.revive.util.ThemePalette.activeHighlightColor(ctx)
-                    else Color.parseColor("#FF3C4152")
-                )
-                cornerRadius = 8f * dp
-            }
-            val focusBg = GradientDrawable().apply {
-                setColor(tv.bbll.revive.util.ThemePalette.focusHighlightColor(ctx))
-                cornerRadius = 8f * dp
-            }
-            background = normalBg
-            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focusBg else normalBg }
-            setOnClickListener { onClick() }
+        val cancelBtn = TvDialogs.makeActionButton(
+            context = ctx,
+            label = "取消",
+            normalColor = Color.parseColor("#FF3C4152"),
+            padHDp = 18f
+        ) { dialog.dismiss() }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (12f * dp).toInt() }
         }
-
-        val cancelBtn = makeBtn("取消", false) { dialog.dismiss() }
-        val saveBtn = makeBtn("保存", true) {
+        val saveBtn = TvDialogs.makeActionButton(
+            context = ctx,
+            label = "保存",
+            normalColor = ThemePalette.activeHighlightColor(ctx),
+            padHDp = 18f
+        ) {
             val newName = input.text?.toString()?.trim().orEmpty()
             castManager.setDeviceName(newName)
             refreshRow(rowPos)
             dialog.dismiss()
         }
-        (cancelBtn.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )).apply {
-            marginEnd = (12f * dp).toInt()
-            cancelBtn.layoutParams = this
-        }
         btnRow.addView(cancelBtn)
         btnRow.addView(saveBtn)
         container.addView(btnRow)
 
-        dialog.setContentView(container)
-        dialog.show()
-        val dm = resources.displayMetrics
-        dialog.window?.setLayout(
-            (dm.widthPixels * 0.48f).toInt().coerceAtLeast((460f * dp).toInt()),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        TvDialogs.showWithWidthRatio(dialog, container, widthRatio = 0.48f, minWidthDp = 460f)
     }
 
     private fun showCastDebugDialog() {
@@ -802,13 +585,7 @@ class SettingsFragment : Fragment() {
         dir?.listFiles()?.forEach { it.deleteRecursively() }
     }
 
-    private fun formatSize(bytes: Long): String = when {
-        bytes >= 1024 * 1024 -> String.format(Locale.US, "%.2fM", bytes / (1024.0 * 1024.0))
-        bytes >= 1024 -> String.format(Locale.US, "%.1fK", bytes / 1024.0)
-        else -> "${bytes}B"
-    }
-
-    private class OptionVH(val tv: TextView) : RecyclerView.ViewHolder(tv)
+    private fun formatSize(bytes: Long): String = FormatUtils.formatByteSize(bytes)
 
     private class SettingAdapter(private val rows: List<SettingRow>) : RecyclerView.Adapter<SettingAdapter.VH>() {
         class VH(view: View) : RecyclerView.ViewHolder(view) {

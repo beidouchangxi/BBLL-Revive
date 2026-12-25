@@ -26,6 +26,7 @@ import tv.bbll.revive.network.response.FollowingResponse
 import tv.bbll.revive.network.response.UserDynamicResponse
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.adapter.MediaCardItem
+import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
 import org.koin.android.ext.android.inject
 
@@ -210,18 +211,7 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         tv.bbll.revive.ui.view.RefreshSpinnerOverlay.hide(view)
     }
 
-    private fun VideoModel.toCard(): MediaCardItem = MediaCardItem(
-        title = this.title.orEmpty(),
-        coverUrl = if (!this.pic.isNullOrEmpty()) this.pic else this.cover.orEmpty(),
-        upName = this.owner?.name.orEmpty(),
-        pubTimeText = VideoGridAdapter.formatRelativeTime(if (this.pubdate > 0L) this.pubdate else this.pub_time),
-        playCountText = VideoGridAdapter.formatCount(this.stat?.view ?: 0L),
-        danmakuText = VideoGridAdapter.formatCount(this.stat?.danmaku ?: 0L),
-        durationText = VideoGridAdapter.formatDuration(this.duration),
-        bvid = this.bvid.orEmpty(),
-        aid = this.aid,
-        cid = this.cid
-    )
+    private fun VideoModel.toCard(): MediaCardItem = MediaCardMapper.fromVideo(this)
 
     private class UpListAdapter(
         private val recyclerView: RecyclerView,

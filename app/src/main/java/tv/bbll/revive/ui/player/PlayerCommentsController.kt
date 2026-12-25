@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import tv.bbll.revive.R
 import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.BiliExtApi.CommentEntry
+import tv.bbll.revive.util.FormatUtils
 import tv.bbll.revive.util.ImageUrlUtils
 import tv.bbll.revive.util.ThemePalette
 
@@ -681,15 +682,5 @@ class PlayerCommentsController(
         setPadding(16, 24, 16, 24)
     }
 
-    private fun formatRelativeTime(ctimeSec: Long): String {
-        val diff = (System.currentTimeMillis() / 1000L - ctimeSec).coerceAtLeast(0L)
-        return when {
-            diff < 60 -> "刚刚发布"
-            diff < 3600 -> "${diff / 60}分钟前发布"
-            diff < 86400 -> "${diff / 3600}小时前发布"
-            diff < 86400 * 30 -> "${diff / 86400}天前发布"
-            diff < 86400 * 365 -> "${diff / (86400 * 30)}个月前发布"
-            else -> "${diff / (86400 * 365)}年前发布"
-        }
-    }
+    private fun formatRelativeTime(ctimeSec: Long): String = FormatUtils.formatCommentTime(ctimeSec)
 }

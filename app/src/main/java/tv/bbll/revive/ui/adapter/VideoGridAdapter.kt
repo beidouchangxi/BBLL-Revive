@@ -11,12 +11,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import tv.bbll.revive.R
+import tv.bbll.revive.util.FormatUtils
 import tv.bbll.revive.util.ImageUrlUtils
 import tv.bbll.revive.util.ThemePalette
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 data class MediaCardItem(
     val title: String,
@@ -133,32 +130,10 @@ class VideoGridAdapter(
     }
 
     companion object {
-        fun formatCount(n: Long): String = when {
-            n >= 100_000_000L -> String.format(Locale.US, "%.1f亿", n / 100_000_000.0)
-            n >= 10_000L -> String.format(Locale.US, "%.1f万", n / 10_000.0)
-            else -> n.toString()
-        }
+        fun formatCount(n: Long): String = FormatUtils.formatCount(n)
 
-        fun formatDuration(sec: Long): String {
-            if (sec <= 0L) return ""
-            val h = sec / 3600
-            val m = (sec % 3600) / 60
-            val s = sec % 60
-            return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-            else String.format(Locale.US, "%02d:%02d", m, s)
-        }
+        fun formatDuration(sec: Long): String = FormatUtils.formatDuration(sec)
 
-        fun formatRelativeTime(epochSec: Long): String {
-            if (epochSec <= 0L) return ""
-            val nowSec = System.currentTimeMillis() / 1000L
-            val diff = nowSec - epochSec
-            if (diff < 60L) return "刚刚"
-            if (diff < 3600L) return "${diff / 60L}分钟前"
-            if (diff < 86400L) return "${diff / 3600L}小时前"
-            val nowCal = Calendar.getInstance()
-            val itemCal = Calendar.getInstance().apply { timeInMillis = epochSec * 1000L }
-            val pattern = if (nowCal.get(Calendar.YEAR) == itemCal.get(Calendar.YEAR)) "MM-dd" else "yyyy-MM-dd"
-            return SimpleDateFormat(pattern, Locale.CHINA).format(Date(epochSec * 1000L))
-        }
+        fun formatRelativeTime(epochSec: Long): String = FormatUtils.formatRelativeTime(epochSec)
     }
 }

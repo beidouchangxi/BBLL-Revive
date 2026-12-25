@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -33,6 +32,7 @@ import tv.bbll.revive.network.response.Base2Response
 import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.network.response.GetAllSeriesWrapper
 import tv.bbll.revive.ui.MainActivity
+import tv.bbll.revive.ui.dialog.TvDialogs
 import tv.bbll.revive.ui.view.RefreshSpinnerOverlay
 import tv.bbll.revive.util.ImageUrlUtils
 import tv.bbll.revive.util.ThemePalette
@@ -167,22 +167,23 @@ class AllSeriesFragment : Fragment() {
         if (!isFilterExpanded) setFilterExpanded(true)
         val filter = filterAdapter.getFilter(position) ?: return
         val options = filter.options ?: return
-        val labels = options.map { it.title }.toTypedArray()
+        val labels = options.map { it.title }
 
-        AlertDialog.Builder(requireContext())
-            .setTitle(filter.title)
-            .setSingleChoiceItems(labels, filter.currentSelect) { dialog, which ->
-                if (filter.currentSelect != which) {
-                    filter.currentSelect = which
-                    filterAdapter.notifyItemChanged(position)
-                    currentPage = 1
-                    hasMore = true
-                    RefreshSpinnerOverlay.show(view)
-                    loadSeries(reset = true)
-                }
-                dialog.dismiss()
+        TvDialogs.showOptionList(
+            context = requireContext(),
+            title = filter.title.orEmpty(),
+            options = labels,
+            currentIndex = filter.currentSelect
+        ) { which ->
+            if (filter.currentSelect != which) {
+                filter.currentSelect = which
+                filterAdapter.notifyItemChanged(position)
+                currentPage = 1
+                hasMore = true
+                RefreshSpinnerOverlay.show(view)
+                loadSeries(reset = true)
             }
-            .show()
+        }
     }
 
     private fun loadSeries(reset: Boolean) {

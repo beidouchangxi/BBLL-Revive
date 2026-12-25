@@ -1,21 +1,10 @@
 package tv.bbll.revive.ui.fragment
 
-import android.app.Dialog
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -32,7 +21,9 @@ import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.response.*
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.adapter.MediaCardItem
+import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
+import tv.bbll.revive.ui.dialog.TvDialogs
 import org.koin.android.ext.android.inject
 
 class VideoFeedFragment : Fragment() {
@@ -243,26 +234,7 @@ class VideoFeedFragment : Fragment() {
                 override fun onResponse(response: BaseResponse<HistoryListResponse>?) {
                     loading = false
                     if (!isAdded) return
-                    val list = response?.data?.list.orEmpty().map { h ->
-                        val resume = if (h.progress > 0L && (h.duration <= 0L || h.progress < h.duration - 5L)) h.progress else 0L
-                        val durLabel = if (h.progress > 0L && h.duration > 0L) {
-                            "${VideoGridAdapter.formatDuration(h.progress)}/${VideoGridAdapter.formatDuration(h.duration)}"
-                        } else {
-                            VideoGridAdapter.formatDuration(h.duration)
-                        }
-                        MediaCardItem(
-                            title = h.title.orEmpty(),
-                            coverUrl = h.cover.orEmpty(),
-                            upName = h.author_name.orEmpty(),
-                            pubTimeText = VideoGridAdapter.formatRelativeTime(h.view_at),
-                            durationText = durLabel,
-                            bvid = h.history?.bvid.orEmpty(),
-                            aid = h.history?.oid ?: 0L,
-                            cid = h.history?.cid ?: 0L,
-                            resumeSec = resume,
-                            extraId = "archive_${h.history?.oid ?: h.kid}"
-                        )
-                    }
+                    val list = response?.data?.list.orEmpty().map { MediaCardMapper.fromHistory(it) }
                     adapter.submitList(list, false)
                     animateListIn(false)
                 }
@@ -292,17 +264,7 @@ class VideoFeedFragment : Fragment() {
                             override fun onResponse(detailResp: BaseResponse<FavoriteFolderDetailWrapper>?) {
                                 loading = false
                                 if (!isAdded) return
-                                val list = detailResp?.data?.medias.orEmpty().map { m ->
-                                    MediaCardItem(
-                                        title = m.title.orEmpty(),
-                                        coverUrl = m.cover.orEmpty(),
-                                        upName = m.author_name.orEmpty(),
-                                        pubTimeText = VideoGridAdapter.formatRelativeTime(m.fav_time),
-                                        durationText = VideoGridAdapter.formatDuration(m.duration),
-                                        bvid = m.bvid.orEmpty(),
-                                        aid = m.history?.oid ?: 0L
-                                    )
-                                }
+                                val list = detailResp?.data?.medias.orEmpty().map { MediaCardMapper.fromFavorite(it) }
                                 adapter.submitList(list, append)
                                 animateListIn(append)
                             }
@@ -386,22 +348,10 @@ class VideoFeedFragment : Fragment() {
         }
     }
 
-    private fun VideoModel.toCard(): MediaCardItem = MediaCardItem(
-        title = this.title.orEmpty(),
-        coverUrl = if (!this.pic.isNullOrEmpty()) this.pic else this.cover.orEmpty(),
-        upName = this.owner?.name.orEmpty(),
-        pubTimeText = VideoGridAdapter.formatRelativeTime(if (this.pubdate > 0L) this.pubdate else this.pub_time),
-        playCountText = VideoGridAdapter.formatCount(this.stat?.view ?: 0L),
-        danmakuText = VideoGridAdapter.formatCount(this.stat?.danmaku ?: 0L),
-        durationText = VideoGridAdapter.formatDuration(this.duration),
-        bvid = this.bvid.orEmpty(),
-        aid = this.aid,
-        cid = this.cid
-    )
+    private fun VideoModel.toCard(): MediaCardItem = MediaCardMapper.fromVideo(this)
 
     private fun showDeleteConfirmDialog(item: MediaCardItem, position: Int) {
         val ctx = context ?: return
-        val dp = resources.displayMetrics.density
         val actionLabel = when (feedType) {
             FeedType.HISTORY -> "删除历史记录"
             FeedType.FAVORITE -> "移出收藏夹"
@@ -410,82 +360,19 @@ class VideoFeedFragment : Fragment() {
             FeedType.LATER_WATCH -> "移出稍后观看"
             else -> return
         }
-        val dlg = Dialog(ctx)
-        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F02A2D34"))
-                cornerRadius = 12f * dp
-            }
-            val p = (24f * dp).toInt()
-            setPadding(p, p, p, p)
-            layoutParams = ViewGroup.LayoutParams((460f * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        TvDialogs.showConfirm(
+            context = ctx,
+            title = actionLabel,
+            message = "确定要将「${item.title}」$actionLabel 吗？",
+            confirmLabel = "确定",
+            cancelLabel = "取消",
+            isDanger = true
+        ) {
+            executeDeleteItem(item, position, actionLabel)
         }
-        val titleTv = TextView(ctx).apply {
-            text = actionLabel
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-        }
-        val msgTv = TextView(ctx).apply {
-            text = "确定要将「${item.title}」$actionLabel 吗？"
-            textSize = 15f
-            setTextColor(Color.parseColor("#CCFFFFFF"))
-            setPadding(0, (10f * dp).toInt(), 0, (18f * dp).toInt())
-        }
-        val row = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-        }
-        fun makeBtn(label: String, danger: Boolean): TextView = TextView(ctx).apply {
-            text = label
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            isFocusable = true
-            isClickable = true
-            setPadding((20f * dp).toInt(), (10f * dp).toInt(), (20f * dp).toInt(), (10f * dp).toInt())
-            val normal = GradientDrawable().apply {
-                setColor(Color.parseColor(if (danger) "#66E53935" else "#44FFFFFF"))
-                cornerRadius = 8f * dp
-            }
-            val focused = GradientDrawable().apply {
-                setColor(
-                    if (danger) Color.parseColor("#FFE53935")
-                    else tv.bbll.revive.util.ThemePalette.focusHighlightColor(ctx)
-                )
-                cornerRadius = 8f * dp
-            }
-            background = normal
-            setOnFocusChangeListener { v, hasFocus -> v.background = if (hasFocus) focused else normal }
-        }
-        val cancelBtn = makeBtn("取消", danger = false).apply {
-            setOnClickListener { dlg.dismiss() }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = (12f * dp).toInt() }
-        }
-        val confirmBtn = makeBtn("确定", danger = true).apply {
-            setOnClickListener {
-                dlg.dismiss()
-                executeDeleteItem(item, position, actionLabel)
-            }
-        }
-        row.addView(cancelBtn)
-        row.addView(confirmBtn)
-        container.addView(titleTv)
-        container.addView(msgTv)
-        container.addView(row)
-        dlg.setContentView(container)
-        dlg.show()
-        confirmBtn.requestFocus()
     }
 
     private fun executeDeleteItem(item: MediaCardItem, position: Int, actionLabel: String) {
-        val mainHandler = Handler(Looper.getMainLooper())
         fun onSuccess() {
             if (!isAdded) return
             adapter.removeItemAt(position)

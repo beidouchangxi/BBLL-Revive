@@ -22,6 +22,7 @@ import tv.bbll.revive.network.response.LiveCategoryDetailListWrapper
 import tv.bbll.revive.network.response.LiveListWrapper
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.adapter.MediaCardItem
+import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
 import org.koin.android.ext.android.inject
 
@@ -240,16 +241,7 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             })
         }
 
-        private fun LiveRoomItem.toCard(): MediaCardItem = MediaCardItem(
-            title = this.title.orEmpty(),
-            coverUrl = this.cover.orEmpty(),
-            upName = this.uname.orEmpty(),
-            playCountText = VideoGridAdapter.formatCount(this.online),
-            durationText = this.area_v2_name.orEmpty(),
-            bvid = this.uid.orEmpty(),
-            isLive = true,
-            roomId = this.roomid
-        )
+        private fun LiveRoomItem.toCard(): MediaCardItem = MediaCardMapper.fromLiveRoom(this)
 
         companion object {
             private const val ARG_PARENT_ID = "parent_area_id"

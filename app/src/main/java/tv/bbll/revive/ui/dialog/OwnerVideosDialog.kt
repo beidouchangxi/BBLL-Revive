@@ -26,6 +26,7 @@ import tv.bbll.revive.network.response.BaseBaseResponse
 import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.network.response.UserDynamicResponse
 import tv.bbll.revive.ui.adapter.MediaCardItem
+import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -193,18 +194,7 @@ class OwnerVideosDialog(
                 val data = response?.data ?: return
                 hasMore = data.has_more
                 val cards = data.archives.orEmpty().map { v ->
-                    MediaCardItem(
-                        title = v.title.orEmpty(),
-                        coverUrl = if (!v.pic.isNullOrEmpty()) v.pic else v.cover.orEmpty(),
-                        upName = v.owner?.name.orEmpty().ifEmpty { upName },
-                        pubTimeText = VideoGridAdapter.formatRelativeTime(if (v.pubdate > 0L) v.pubdate else v.pub_time),
-                        playCountText = VideoGridAdapter.formatCount(v.stat?.view ?: 0L),
-                        danmakuText = VideoGridAdapter.formatCount(v.stat?.danmaku ?: 0L),
-                        durationText = VideoGridAdapter.formatDuration(v.duration),
-                        bvid = v.bvid.orEmpty(),
-                        aid = v.aid,
-                        cid = v.cid
-                    )
+                    MediaCardMapper.fromVideo(v, fallbackUpName = upName)
                 }
                 adapter.submitList(cards, append)
                 if (!append && !didAutoLocate && cards.isNotEmpty()) {
