@@ -11,13 +11,16 @@ import android.widget.Toast
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.RequestOptions
+import kotlinx.coroutines.launch
 import tv.bbll.revive.R
 import tv.bbll.revive.model.video.VideoModel
+import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.response.AllDynamicResponse
@@ -33,6 +36,8 @@ import org.koin.android.ext.android.inject
 class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
 
     private val networkManager: NetworkManager by inject()
+    private val biliExtApi: BiliExtApi by inject()
+    private val appState: tv.bbll.revive.AppState by inject()
 
     data class UpEntry(
         val uid: String?, // null means "全部动态"
@@ -51,6 +56,11 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
     private var hasMore = true
     private var loading = false
     private var pendingFocusFollowingList = false
+    private val loadedUpUids = linkedSetOf<String>()
+    private var followingPage = 1
+    private var followingHasMore = false
+    private var followingLoading = false
+    private var followingLoadGeneration = 0
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -63,8 +73,12 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         leftRecycler = view.findViewById(R.id.recyclerViewLeft)
         rightRecycler = view.findViewById(R.id.recyclerViewRight)
 
-        leftRecycler.layoutManager = LinearLayoutManager(requireContext())
-        upAdapter = UpListAdapter(leftRecycler) { entry ->
+        val leftLayoutManager = LinearLayoutManager(requireContext())
+        leftRecycler.layoutManager = leftLayoutManager
+        upAdapter = UpListAdapter(
+            recyclerView = leftRecycler,
+            onNearEnd = { loadNextFollowingPage() }
+        ) { entry ->
             val isRefresh = (selectedUid == entry.uid)
             selectedUid = entry.uid
             currentPage = 1
@@ -78,6 +92,16 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             loadVideos(append = false)
         }
         leftRecycler.adapter = upAdapter
+        leftRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 0 && !followingLoading && followingHasMore) {
+                    val last = leftLayoutManager.findLastVisibleItemPosition()
+                    if (last >= upAdapter.itemCount - 10) {
+                        loadNextFollowingPage()
+                    }
+                }
+            }
+        })
 
         val grid = GridLayoutManager(requireContext(), 3)
         rightRecycler.layoutManager = grid
@@ -136,28 +160,85 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
     }
 
     private fun loadFollowingUps() {
+        val gen = ++followingLoadGeneration
+        loadedUpUids.clear()
+        followingPage = 1
+        followingLoading = false
+        followingHasMore = appState.userMid > 0L
+
         networkManager.getFollowing(object : NetResultCallback<BaseResponse<FollowingResponse>> {
             override fun onResponse(response: BaseResponse<FollowingResponse>?) {
-                if (!isAdded) return
+                if (!isAdded || gen != followingLoadGeneration) return
                 val list = mutableListOf(UpEntry(null, "全部动态", null))
                 response?.data?.items.orEmpty().forEach { wrapper ->
                     val info = wrapper.user_profile?.info ?: return@forEach
                     val uid = info.uid
                     val name = info.uname
-                    if (!uid.isNullOrEmpty() && !name.isNullOrEmpty()) {
+                    if (!uid.isNullOrEmpty() && !name.isNullOrEmpty() && loadedUpUids.add(uid)) {
                         list.add(UpEntry(uid, name, info.face))
                     }
                 }
                 upAdapter.submitList(list)
-                if (pendingFocusFollowingList) {
+                if (pendingFocusFollowingList && list.size > 1) {
                     pendingFocusFollowingList = false
-                    val targetPos = if (list.size > 1) 1 else 0
-                    focusLeftItem(targetPos)
+                    focusLeftItem(1)
                 }
+                loadNextFollowingPage(gen)
             }
 
-            override fun onFailure(th: Throwable?) {}
+            override fun onFailure(th: Throwable?) {
+                if (!isAdded || gen != followingLoadGeneration) return
+                loadNextFollowingPage(gen)
+            }
         })
+    }
+
+    private fun loadNextFollowingPage(gen: Int = followingLoadGeneration) {
+        if (followingLoading || !followingHasMore || gen != followingLoadGeneration) return
+        val myMid = appState.userMid
+        if (myMid <= 0L) {
+            followingHasMore = false
+            return
+        }
+        followingLoading = true
+        val pageToFetch = followingPage
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = biliExtApi.fetchFollowings(vmid = myMid, page = pageToFetch, pageSize = 50)
+            if (!isAdded || gen != followingLoadGeneration) {
+                followingLoading = false
+                return@launch
+            }
+            followingLoading = false
+            if (!res.ok) {
+                followingHasMore = false
+                if (pendingFocusFollowingList) {
+                    pendingFocusFollowingList = false
+                    focusLeftItem(if (upAdapter.itemCount > 1) 1 else 0)
+                }
+                return@launch
+            }
+            followingPage = pageToFetch + 1
+            followingHasMore = res.hasMore
+            val appended = mutableListOf<UpEntry>()
+            for (entry in res.entries) {
+                val uidStr = entry.mid.toString()
+                if (loadedUpUids.add(uidStr)) {
+                    appended.add(UpEntry(uidStr, entry.uname, entry.face))
+                }
+            }
+            if (appended.isNotEmpty()) {
+                upAdapter.appendItems(appended)
+                if (pendingFocusFollowingList) {
+                    pendingFocusFollowingList = false
+                    focusLeftItem(if (upAdapter.itemCount > 1) 1 else 0)
+                }
+            } else if (followingHasMore) {
+                loadNextFollowingPage(gen)
+            } else if (pendingFocusFollowingList) {
+                pendingFocusFollowingList = false
+                focusLeftItem(if (upAdapter.itemCount > 1) 1 else 0)
+            }
+        }
     }
 
     private fun loadVideos(append: Boolean) {
@@ -191,29 +272,58 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 }
             })
         } else {
-            networkManager.getUserDynamic(uid, currentPage, 20, object : NetResultCallback<BaseResponse<UserDynamicResponse>> {
-                override fun onResponse(response: BaseResponse<UserDynamicResponse>?) {
+            val uidLong = uid.toLongOrNull() ?: 0L
+            viewLifecycleOwner.lifecycleScope.launch {
+                val res = if (uidLong > 0L) biliExtApi.fetchUserVideos(uidLong, currentPage, 30) else null
+                if (!isAdded || selectedUid != uid) {
                     loading = false
-                    if (!isAdded) return
-                    val data = response?.data
-                    if (data != null) {
-                        hasMore = data.has_more
-                        val cards = data.archives.orEmpty().map { it.toCard() }
-                        videoAdapter.submitList(cards, append)
-                    } else if (!append) {
-                        videoAdapter.submitList(emptyList(), false)
+                    return@launch
+                }
+                if (res != null && res.ok) {
+                    loading = false
+                    hasMore = res.hasMore
+                    val cards = res.entries.map { v ->
+                        MediaCardItem(
+                            title = v.title,
+                            coverUrl = v.cover,
+                            upName = v.author,
+                            pubTimeText = tv.bbll.revive.util.FormatUtils.formatRelativeTime(v.createdSec),
+                            playCountText = VideoGridAdapter.formatCount(v.playCount),
+                            danmakuText = VideoGridAdapter.formatCount(v.danmakuCount),
+                            durationText = v.durationText,
+                            bvid = v.bvid,
+                            aid = v.aid,
+                            cid = 0L
+                        )
                     }
+                    videoAdapter.submitList(cards, append)
                     if (!append) animateRightIn()
+                    return@launch
                 }
-
-                override fun onFailure(th: Throwable?) {
-                    loading = false
-                    if (isAdded) {
-                        rightRecycler.animate().alpha(1f).translationY(0f).setDuration(150L).start()
-                        Toast.makeText(requireContext(), "加载 UP 动态失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                networkManager.getUserDynamic(uid, currentPage, 20, object : NetResultCallback<BaseResponse<UserDynamicResponse>> {
+                    override fun onResponse(response: BaseResponse<UserDynamicResponse>?) {
+                        loading = false
+                        if (!isAdded) return
+                        val data = response?.data
+                        if (data != null) {
+                            hasMore = data.has_more
+                            val cards = data.archives.orEmpty().map { it.toCard() }
+                            videoAdapter.submitList(cards, append)
+                        } else if (!append) {
+                            videoAdapter.submitList(emptyList(), false)
+                        }
+                        if (!append) animateRightIn()
                     }
-                }
-            })
+
+                    override fun onFailure(th: Throwable?) {
+                        loading = false
+                        if (isAdded) {
+                            rightRecycler.animate().alpha(1f).translationY(0f).setDuration(150L).start()
+                            Toast.makeText(requireContext(), "加载 UP 动态失败: ${th?.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                })
+            }
         }
     }
 
@@ -245,6 +355,7 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
 
     private class UpListAdapter(
         private val recyclerView: RecyclerView,
+        private val onNearEnd: () -> Unit,
         private val onSelect: (UpEntry) -> Unit
     ) : RecyclerView.Adapter<UpListAdapter.VH>() {
 
@@ -255,6 +366,13 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             items.clear()
             items.addAll(newItems)
             notifyDataSetChanged()
+        }
+
+        fun appendItems(moreItems: List<UpEntry>) {
+            if (moreItems.isEmpty()) return
+            val start = items.size
+            items.addAll(moreItems)
+            notifyItemRangeInserted(start, moreItems.size)
         }
 
         class VH(view: View) : RecyclerView.ViewHolder(view) {
@@ -307,6 +425,9 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 when (keyCode) {
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
                         val nextPos = pos + 1
+                        if (nextPos >= items.size - 10) {
+                            onNearEnd()
+                        }
                         if (nextPos < items.size) {
                             view.playSoundEffect(SoundEffectConstants.NAVIGATION_DOWN)
                             focusPosition(nextPos)

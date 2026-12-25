@@ -29,7 +29,7 @@ import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.network.response.GetBiliTicketWrapper
 import tv.bbll.revive.ui.dialog.AccountSwitchDialog
 import tv.bbll.revive.ui.dialog.FollowersDialog
-import tv.bbll.revive.ui.dialog.UserInfoDialog
+import tv.bbll.revive.ui.dialog.UserProfileDialog
 import tv.bbll.revive.ui.fragment.CategoryFragment
 import tv.bbll.revive.ui.fragment.DynamicFragment
 import tv.bbll.revive.ui.fragment.AllSeriesFragment
@@ -47,6 +47,7 @@ import tv.bbll.revive.ui.view.TabBarView
 import tv.bbll.revive.update.AppUpdater
 import tv.bbll.revive.util.PrefUtil
 import org.koin.android.ext.android.inject
+import java.lang.ref.WeakReference
 
 class MainActivity : AppCompatActivity(), CastPlayerBridge {
 
@@ -66,11 +67,18 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     private var activeTab: TabBarView.Tab? = null
     private var pendingRestoreAccount: AccountManager.SavedAccount? = null
 
-    private var appliedDarkTheme: Boolean = false
+    private var appliedTheme: String = ""
+    private var lastFocusedBeforeOverlay: WeakReference<View>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        appliedDarkTheme = appPrefs.appTheme == "黑色"
-        setTheme(if (appliedDarkTheme) R.style.Theme_Blbl_Dark else R.style.Theme_Blbl_Pink)
+        appliedTheme = appPrefs.appTheme
+        setTheme(
+            when (appliedTheme) {
+                "黑色" -> R.style.Theme_Blbl_Dark
+                "灰色" -> R.style.Theme_Blbl_Gray
+                else -> R.style.Theme_Blbl_Pink
+            }
+        )
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -87,6 +95,17 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
         supportFragmentManager.addOnBackStackChangedListener {
             val inPlayer = currentPlayerFragment() != null
             rootLayout.visibility = if (inPlayer) View.GONE else View.VISIBLE
+            if (!inPlayer && supportFragmentManager.backStackEntryCount == 0) {
+                val target = lastFocusedBeforeOverlay?.get()
+                lastFocusedBeforeOverlay = null
+                if (target != null && target.isAttachedToWindow && target.isFocusable) {
+                    rootLayout.post {
+                        if (supportFragmentManager.backStackEntryCount == 0 && target.isAttachedToWindow && target.isShown) {
+                            target.requestFocus()
+                        }
+                    }
+                }
+            }
         }
 
         if (savedInstanceState == null) {
@@ -121,18 +140,27 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     fun applyTheme() {
-        val isDark = appPrefs.appTheme == "黑色"
-        if (isDark != appliedDarkTheme) {
+        val current = appPrefs.appTheme
+        if (current != appliedTheme) {
             recreate()
             return
         }
-        if (isDark) {
-            mainBackgroundImage.visibility = View.GONE
-            rootLayout.setBackgroundColor(android.graphics.Color.BLACK)
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
-        } else {
-            mainBackgroundImage.visibility = View.VISIBLE
-            rootLayout.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        when (current) {
+            "黑色" -> {
+                mainBackgroundImage.visibility = View.GONE
+                rootLayout.setBackgroundColor(android.graphics.Color.BLACK)
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+            }
+            "灰色" -> {
+                val gray = android.graphics.Color.parseColor(tv.bbll.revive.util.ThemePalette.GRAY_BG_HEX)
+                mainBackgroundImage.visibility = View.GONE
+                rootLayout.setBackgroundColor(gray)
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(gray))
+            }
+            else -> {
+                mainBackgroundImage.visibility = View.VISIBLE
+                rootLayout.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
         }
     }
 
@@ -261,10 +289,18 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
 
     private fun showUserInfoDialog() {
         val currentMid = appState.userMid
-        UserInfoDialog(
+        UserProfileDialog(
             context = this,
             networkManager = networkManager,
+            biliExtApi = biliExtApi,
             appState = appState,
+            targetMid = currentMid,
+            initialName = appState.nickname,
+            initialFace = appState.avatar,
+            isSelf = true,
+            onSelectVideo = { item ->
+                openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
+            },
             onOpenFollowing = {
                 openFollowingUpList()
             },
@@ -281,6 +317,23 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
                 Toast.makeText(this, "已退出登录", Toast.LENGTH_SHORT).show()
                 tabBarView.selectTab(TabBarView.Tab.HOME)
                 showMainFragment(HomeFragment())
+            }
+        ).show()
+    }
+
+    fun showUpProfileDialog(mid: Long, name: String, face: String = "") {
+        if (mid <= 0L) return
+        UserProfileDialog(
+            context = this,
+            networkManager = networkManager,
+            biliExtApi = biliExtApi,
+            appState = appState,
+            targetMid = mid,
+            initialName = name,
+            initialFace = face,
+            isSelf = false,
+            onSelectVideo = { item ->
+                openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
             }
         ).show()
     }
@@ -312,7 +365,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
             biliExtApi = biliExtApi,
             userMid = appState.userMid,
             onSelectFollower = { entry ->
-                openUpSpace(entry.mid.toString(), entry.uname, entry.face)
+                showUpProfileDialog(entry.mid, entry.uname, entry.face)
             }
         ).show()
     }
@@ -505,6 +558,15 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
         showMainFragment(SearchFragment.newInstance(trimmed))
     }
 
+    private fun saveFocusBeforeOverlay() {
+        if (supportFragmentManager.backStackEntryCount == 0) {
+            val focused = currentFocus
+            if (focused != null && focused.isAttachedToWindow) {
+                lastFocusedBeforeOverlay = WeakReference(focused)
+            }
+        }
+    }
+
     fun openVideoPlayer(
         bvid: String,
         aid: Long = 0L,
@@ -514,6 +576,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
         resumeSec: Long = 0L,
         bypassDetail: Boolean = false
     ) {
+        saveFocusBeforeOverlay()
         if (!bypassDetail && appPrefs.showVideoDetail && (bvid.isNotEmpty() || aid > 0L)) {
             openVideoDetail(bvid, aid, cid, title, upName, resumeSec)
             return
@@ -533,6 +596,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
         upName: String = "",
         resumeSec: Long = 0L
     ) {
+        saveFocusBeforeOverlay()
         val detail = VideoDetailFragment.newInstance(bvid, aid, cid, title, upName, resumeSec)
         supportFragmentManager.beginTransaction()
             .add(android.R.id.content, detail, TAG_VIDEO_DETAIL)
@@ -541,6 +605,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     fun openPgcPlayer(epId: Long, seasonId: Long = 0L, cid: Long = 0L, aid: Long = 0L, title: String = "", resumeSec: Long = 0L) {
+        saveFocusBeforeOverlay()
         val player = VideoPlayerFragment.forPgc(epId, seasonId, cid, aid, title, resumeSec)
         supportFragmentManager.beginTransaction()
             .add(android.R.id.content, player, TAG_PLAYER)
@@ -549,6 +614,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     fun openLivePlayer(roomId: Long, title: String, upName: String = "", upMid: String = "") {
+        saveFocusBeforeOverlay()
         val player = VideoPlayerFragment.forLive(roomId, title, upName, upMid)
         supportFragmentManager.beginTransaction()
             .add(android.R.id.content, player, TAG_PLAYER)
@@ -645,6 +711,7 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
     }
 
     fun openAllSeries(seasonType: Int) {
+        saveFocusBeforeOverlay()
         val frag = AllSeriesFragment.newInstance(seasonType)
         supportFragmentManager.beginTransaction()
             .add(android.R.id.content, frag, TAG_ALL_SERIES)

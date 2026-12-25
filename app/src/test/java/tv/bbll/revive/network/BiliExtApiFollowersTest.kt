@@ -97,11 +97,179 @@ class BiliExtApiFollowersTest {
 
     @Test
     fun parseUserCardLevel_parsesLevelAndHandlesErrors() {
-        val okJson = """{"code":0,"data":{"card":{"mid":"1001","level_info":{"current_level":6}}}}"""
+        val okJson = """{"code":0,"data":{"follower":1234,"archive_count":56,"card":{"mid":"1001","name":"测试UP","face":"http://a.jpg","attention":78,"level_info":{"current_level":6},"vip":{"status":1,"label":{"text":"年度大会员"}}}}}"""
         assertEquals(6, BiliExtApi.parseUserCardLevel(okJson))
+        val card = BiliExtApi.parseUserCard(okJson, 1001L)!!
+        assertEquals("测试UP", card.name)
+        assertEquals(1234L, card.follower)
+        assertEquals(78L, card.following)
+        assertEquals("年度大会员", card.vipLabel)
 
         val errJson = """{"code":-404,"message":"not found"}"""
         assertEquals(-1, BiliExtApi.parseUserCardLevel(errJson))
         assertEquals(-1, BiliExtApi.parseUserCardLevel("invalid"))
+    }
+
+    @Test
+    fun parseSpaceDynamicsResponse_parsesVideoAndForwardDynamics() {
+        val json = """
+            {
+              "code": 0,
+              "data": {
+                "has_more": true,
+                "offset": "999888",
+                "items": [
+                  {
+                    "id_str": "1",
+                    "type": "DYNAMIC_TYPE_AV",
+                    "modules": {
+                      "module_author": {"name": "UP甲", "pub_time": "2天前", "pub_action": "投稿了视频"},
+                      "module_dynamic": {
+                        "desc": {"text": "新视频上线"},
+                        "major": {
+                          "archive": {
+                            "bvid": "BV1xx411c7mD",
+                            "aid": "12345",
+                            "title": "测试视频标题",
+                            "cover": "https://i0.hdslb.com/a.jpg",
+                            "duration_text": "12:34",
+                            "stat": {"play": "1.2万", "danmaku": "345"}
+                          }
+                        }
+                      },
+                      "module_stat": {"like": {"count": 100, "status": true}, "comment": {"count": 20}, "forward": {"count": 5}}
+                    }
+                  },
+                  {
+                    "id_str": "2",
+                    "type": "DYNAMIC_TYPE_FORWARD",
+                    "basic": {"comment_id_str": "88888", "comment_type": 17},
+                    "modules": {
+                      "module_author": {"name": "UP甲", "pub_time": "1天前", "pub_action": "转发了动态"},
+                      "module_dynamic": {"desc": {"text": "好视频转发一下"}},
+                      "module_stat": {"like": {"count": 12, "status": false}, "comment": {"count": 3}, "forward": {"count": 1}}
+                    },
+                    "orig": {
+                      "modules": {
+                        "module_author": {"name": "原作者"},
+                        "module_dynamic": {
+                          "major": {
+                            "archive": {
+                              "bvid": "BV1fwd999",
+                              "aid": "54321",
+                              "title": "被转发的视频",
+                              "cover": "https://i0.hdslb.com/fwd.jpg",
+                              "duration_text": "08:08",
+                              "stat": {"play": "5万", "danmaku": "99"}
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val res = BiliExtApi.parseSpaceDynamicsResponse(json)
+        assertTrue(res.ok)
+        assertTrue(res.hasMore)
+        assertEquals("999888", res.nextOffset)
+        assertEquals(2, res.entries.size)
+        val item = res.entries[0]
+        assertEquals("新视频上线", item.text)
+        assertEquals("BV1xx411c7mD", item.video?.bvid)
+        assertEquals(100, item.likeCount)
+        assertTrue(item.isLiked)
+
+        val fwd = res.entries[1]
+        assertEquals(88888L, fwd.commentId)
+        assertEquals(17, fwd.commentType)
+        assertEquals("原作者", fwd.origAuthorName)
+        assertEquals("BV1fwd999", fwd.origVideo?.bvid)
+        assertEquals("被转发的视频", fwd.origVideo?.title)
+    }
+
+    @Test
+    fun parseSeasonsSeriesAndCollectionVideos_parsesBothTypes() {
+        val listJson = """
+            {
+              "code": 0,
+              "data": {
+                "items_lists": {
+                  "page": {"page_num": 1, "page_size": 20, "total": 2},
+                  "seasons_list": [
+                    {"meta": {"season_id": 101, "name": "科技合集", "cover": "https://a.jpg", "description": "合集简介", "total": 12}}
+                  ],
+                  "series_list": [
+                    {
+                      "meta": {"series_id": 202, "name": "老系列", "description": "", "total": 5},
+                      "archives": [{"pic": "https://b.jpg"}]
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+        val listRes = BiliExtApi.parseSeasonsSeriesResponse(listJson, 1, 20)
+        assertTrue(listRes.ok)
+        assertFalse(listRes.hasMore)
+        assertEquals(2, listRes.entries.size)
+        assertTrue(listRes.entries[0].isSeason)
+        assertEquals(101L, listRes.entries[0].id)
+        assertFalse(listRes.entries[1].isSeason)
+        assertEquals("https://b.jpg", listRes.entries[1].cover)
+
+        val vidJson = """
+            {
+              "code": 0,
+              "data": {
+                "page": {"total": 1},
+                "archives": [
+                  {"bvid": "BV1test", "aid": 555, "title": "第一集", "pic": "https://c.jpg", "duration": 600, "stat": {"view": 9999}, "pubdate": 1700000000}
+                ]
+              }
+            }
+        """.trimIndent()
+        val vidRes = BiliExtApi.parseCollectionVideosResponse(vidJson, 1, 20)
+        assertTrue(vidRes.ok)
+        assertEquals(1, vidRes.entries.size)
+        assertEquals("BV1test", vidRes.entries[0].bvid)
+        assertEquals(9999L, vidRes.entries[0].viewCount)
+    }
+
+    @Test
+    fun parseUserVideosResponse_parsesFullWbiSearchPagination() {
+        val json = """
+            {
+              "code": 0,
+              "data": {
+                "list": {
+                  "vlist": [
+                    {
+                      "aid": 9001,
+                      "bvid": "BV1full001",
+                      "title": "睡前消息第800期",
+                      "pic": "https://i0.hdslb.com/1.jpg",
+                      "author": "睡前消息",
+                      "play": 543210,
+                      "video_review": 1200,
+                      "length": "25:10",
+                      "created": 1730000000
+                    }
+                  ]
+                },
+                "page": {"pn": 1, "ps": 30, "count": 875}
+              }
+            }
+        """.trimIndent()
+        val res = BiliExtApi.parseUserVideosResponse(json, page = 1, pageSize = 30)
+        assertTrue(res.ok)
+        assertEquals(875, res.total)
+        assertTrue(res.hasMore)
+        assertEquals(1, res.entries.size)
+        assertEquals("BV1full001", res.entries[0].bvid)
+        assertEquals(543210L, res.entries[0].playCount)
+        assertEquals("25:10", res.entries[0].durationText)
     }
 }

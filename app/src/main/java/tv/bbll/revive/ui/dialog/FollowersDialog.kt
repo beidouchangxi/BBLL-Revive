@@ -95,7 +95,7 @@ class FollowersDialog(
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val hintTv = TextView(context).apply {
-            text = "点击粉丝查看其投稿空间"
+            text = "点击粉丝查看其 UP 主卡片"
             textSize = 13f
             setTextColor(Color.parseColor("#88AABBCC"))
         }
