@@ -51,6 +51,8 @@ class MyPlayerControlView @JvmOverloads constructor(
     val buttonPrevious: AppCompatImageView
     val buttonNext: AppCompatImageView
     val buttonComment: AppCompatImageView
+    val buttonSpeed: View
+    val textSpeedBadge: TextView
     val buttonRewind: AppCompatImageView
     val buttonFastForward: AppCompatImageView
     val buttonDmSwitch: AppCompatImageView
@@ -112,6 +114,8 @@ class MyPlayerControlView @JvmOverloads constructor(
         buttonPrevious = findViewById(R.id.button_previous)
         buttonNext = findViewById(R.id.button_next)
         buttonComment = findViewById(R.id.button_comment)
+        buttonSpeed = findViewById(R.id.button_speed)
+        textSpeedBadge = findViewById(R.id.text_speed_badge)
         buttonRewind = findViewById(R.id.button_rewind)
         buttonFastForward = findViewById(R.id.button_fast_forward)
         buttonDmSwitch = findViewById(R.id.button_dm_switch)
@@ -143,9 +147,9 @@ class MyPlayerControlView @JvmOverloads constructor(
         buttonLiveSettings.visibility = View.GONE
 
         val allOrdered = listOf(
-            buttonPlay, buttonPrevious, buttonNext, buttonComment,
-            buttonRewind, buttonFastForward, buttonDmSwitch, buttonSettings,
-            buttonChooseEpisode, buttonMore, buttonUpInfo, buttonRelated,
+            buttonPlay, buttonPrevious, buttonNext, buttonComment, buttonUpInfo,
+            buttonSpeed, buttonRewind, buttonFastForward, buttonDmSwitch,
+            buttonChooseEpisode, buttonMore, buttonSettings, buttonRelated,
             buttonRepeat, buttonClose
         )
         val visibleButtons = allOrdered.filter { it.visibility == View.VISIBLE }
@@ -247,7 +251,7 @@ class MyPlayerControlView @JvmOverloads constructor(
         highEnergyProgress.visibility = View.GONE
         findViewById<View>(R.id.exo_time)?.visibility = View.GONE
         listOf(
-            buttonPrevious, buttonNext, buttonComment, buttonRewind, buttonFastForward,
+            buttonPrevious, buttonNext, buttonComment, buttonSpeed, buttonRewind, buttonFastForward,
             buttonSettings, buttonChooseEpisode, buttonMore, buttonSubtitle,
             buttonRelated, buttonRepeat
         ).forEach { it.visibility = View.GONE }
@@ -303,6 +307,24 @@ class MyPlayerControlView @JvmOverloads constructor(
     fun resetAutoHide(delayMs: Long = 5000L) {
         handler.removeCallbacks(hideRunnable)
         handler.postDelayed(hideRunnable, delayMs)
+    }
+
+    fun updateSpeedButton(speed: Float) {
+        val label = when {
+            kotlin.math.abs(speed - 1.0f) < 0.01f -> "1.0x"
+            kotlin.math.abs(speed - 2.0f) < 0.01f -> "2.0x"
+            kotlin.math.abs(speed - 3.0f) < 0.01f -> "3.0x"
+            kotlin.math.abs(speed * 10f - kotlin.math.round(speed * 10f)) < 0.05f ->
+                String.format(Locale.US, "%.1fx", speed)
+            else -> String.format(Locale.US, "%.2fx", speed)
+        }
+        textSpeedBadge.text = label
+        val color = if (kotlin.math.abs(speed - 1.0f) < 0.01f) {
+            android.graphics.Color.WHITE
+        } else {
+            tv.bbll.revive.util.ThemePalette.accentTextColor(context)
+        }
+        textSpeedBadge.setTextColor(color)
     }
 
     fun updatePlayPauseButton() {

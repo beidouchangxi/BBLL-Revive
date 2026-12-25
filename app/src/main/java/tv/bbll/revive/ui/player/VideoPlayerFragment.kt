@@ -65,8 +65,8 @@ import tv.bbll.revive.network.response.FavoriteFoldersWrapper
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
-import tv.bbll.revive.ui.dialog.OwnerVideosDialog
 import tv.bbll.revive.ui.dialog.TvDialogs
+import tv.bbll.revive.ui.dialog.UserProfileDialog
 import tv.bbll.revive.ui.dialog.VideoActionDialog
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerView
 import tv.bbll.revive.util.ImageUrlUtils
@@ -366,6 +366,7 @@ class VideoPlayerFragment : Fragment() {
                 override fun onSpeedSelected(speed: Float) {
                     selectedSpeed = speed
                     exoPlayer?.setPlaybackParameters(PlaybackParameters(selectedSpeed))
+                    playerView.controller.updateSpeedButton(selectedSpeed)
                 }
                 override fun getSelectedScreenRatio(): String = selectedScreenRatio
                 override fun onScreenRatioSelected(ratio: String) {
@@ -489,6 +490,27 @@ class VideoPlayerFragment : Fragment() {
                 Toast.makeText(requireContext(), "正在获取 UP 主信息，请稍后再试", Toast.LENGTH_SHORT).show()
             }
         }
+        val quickSpeeds = floatArrayOf(1.0f, 1.25f, 1.5f, 2.0f, 0.75f)
+        ctrl.updateSpeedButton(selectedSpeed)
+        ctrl.buttonSpeed.setOnClickListener {
+            val curIdx = quickSpeeds.indexOfFirst { kotlin.math.abs(it - selectedSpeed) < 0.01f }
+            val nextSpeed = quickSpeeds[(curIdx + 1) % quickSpeeds.size]
+            selectedSpeed = nextSpeed
+            exoPlayer?.setPlaybackParameters(PlaybackParameters(selectedSpeed))
+            danmakuController?.refreshConfig(speedChanged = true)
+            ctrl.updateSpeedButton(selectedSpeed)
+            Toast.makeText(requireContext(), "倍速: ${ctrl.textSpeedBadge.text}", Toast.LENGTH_SHORT).show()
+            ctrl.resetAutoHide()
+        }
+        ctrl.buttonSpeed.setOnLongClickListener {
+            selectedSpeed = 1.0f
+            exoPlayer?.setPlaybackParameters(PlaybackParameters(1.0f))
+            danmakuController?.refreshConfig(speedChanged = true)
+            ctrl.updateSpeedButton(1.0f)
+            Toast.makeText(requireContext(), "已恢复原速 (1.0x)", Toast.LENGTH_SHORT).show()
+            ctrl.resetAutoHide()
+            true
+        }
         ctrl.buttonRelated.setOnClickListener {
             ctrl.hide()
             toggleRelatedVideos()
@@ -545,27 +567,31 @@ class VideoPlayerFragment : Fragment() {
         targetName: String = currentUpName,
         targetFace: String = currentUpFace
     ) {
+        val midLong = targetMid.toLongOrNull() ?: return
         val wasPlaying = exoPlayer?.isPlaying == true
         if (wasPlaying) {
             exoPlayer?.pause()
         }
         var switchedVideo = false
-        val dialog = OwnerVideosDialog(
+        val dialog = UserProfileDialog(
             context = requireContext(),
             networkManager = networkManager,
+            biliExtApi = extApi,
             appState = appState,
-            upMid = targetMid,
-            upName = targetName,
-            upFace = targetFace,
+            targetMid = midLong,
+            initialName = targetName,
+            initialFace = targetFace,
+            isSelf = false,
             currentBvid = if (targetMid == currentUpMid) currentBvid else "",
-            currentAid = if (targetMid == currentUpMid) currentAid else 0L
-        ) { item ->
-            switchedVideo = true
-            (activity as? tv.bbll.revive.ui.MainActivity)?.let { act ->
-                parentFragmentManager.popBackStack()
-                act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName, bypassDetail = true)
+            currentAid = if (targetMid == currentUpMid) currentAid else 0L,
+            onSelectVideo = { item ->
+                switchedVideo = true
+                (activity as? tv.bbll.revive.ui.MainActivity)?.let { act ->
+                    parentFragmentManager.popBackStack()
+                    act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName, bypassDetail = true)
+                }
             }
-        }
+        )
         dialog.setOnDismissListener {
             if (!switchedVideo && wasPlaying && isAdded) {
                 exoPlayer?.play()
@@ -1301,6 +1327,9 @@ class VideoPlayerFragment : Fragment() {
         selectedSpeed = speed
         exoPlayer?.setPlaybackParameters(PlaybackParameters(speed))
         danmakuController?.refreshConfig(speedChanged = true)
+        if (::playerView.isInitialized) {
+            playerView.controller.updateSpeedButton(speed)
+        }
         refreshCastStateSnapshot()
     }
 
