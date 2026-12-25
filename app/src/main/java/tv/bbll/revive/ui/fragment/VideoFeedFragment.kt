@@ -38,7 +38,7 @@ import org.koin.android.ext.android.inject
 class VideoFeedFragment : Fragment() {
 
     enum class FeedType {
-        RECOMMEND, HOT, BANGUMI, CINEMA, RANKING, HISTORY, FAVORITE, FOLLOWING_BANGUMI, FOLLOWING_CINEMA, LATER_WATCH, DYNAMIC, LIVE
+        RECOMMEND, HOT, BANGUMI, CINEMA, RANKING, HISTORY, FAVORITE, FOLLOWING_BANGUMI, FOLLOWING_CINEMA, LATER_WATCH
     }
 
     private val networkManager: NetworkManager by inject()
@@ -135,7 +135,7 @@ class VideoFeedFragment : Fragment() {
     }
 
     private fun supportsPagination(): Boolean =
-        feedType == FeedType.RECOMMEND || feedType == FeedType.HOT || feedType == FeedType.DYNAMIC ||
+        feedType == FeedType.RECOMMEND || feedType == FeedType.HOT ||
             feedType == FeedType.BANGUMI || feedType == FeedType.CINEMA ||
             feedType == FeedType.FOLLOWING_BANGUMI || feedType == FeedType.FOLLOWING_CINEMA
 
@@ -376,45 +376,6 @@ class VideoFeedFragment : Fragment() {
                     val list = response?.data?.list.orEmpty().map { it.toCard() }
                     adapter.submitList(list, false)
                     animateListIn(false)
-                }
-
-                override fun onFailure(th: Throwable?) {
-                    loading = false
-                    showError(th)
-                }
-            })
-
-            FeedType.DYNAMIC -> networkManager.getAllDynamic(page, null, object : NetResultCallback<BaseResponse<AllDynamicResponse>> {
-                override fun onResponse(response: BaseResponse<AllDynamicResponse>?) {
-                    loading = false
-                    if (!isAdded) return
-                    val list = response?.data?.items.orEmpty().map { it.toCard() }
-                    adapter.submitList(list, append)
-                }
-
-                override fun onFailure(th: Throwable?) {
-                    loading = false
-                    showError(th)
-                }
-            })
-
-            FeedType.LIVE -> networkManager.getLiveList(object : NetResultCallback<BaseResponse<LiveListWrapper>> {
-                override fun onResponse(response: BaseResponse<LiveListWrapper>?) {
-                    loading = false
-                    if (!isAdded) return
-                    val rooms = response?.data?.recommend_room_list.orEmpty()
-                    val list = rooms.map { r ->
-                        MediaCardItem(
-                            title = r.title.orEmpty(),
-                            coverUrl = r.cover.orEmpty(),
-                            upName = r.uname.orEmpty(),
-                            playCountText = VideoGridAdapter.formatCount(r.online),
-                            durationText = r.area_v2_name.orEmpty(),
-                            isLive = true,
-                            roomId = r.roomid
-                        )
-                    }
-                    adapter.submitList(list, false)
                 }
 
                 override fun onFailure(th: Throwable?) {
