@@ -131,7 +131,11 @@ class AllSeriesFragment : Fragment() {
             filterPanel.layoutParams = lp
         }
         filterPanel.setBackgroundColor(
-            if (ThemePalette.isDarkTheme(requireContext())) Color.parseColor("#E6181818") else Color.parseColor("#E6262430")
+            when (ThemePalette.currentTheme(requireContext())) {
+                "黑色" -> Color.parseColor("#E6181818")
+                "灰色" -> Color.parseColor("#E62A2A2A")
+                else -> Color.parseColor("#E6262430")
+            }
         )
 
         filterRecyclerView.layoutManager = LinearLayoutManager(requireContext())

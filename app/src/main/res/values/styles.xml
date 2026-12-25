@@ -35,17 +35,25 @@
     </style>
     <style name="Theme.Blbl.Pink" parent="@style/Theme.Blbl.NoActionBar">
         <item name="colorAccent">#FFFB7299</item>
-        <item name="colorPrimary">#FFFB7299</item>
-        <item name="colorControlHighlight">#CC9575CD</item>
-        <item name="tabBarHighlight">#FFFB7299</item>
-        <item name="fourthBackgroundColor">#FFFB7299</item>
+        <item name="colorPrimary">#66D87A96</item>
+        <item name="colorControlHighlight">#DD7C4DFF</item>
+        <item name="tabBarHighlight">#66D87A96</item>
+        <item name="fourthBackgroundColor">#66D87A96</item>
     </style>
     <style name="Theme.Blbl.Dark" parent="@style/Theme.Blbl.NoActionBar">
         <item name="colorAccent">#FFE0E4EC</item>
         <item name="colorPrimary">#FF383D4A</item>
-        <item name="colorControlHighlight">#CC9575CD</item>
+        <item name="colorControlHighlight">#DD7C4DFF</item>
         <item name="tabBarHighlight">#FF383D4A</item>
         <item name="fourthBackgroundColor">#FF383D4A</item>
+    </style>
+    <style name="Theme.Blbl.Gray" parent="@style/Theme.Blbl.NoActionBar">
+        <item name="backgroundColor">#FF313131</item>
+        <item name="colorAccent">#FFE6E6E6</item>
+        <item name="colorPrimary">#FF4A4A4A</item>
+        <item name="colorControlHighlight">#DD7C4DFF</item>
+        <item name="tabBarHighlight">#FF4A4A4A</item>
+        <item name="fourthBackgroundColor">#FF4A4A4A</item>
     </style>
     <style name="TopPageTabText" parent="@android:style/TextAppearance.Widget.TabWidget">
         <item name="android:textSize">@dimen/px40</item>

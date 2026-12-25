@@ -12,38 +12,54 @@ import tv.bbll.revive.data.prefs.AppPreferences
  */
 object ThemePalette {
 
-    fun isDarkTheme(context: Context): Boolean =
-        PrefUtil.getString(context, AppPreferences.KEY_APP_THEME, "粉红") == "黑色"
+    const val GRAY_BG_HEX = "#FF313131"
 
-    /** Unified purple focus highlight across all themes so TV remote focus always stands out from active states. */
+    fun currentTheme(context: Context): String =
+        PrefUtil.getString(context, AppPreferences.KEY_APP_THEME, "粉红")
+
+    fun isDarkTheme(context: Context): Boolean =
+        currentTheme(context) == "黑色"
+
+    fun isGrayTheme(context: Context): Boolean =
+        currentTheme(context) == "灰色"
+
+    /** Unified high-saturation purple focus highlight across all themes so TV remote focus always stands out. */
     fun focusHighlightColor(@Suppress("UNUSED_PARAMETER") context: Context): Int =
-        Color.parseColor("#FF9575CD")
+        Color.parseColor("#FF7C4DFF")
 
     /** Translucent purple overlay used for focused thumbnail borders/backdrops. */
     fun focusTintOverlayColor(@Suppress("UNUSED_PARAMETER") context: Context): Int =
-        Color.parseColor("#339575CD")
+        Color.parseColor("#447C4DFF")
 
     /** Theme-matched active/primary button & badge fill (`?tabBarHighlight` / `?fourthBackgroundColor`). */
-    fun activeHighlightColor(context: Context): Int =
-        if (isDarkTheme(context)) Color.parseColor("#FF383D4A") else Color.parseColor("#FFFB7299")
+    fun activeHighlightColor(context: Context): Int = when (currentTheme(context)) {
+        "黑色" -> Color.parseColor("#FF383D4A")
+        "灰色" -> Color.parseColor("#FF4A4A4A")
+        else -> Color.parseColor("#66D87A96")
+    }
 
     /** High-contrast accent text color readable on dark dialog/overlay backgrounds (`?colorAccent`). */
-    fun accentTextColor(context: Context): Int =
-        if (isDarkTheme(context)) Color.parseColor("#FFE0E4EC") else Color.parseColor("#FFFB7299")
+    fun accentTextColor(context: Context): Int = when (currentTheme(context)) {
+        "黑色" -> Color.parseColor("#FFE0E4EC")
+        "灰色" -> Color.parseColor("#FFE6E6E6")
+        else -> Color.parseColor("#FFFB7299")
+    }
 
     /** Indeterminate ProgressBar / refresh spinner tint matching the active theme. */
     fun spinnerTintColor(context: Context): Int = accentTextColor(context)
 
     /** Video / poster cover placeholder drawable matching the active theme. */
-    fun videoPlaceholderRes(context: Context): Int =
-        if (isDarkTheme(context)) R.drawable.video_placeholder_bg_dark else R.drawable.video_placeholder_bg
+    fun videoPlaceholderRes(context: Context): Int = when (currentTheme(context)) {
+        "黑色", "灰色" -> R.drawable.video_placeholder_bg_dark
+        else -> R.drawable.video_placeholder_bg
+    }
 
     /** Applies the standard fullscreen overlay background matching the active theme. */
     fun applyPageBackground(view: View) {
-        if (isDarkTheme(view.context)) {
-            view.setBackgroundColor(Color.BLACK)
-        } else {
-            view.setBackgroundResource(R.mipmap.background_image)
+        when (currentTheme(view.context)) {
+            "黑色" -> view.setBackgroundColor(Color.BLACK)
+            "灰色" -> view.setBackgroundColor(Color.parseColor(GRAY_BG_HEX))
+            else -> view.setBackgroundResource(R.mipmap.background_image)
         }
     }
 }

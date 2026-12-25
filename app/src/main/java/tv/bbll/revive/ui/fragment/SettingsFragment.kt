@@ -182,7 +182,7 @@ class SettingsFragment : Fragment() {
                     }
                 },
                 SettingRow("主题", appPrefs.appTheme) { pos ->
-                    val opts = listOf("粉红", "黑色")
+                    val opts = listOf("粉红", "黑色", "灰色")
                     showOptionDialog("主题", opts, opts.indexOf(appPrefs.appTheme)) { idx ->
                         appPrefs.appTheme = opts[idx]
                         (activity as? MainActivity)?.applyTheme()
@@ -497,7 +497,7 @@ class SettingsFragment : Fragment() {
             setText(castManager.getDeviceName())
             setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor("#88FFFFFF"))
-            hint = "例如: 客厅电视 BBLL"
+            hint = "例如: BBLL Revive 客厅"
             textSize = 17f
             setSingleLine(true)
             setPadding((14f * dp).toInt(), (10f * dp).toInt(), (14f * dp).toInt(), (10f * dp).toInt())
