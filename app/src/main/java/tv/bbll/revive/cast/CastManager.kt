@@ -63,7 +63,7 @@ class CastManager(private val context: Context) {
 
     fun getDeviceName(): String {
         val saved = PrefUtil.getString(context, PREF_CAST_NAME, "").trim()
-        return saved.ifEmpty { "BBLL (${Build.MODEL})" }
+        return saved.ifEmpty { "BBLL Revive" }
     }
 
     fun setDeviceName(name: String) {

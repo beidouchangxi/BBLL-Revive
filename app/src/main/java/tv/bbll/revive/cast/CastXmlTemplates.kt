@@ -19,12 +19,12 @@ object CastXmlTemplates {
   <device>
     <deviceType>$DEVICE_MEDIA_RENDERER</deviceType>
     <friendlyName>$safeName</friendlyName>
-    <manufacturer>BBLL</manufacturer>
-    <manufacturerURL>https://github.com/xiaye13579/BBLL</manufacturerURL>
+    <manufacturer>BBLL Revive</manufacturer>
+    <manufacturerURL>https://github.com/beidouchangxi/BBLL-Revive</manufacturerURL>
     <modelDescription>$safeName</modelDescription>
     <modelName>$safeName</modelName>
     <modelNumber>${escapeXml(tv.bbll.revive.BuildConfig.VERSION_NAME)}</modelNumber>
-    <modelURL>https://github.com/xiaye13579/BBLL</modelURL>
+    <modelURL>https://github.com/beidouchangxi/BBLL-Revive</modelURL>
     <serialNumber>${uuid.substringBefore('-').uppercase()}</serialNumber>
     <UDN>uuid:$uuid</UDN>
     <dlna:X_DLNADOC xmlns:dlna="urn:schemas-dlna-org:device-1-0">DMR-1.50</dlna:X_DLNADOC>

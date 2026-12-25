@@ -350,7 +350,7 @@ class CastTcpServer(
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>BBLL 哔哩必连调试台</title>
+<title>BBLL Revive 哔哩必连调试台</title>
 <style>
   body{background:#16181f;color:#e8eaf0;font-family:monospace;margin:16px;}
   h2{color:#fb7299;margin:0 0 8px 0;}
@@ -361,7 +361,7 @@ class CastTcpServer(
 </style>
 </head>
 <body>
-  <h2>BBLL 哔哩必连投屏调试台</h2>
+  <h2>BBLL Revive 哔哩必连投屏调试台</h2>
   <div class="card" id="status">加载中...</div>
   <div style="margin-bottom:10px;">
     <button onclick="refresh()">立即刷新</button>
