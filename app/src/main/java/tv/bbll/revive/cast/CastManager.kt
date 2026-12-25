@@ -156,9 +156,7 @@ class CastManager(private val context: Context) {
     }
 
     private fun handleNvaCommand(action: String, jsonPayload: String, clientIp: String): String {
-        val json = runCatching {
-            if (jsonPayload.trim().startsWith("{")) JSONObject(jsonPayload) else JSONObject()
-        }.getOrDefault(JSONObject())
+        val json = CastPayloadParser.parseJsonObject(jsonPayload)
 
         val normalized = action.trim()
         val bridge = bridgeRef?.get()
@@ -167,7 +165,7 @@ class CastManager(private val context: Context) {
             normalized.equals("Play", ignoreCase = true) ||
                 normalized.equals("PlayMedia", ignoreCase = true) ||
                 normalized.equals("Projection", ignoreCase = true) -> {
-                val req = parsePlayRequest(json, jsonPayload)
+                val req = CastPayloadParser.parsePlayRequest(json, jsonPayload)
                 CastDebugLog.log(
                     "CMD",
                     "解析 Play: aid=${req.aid} bvid=${req.bvid} cid=${req.cid} epId=${req.epId} roomId=${req.roomId} start=${req.startPosSec}s type=${req.contentType}"
@@ -197,7 +195,7 @@ class CastManager(private val context: Context) {
             }
 
             normalized.equals("Seek", ignoreCase = true) -> {
-                val sec = extractLong(json, "seekTs", "position", "pos", "target", "time", "progress")
+                val sec = CastPayloadParser.extractLong(json, "seekTs", "position", "pos", "target", "time", "progress")
                 val ms = if (sec > 86400L * 10) sec else sec * 1000L
                 CastDebugLog.log("CMD", "Seek -> ${ms}ms (raw=$sec)")
                 mainHandler.post { bridge?.onCastSeek(ms) }
@@ -205,7 +203,7 @@ class CastManager(private val context: Context) {
             }
 
             normalized.equals("SetVolume", ignoreCase = true) -> {
-                val vol = extractInt(json, "volume", "vol", "value", defaultVal = -1)
+                val vol = CastPayloadParser.extractInt(json, "volume", "vol", "value", defaultVal = -1)
                 if (vol in 0..100) {
                     setSystemVolumePercent(vol)
                 }
@@ -223,7 +221,7 @@ class CastManager(private val context: Context) {
 
             normalized.equals("SetPlaySpeed", ignoreCase = true) ||
                 normalized.equals("PlaySpeed", ignoreCase = true) -> {
-                val speed = extractDouble(json, "speed", "playSpeed", "rate", defaultVal = 1.0).toFloat()
+                val speed = CastPayloadParser.extractDouble(json, "speed", "playSpeed", "rate", defaultVal = 1.0).toFloat()
                 if (speed in 0.25f..4.0f) {
                     mainHandler.post { bridge?.onCastSetSpeed(speed) }
                 }
@@ -232,14 +230,14 @@ class CastManager(private val context: Context) {
 
             normalized.equals("SetDanmaku", ignoreCase = true) ||
                 normalized.equals("DanmakuSwitch", ignoreCase = true) -> {
-                val enabled = extractBool(json, "switch", "open", "enable", "danmakuSwitch", "danmaku") ?: true
+                val enabled = CastPayloadParser.extractBool(json, "switch", "open", "enable", "danmakuSwitch", "danmaku") ?: true
                 mainHandler.post { bridge?.onCastSetDanmaku(enabled) }
                 okJson()
             }
 
             normalized.equals("SetQuality", ignoreCase = true) ||
                 normalized.equals("SwitchQuality", ignoreCase = true) -> {
-                val qn = extractInt(json, "qn", "quality", defaultVal = 0)
+                val qn = CastPayloadParser.extractInt(json, "qn", "quality", defaultVal = 0)
                 if (qn > 0) {
                     mainHandler.post { bridge?.onCastSetQuality(qn) }
                 }
@@ -456,8 +454,9 @@ class CastManager(private val context: Context) {
             val jsonMatch = Regex("\\{[^{}]*(?:aid|bvid|cid|epId|epid|ep_id|roomId|room_id)[^{}]*\\}", RegexOption.IGNORE_CASE)
                 .find(decodedCombined)
             if (jsonMatch != null) {
-                runCatching { JSONObject(jsonMatch.value) }.getOrNull()?.let { obj ->
-                    req = parsePlayRequest(obj, jsonMatch.value)
+                val obj = CastPayloadParser.parseJsonObject(jsonMatch.value)
+                if (obj.size() > 0) {
+                    req = CastPayloadParser.parsePlayRequest(obj, jsonMatch.value)
                 }
             }
         }
@@ -506,156 +505,7 @@ class CastManager(private val context: Context) {
         }
     }
 
-    private fun parseHmsToMs(hms: String): Long {
-        val parts = hms.trim().split(":")
-        if (parts.size == 3) {
-            val h = parts[0].toLongOrNull() ?: return -1L
-            val m = parts[1].toLongOrNull() ?: return -1L
-            val s = parts[2].substringBefore('.').toLongOrNull() ?: return -1L
-            return (h * 3600L + m * 60L + s) * 1000L
-        }
-        return hms.trim().toLongOrNull()?.let { if (it > 86400L * 10) it else it * 1000L } ?: -1L
-    }
-
-    private fun parsePlayRequest(root: JSONObject, rawJson: String): CastPlayRequest {
-        // Bilibili mobile clients may nest video identifiers inside `content`, `video`, `media`, or `data`
-        val candidates = buildList {
-            add(root)
-            listOf("content", "video", "media", "data", "playInfo").forEach { key ->
-                root.optJSONObject(key)?.let { add(it) }
-            }
-        }
-
-        fun findLong(vararg keys: String): Long {
-            for (obj in candidates) {
-                val v = extractLong(obj, *keys)
-                if (v > 0L) return v
-            }
-            return 0L
-        }
-
-        fun findString(vararg keys: String): String {
-            for (obj in candidates) {
-                for (k in keys) {
-                    val v = obj.optString(k, "").trim()
-                    if (v.isNotEmpty() && v != "null") return v
-                }
-            }
-            return ""
-        }
-
-        fun findInt(vararg keys: String, defaultVal: Int = 0): Int {
-            for (obj in candidates) {
-                val v = extractInt(obj, *keys, defaultVal = Int.MIN_VALUE)
-                if (v != Int.MIN_VALUE) return v
-            }
-            return defaultVal
-        }
-
-        fun findBool(vararg keys: String): Boolean? {
-            for (obj in candidates) {
-                val v = extractBool(obj, *keys)
-                if (v != null) return v
-            }
-            return null
-        }
-
-        var aid = findLong("aid", "avid", "avId", "archiveId")
-        val bvid = findString("bvid", "bvId")
-        val cid = findLong("cid", "cId", "pageId")
-        val epId = findLong("epId", "epid", "ep_id", "episodeId")
-        val seasonId = findLong("seasonId", "season_id")
-        val roomId = findLong("roomId", "room_id", "liveRoomId")
-        val contentType = findInt("contentType", "content_type", "playType", "type", defaultVal = 0)
-        val title = findString("title", "videoTitle", "name")
-        val rawStart = findLong("startPos", "startPosition", "progress", "position", "seekTs")
-        val startPosSec = if (rawStart > 86400L * 10) rawStart / 1000L else rawStart
-        val danmaku = findBool("danmakuSwitch", "danmaku", "openDanmaku")
-        val qn = findInt("qn", "quality", defaultVal = 0).takeIf { it > 0 }
-
-        // Fallback: if playUrl/uri contains BV... or av...
-        if (aid == 0L && bvid.isEmpty() && epId == 0L && roomId == 0L) {
-            val uri = findString("playUrl", "url", "uri", "currentURI")
-            val avMatch = Regex("av(\\d+)", RegexOption.IGNORE_CASE).find(uri)
-            if (avMatch != null) {
-                aid = avMatch.groupValues[1].toLongOrNull() ?: 0L
-            }
-        }
-
-        return CastPlayRequest(
-            aid = aid,
-            bvid = bvid,
-            cid = cid,
-            epId = epId,
-            seasonId = seasonId,
-            roomId = roomId,
-            contentType = contentType,
-            title = title,
-            startPosSec = startPosSec,
-            danmaku = danmaku,
-            quality = qn,
-            rawJson = rawJson
-        )
-    }
-
-    private fun extractLong(obj: JSONObject, vararg keys: String): Long {
-        for (k in keys) {
-            if (!obj.has(k) || obj.isNull(k)) continue
-            val raw = obj.opt(k)
-            val parsed = when (raw) {
-                is Number -> raw.toLong()
-                is String -> raw.trim().toLongOrNull() ?: 0L
-                else -> 0L
-            }
-            if (parsed > 0L) return parsed
-        }
-        return 0L
-    }
-
-    private fun extractInt(obj: JSONObject, vararg keys: String, defaultVal: Int): Int {
-        for (k in keys) {
-            if (!obj.has(k) || obj.isNull(k)) continue
-            val raw = obj.opt(k)
-            val parsed = when (raw) {
-                is Number -> raw.toInt()
-                is String -> raw.trim().toIntOrNull()
-                else -> null
-            }
-            if (parsed != null) return parsed
-        }
-        return defaultVal
-    }
-
-    private fun extractDouble(obj: JSONObject, vararg keys: String, defaultVal: Double): Double {
-        for (k in keys) {
-            if (!obj.has(k) || obj.isNull(k)) continue
-            val raw = obj.opt(k)
-            val parsed = when (raw) {
-                is Number -> raw.toDouble()
-                is String -> raw.trim().toDoubleOrNull()
-                else -> null
-            }
-            if (parsed != null) return parsed
-        }
-        return defaultVal
-    }
-
-    private fun extractBool(obj: JSONObject, vararg keys: String): Boolean? {
-        for (k in keys) {
-            if (!obj.has(k) || obj.isNull(k)) continue
-            val raw = obj.opt(k)
-            when (raw) {
-                is Boolean -> return raw
-                is Number -> return raw.toInt() != 0
-                is String -> {
-                    val s = raw.trim().lowercase()
-                    if (s == "true" || s == "1" || s == "on") return true
-                    if (s == "false" || s == "0" || s == "off") return false
-                }
-            }
-        }
-        return null
-    }
+    private fun parseHmsToMs(hms: String): Long = CastPayloadParser.parseHmsToMs(hms)
 
     private fun getSystemVolumePercent(): Int {
         return runCatching {
@@ -678,20 +528,9 @@ class CastManager(private val context: Context) {
     private fun okJson(code: Int = 0, msg: String = "ok"): String =
         JSONObject().put("code", code).put("message", msg).toString()
 
-    private fun formatHms(totalSec: Long): String {
-        val s = totalSec.coerceAtLeast(0L)
-        val h = s / 3600L
-        val m = (s % 3600L) / 60L
-        val sec = s % 60L
-        return String.format("%02d:%02d:%02d", h, m, sec)
-    }
+    private fun formatHms(totalSec: Long): String = CastPayloadParser.formatHms(totalSec)
 
-    private fun unescapeXml(s: String): String = s
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    private fun unescapeXml(s: String): String = CastPayloadParser.unescapeXml(s)
 
     fun resolveLanIpv4(): String = LanNetworkUtils.resolveLanIpv4()
 }

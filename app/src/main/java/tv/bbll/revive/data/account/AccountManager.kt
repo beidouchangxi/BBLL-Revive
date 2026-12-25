@@ -1,8 +1,9 @@
 package tv.bbll.revive.data.account
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 
 /**
  * Multi-account store backed by SharedPreferences ("BBLL_ACCOUNTS").
@@ -25,36 +26,7 @@ class AccountManager(context: Context) {
 
     fun listAccounts(): List<SavedAccount> {
         val raw = prefs.getString(KEY_ACCOUNTS, null).orEmpty()
-        if (raw.isEmpty()) return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            val result = mutableListOf<SavedAccount>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val mid = obj.optLong("mid", 0L)
-                if (mid <= 0L) continue
-                val cookiesObj = obj.optJSONObject("cookies")
-                val cookieMap = LinkedHashMap<String, String>()
-                if (cookiesObj != null) {
-                    val keys = cookiesObj.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        cookieMap[k] = cookiesObj.optString(k, "")
-                    }
-                }
-                result.add(
-                    SavedAccount(
-                        mid = mid,
-                        nickname = obj.optString("nickname", ""),
-                        avatar = obj.optString("avatar", ""),
-                        level = obj.optInt("level", 0),
-                        vipLabel = obj.optString("vipLabel", ""),
-                        cookies = cookieMap
-                    )
-                )
-            }
-            result
-        }.getOrDefault(emptyList())
+        return parseAccountsJson(raw)
     }
 
     fun saveAccount(account: SavedAccount) {
@@ -76,25 +48,66 @@ class AccountManager(context: Context) {
     }
 
     private fun persist(accounts: List<SavedAccount>) {
-        val arr = JSONArray()
-        accounts.forEach { acc ->
-            val obj = JSONObject().apply {
-                put("mid", acc.mid)
-                put("nickname", acc.nickname)
-                put("avatar", acc.avatar)
-                put("level", acc.level)
-                put("vipLabel", acc.vipLabel)
-                val cObj = JSONObject()
-                acc.cookies.forEach { (k, v) -> cObj.put(k, v) }
-                put("cookies", cObj)
-            }
-            arr.put(obj)
-        }
-        prefs.edit().putString(KEY_ACCOUNTS, arr.toString()).apply()
+        prefs.edit().putString(KEY_ACCOUNTS, serializeAccountsJson(accounts)).apply()
     }
 
     companion object {
-        private const val PREFS_NAME = "BBLL_ACCOUNTS"
-        private const val KEY_ACCOUNTS = "saved_accounts_v1"
+        const val PREFS_NAME = "BBLL_ACCOUNTS"
+        const val KEY_ACCOUNTS = "saved_accounts_v1"
+
+        fun parseAccountsJson(raw: String): List<SavedAccount> {
+            if (raw.isEmpty()) return emptyList()
+            return runCatching {
+                val root = JsonParser.parseString(raw)
+                if (!root.isJsonArray) return@runCatching emptyList()
+                val arr = root.asJsonArray
+                val result = mutableListOf<SavedAccount>()
+                for (elem in arr) {
+                    if (!elem.isJsonObject) continue
+                    val obj = elem.asJsonObject
+                    val mid = obj.get("mid")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+                    if (mid <= 0L) continue
+                    val cookieMap = LinkedHashMap<String, String>()
+                    val cookiesObj = obj.get("cookies")?.takeIf { it.isJsonObject }?.asJsonObject
+                    if (cookiesObj != null) {
+                        for ((k, v) in cookiesObj.entrySet()) {
+                            cookieMap[k] = if (v.isJsonNull) "" else v.asString
+                        }
+                    }
+                    result.add(
+                        SavedAccount(
+                            mid = mid,
+                            nickname = obj.optString("nickname"),
+                            avatar = obj.optString("avatar"),
+                            level = obj.get("level")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
+                            vipLabel = obj.optString("vipLabel"),
+                            cookies = cookieMap
+                        )
+                    )
+                }
+                result
+            }.getOrDefault(emptyList())
+        }
+
+        fun serializeAccountsJson(accounts: List<SavedAccount>): String {
+            val arr = JsonArray()
+            accounts.forEach { acc ->
+                val obj = JsonObject().apply {
+                    addProperty("mid", acc.mid)
+                    addProperty("nickname", acc.nickname)
+                    addProperty("avatar", acc.avatar)
+                    addProperty("level", acc.level)
+                    addProperty("vipLabel", acc.vipLabel)
+                    val cObj = JsonObject()
+                    acc.cookies.forEach { (k, v) -> cObj.addProperty(k, v) }
+                    add("cookies", cObj)
+                }
+                arr.add(obj)
+            }
+            return arr.toString()
+        }
+
+        private fun JsonObject.optString(key: String): String =
+            get(key)?.takeIf { !it.isJsonNull }?.asString.orEmpty()
     }
 }
