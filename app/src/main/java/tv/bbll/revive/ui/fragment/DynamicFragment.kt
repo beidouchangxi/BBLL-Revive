@@ -50,6 +50,7 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
     private var currentOffset: Long? = null
     private var hasMore = true
     private var loading = false
+    private var pendingFocusFollowingList = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -106,7 +107,11 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         })
 
         // Initial entry: "全部动态"
+        pendingFocusFollowingList = arguments?.getBoolean(ARG_FOCUS_FOLLOWING_LIST, false) == true
         upAdapter.submitList(listOf(UpEntry(null, "全部动态", null)))
+        if (pendingFocusFollowingList) {
+            focusLeftItem(0)
+        }
         tv.bbll.revive.ui.view.RefreshSpinnerOverlay.show(view)
         loadFollowingUps()
         loadVideos(append = false)
@@ -144,6 +149,11 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                     }
                 }
                 upAdapter.submitList(list)
+                if (pendingFocusFollowingList) {
+                    pendingFocusFollowingList = false
+                    val targetPos = if (list.size > 1) 1 else 0
+                    focusLeftItem(targetPos)
+                }
             }
 
             override fun onFailure(th: Throwable?) {}
@@ -204,6 +214,26 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                     }
                 }
             })
+        }
+    }
+
+    fun focusFollowingList() {
+        if (!isAdded || !::leftRecycler.isInitialized) return
+        if (upAdapter.itemCount > 1) {
+            focusLeftItem(1)
+        } else {
+            pendingFocusFollowingList = true
+            focusLeftItem(0)
+        }
+    }
+
+    private fun focusLeftItem(targetPos: Int) {
+        if (!::leftRecycler.isInitialized) return
+        leftRecycler.scrollToPosition(targetPos)
+        leftRecycler.post {
+            if (!isAdded) return@post
+            leftRecycler.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+                ?: leftRecycler.getChildAt(0)?.requestFocus()
         }
     }
 
@@ -321,5 +351,16 @@ class DynamicFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         }
 
         override fun getItemCount(): Int = items.size
+    }
+
+    companion object {
+        private const val ARG_FOCUS_FOLLOWING_LIST = "focus_following_list"
+
+        fun newInstance(focusFollowingList: Boolean = false): DynamicFragment =
+            DynamicFragment().apply {
+                arguments = Bundle().apply {
+                    putBoolean(ARG_FOCUS_FOLLOWING_LIST, focusFollowingList)
+                }
+            }
     }
 }

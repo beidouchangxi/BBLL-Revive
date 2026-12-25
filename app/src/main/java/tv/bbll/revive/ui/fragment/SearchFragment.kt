@@ -290,6 +290,13 @@ class SearchFragment : Fragment() {
         showHistoryInCenter()
         ensureBuvidCookie()
         loadHotWords()
+
+        val initialQuery = arguments?.getString(ARG_INITIAL_QUERY)?.trim().orEmpty()
+        if (initialQuery.isNotEmpty()) {
+            editText.setText(initialQuery)
+            editText.setSelection(initialQuery.length)
+            performSearch(initialQuery, append = false)
+        }
     }
 
     private fun showSystemKeyboard() {
@@ -626,5 +633,15 @@ class SearchFragment : Fragment() {
 
     companion object {
         private const val KEY_SEARCH_HISTORY = "bbll_search_history_list"
+        private const val ARG_INITIAL_QUERY = "initial_query"
+
+        fun newInstance(initialQuery: String = ""): SearchFragment =
+            SearchFragment().apply {
+                if (initialQuery.isNotBlank()) {
+                    arguments = Bundle().apply {
+                        putString(ARG_INITIAL_QUERY, initialQuery.trim())
+                    }
+                }
+            }
     }
 }

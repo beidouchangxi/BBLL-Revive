@@ -23,6 +23,8 @@ class UserInfoDialog(
     context: Context,
     private val networkManager: NetworkManager,
     private val appState: AppState,
+    private val onOpenFollowing: () -> Unit,
+    private val onOpenFollowers: () -> Unit,
     private val onSwitchAccount: () -> Unit,
     private val onSignedOut: () -> Unit
 ) : Dialog(context) {
@@ -59,7 +61,11 @@ class UserInfoDialog(
         textName.text = appState.nickname.ifEmpty { "用户" }
         textVip.text = appState.userVip.ifEmpty { if (appState.isVip) "大会员" else "普通会员" }
         textLevel.text = "LV${appState.userLevel}"
-        textCoin.text = "硬币数: ${appState.coinMoney}"
+        textCoin.text = if (appState.userMid > 0L) {
+            "UID: ${appState.userMid}  ·  硬币数: ${appState.coinMoney}"
+        } else {
+            "硬币数: ${appState.coinMoney}"
+        }
         textFollowing.text = "--\n关注"
         textFollower.text = "--\n粉丝"
         textDynamic.text = "--\n动态"
@@ -75,6 +81,16 @@ class UserInfoDialog(
 
             override fun onFailure(th: Throwable?) {}
         })
+
+        textFollowing.setOnClickListener {
+            dismiss()
+            onOpenFollowing()
+        }
+
+        textFollower.setOnClickListener {
+            dismiss()
+            onOpenFollowers()
+        }
 
         buttonSpace.setOnClickListener {
             dismiss()

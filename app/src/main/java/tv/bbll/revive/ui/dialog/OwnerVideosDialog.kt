@@ -57,6 +57,7 @@ class OwnerVideosDialog(
     private lateinit var recyclerView: RecyclerView
     private lateinit var progressBar: ProgressBar
     private lateinit var nameView: AppCompatTextView
+    private lateinit var avatarView: AppCompatImageView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,7 +65,7 @@ class OwnerVideosDialog(
         setContentView(R.layout.dialog_owner_detail)
         window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        val avatarView = findViewById<AppCompatImageView>(R.id.image_avatar)
+        avatarView = findViewById(R.id.image_avatar)
         nameView = findViewById(R.id.text_name)
         val buttonFollow = findViewById<View>(R.id.button_follow)
         val iconFollow = findViewById<AppCompatImageView>(R.id.icon_follow)
@@ -72,20 +73,10 @@ class OwnerVideosDialog(
         recyclerView = findViewById(R.id.recyclerView)
         progressBar = findViewById(R.id.progressBar)
 
-        nameView.text = upName.ifEmpty { "UP主" }
+        nameView.text = formatHeaderTitle()
 
         if (upFace.isNotEmpty()) {
-            val norm = when {
-                upFace.startsWith("//") -> "https:$upFace"
-                upFace.startsWith("http://") -> upFace.replaceFirst("http://", "https://")
-                else -> upFace
-            }
-            Glide.with(context)
-                .load(norm)
-                .apply(RequestOptions.circleCropTransform())
-                .placeholder(R.mipmap.default_avatar)
-                .error(R.mipmap.default_avatar)
-                .into(avatarView)
+            loadAvatar(upFace)
         } else {
             avatarView.setImageResource(R.mipmap.default_avatar)
         }
@@ -154,11 +145,41 @@ class OwnerVideosDialog(
         loadVideos(append = false)
     }
 
+    private fun formatHeaderTitle(followerCount: Long? = null): String {
+        val parts = mutableListOf(upName.ifEmpty { "UP主" })
+        if (upMid.isNotEmpty()) {
+            parts.add("UID $upMid")
+        }
+        if (followerCount != null && followerCount >= 0L) {
+            parts.add("${VideoGridAdapter.formatCount(followerCount)}粉丝")
+        }
+        return parts.joinToString("   ·   ")
+    }
+
+    private fun loadAvatar(rawUrl: String) {
+        val norm = when {
+            rawUrl.startsWith("//") -> "https:$rawUrl"
+            rawUrl.startsWith("http://") -> rawUrl.replaceFirst("http://", "https://")
+            else -> rawUrl
+        }
+        Glide.with(context)
+            .load(norm)
+            .apply(RequestOptions.circleCropTransform())
+            .placeholder(R.mipmap.default_avatar)
+            .error(R.mipmap.default_avatar)
+            .into(avatarView)
+    }
+
     private fun fetchFollowerStats() {
         if (upMid.isEmpty()) return
         Thread {
             try {
-                val conn = (URL("https://api.bilibili.com/x/relation/stat?vmid=$upMid").openConnection() as HttpURLConnection).apply {
+                val url = if (upFace.isEmpty()) {
+                    "https://api.bilibili.com/x/web-interface/card?mid=$upMid"
+                } else {
+                    "https://api.bilibili.com/x/relation/stat?vmid=$upMid"
+                }
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 4000
                     readTimeout = 4000
                     requestMethod = "GET"
@@ -168,13 +189,20 @@ class OwnerVideosDialog(
                 val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
                 conn.disconnect()
                 val data = JSONObject(body).optJSONObject("data")
-                val followers = data?.optLong("follower", -1L) ?: -1L
-                if (followers >= 0L) {
-                    val formatted = VideoGridAdapter.formatCount(followers)
-                    mainHandler.post {
-                        if (isShowing) {
-                            nameView.text = "${upName.ifEmpty { "UP主" }}   ·   ${formatted}粉丝"
-                        }
+                val card = data?.optJSONObject("card")
+                val followers = if (card != null) {
+                    data.optLong("follower", card.optLong("fans", -1L))
+                } else {
+                    data?.optLong("follower", -1L) ?: -1L
+                }
+                val fetchedFace = card?.optString("face").orEmpty()
+                mainHandler.post {
+                    if (!isShowing) return@post
+                    if (followers >= 0L) {
+                        nameView.text = formatHeaderTitle(followers)
+                    }
+                    if (upFace.isEmpty() && fetchedFace.isNotEmpty()) {
+                        loadAvatar(fetchedFace)
                     }
                 }
             } catch (_: Exception) {

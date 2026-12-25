@@ -1,5 +1,6 @@
 package tv.bbll.revive.network
 
+import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
@@ -43,6 +44,27 @@ class BiliExtApi(private val networkManager: NetworkManager) {
     data class LiveHistoryDm(val uid: String, val timeline: String, val text: String)
 
     data class SubtitleCue(val fromMs: Long, val toMs: Long, val content: String)
+
+    data class FollowerEntry(
+        val mid: Long,
+        val uname: String,
+        val face: String,
+        val sign: String,
+        val attribute: Int,
+        val mtime: Long,
+        val level: Int = -1
+    ) {
+        val isMutualFollow: Boolean get() = attribute == 6
+        val isFollowing: Boolean get() = attribute == 2 || attribute == 6
+    }
+
+    data class FollowersPageResult(
+        val ok: Boolean,
+        val errorMessage: String = "",
+        val total: Int = 0,
+        val hasMore: Boolean = false,
+        val entries: List<FollowerEntry> = emptyList()
+    )
 
     private val client get() = networkManager.httpClient
 
@@ -319,6 +341,64 @@ class BiliExtApi(private val networkManager: NetworkManager) {
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Fetches a page of followers for [vmid] via `x/relation/followers`.
+     */
+    suspend fun fetchFollowers(
+        vmid: Long,
+        page: Int = 1,
+        pageSize: Int = 20
+    ): FollowersPageResult = withContext(Dispatchers.IO) {
+        if (vmid <= 0L) {
+            return@withContext FollowersPageResult(ok = false, errorMessage = "请先登录")
+        }
+        try {
+            val url = "https://api.bilibili.com/x/relation/followers".toHttpUrl().newBuilder()
+                .addQueryParameter("vmid", vmid.toString())
+                .addQueryParameter("pn", page.coerceAtLeast(1).toString())
+                .addQueryParameter("ps", pageSize.coerceIn(1, 50).toString())
+                .addQueryParameter("order", "desc")
+                .build()
+            val req = Request.Builder()
+                .url(url)
+                .header("Referer", "https://space.bilibili.com/$vmid/fans/fans")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    return@withContext FollowersPageResult(
+                        ok = false,
+                        errorMessage = "粉丝列表加载失败 (HTTP ${resp.code})"
+                    )
+                }
+                val body = resp.body?.string().orEmpty()
+                parseFollowersResponse(body, page.coerceAtLeast(1), pageSize.coerceIn(1, 50))
+            }
+        } catch (e: Exception) {
+            FollowersPageResult(ok = false, errorMessage = "粉丝列表加载失败: ${e.message ?: "网络异常"}")
+        }
+    }
+
+    /**
+     * Fetches a user's current Bilibili level (`0..6`) via `x/web-interface/card`.
+     * Returns `-1` if unavailable.
+     */
+    suspend fun fetchUserLevel(mid: Long): Int = withContext(Dispatchers.IO) {
+        if (mid <= 0L) return@withContext -1
+        runCatching {
+            val url = "https://api.bilibili.com/x/web-interface/card".toHttpUrl().newBuilder()
+                .addQueryParameter("mid", mid.toString())
+                .build()
+            val req = Request.Builder()
+                .url(url)
+                .header("Referer", "https://space.bilibili.com/$mid")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use -1
+                parseUserCardLevel(resp.body?.string().orEmpty())
+            }
+        }.getOrDefault(-1)
+    }
+
     private suspend fun postCsrfForm(url: String, fields: Map<String, String>): ApiOpResult =
         withContext(Dispatchers.IO) {
             val csrf = networkManager.getCsrfToken()
@@ -385,5 +465,84 @@ class BiliExtApi(private val networkManager: NetworkManager) {
             subReplies = subs,
             subReplyCount = r.optInt("rcount", subs.size)
         )
+    }
+
+    companion object {
+        internal fun parseFollowersResponse(
+            body: String,
+            page: Int,
+            pageSize: Int
+        ): FollowersPageResult {
+            if (body.isBlank()) {
+                return FollowersPageResult(ok = false, errorMessage = "粉丝列表响应为空")
+            }
+            return try {
+                val root = JsonParser.parseString(body).asJsonObject
+                val code = root.get("code")?.takeIf { !it.isJsonNull }?.asInt ?: -1
+                if (code != 0) {
+                    val msg = root.get("message")?.takeIf { !it.isJsonNull }?.asString
+                        ?.takeIf { it.isNotBlank() } ?: "粉丝列表加载受限 ($code)"
+                    return FollowersPageResult(ok = false, errorMessage = msg)
+                }
+                val data = root.getAsJsonObject("data")
+                val total = data?.get("total")?.takeIf { !it.isJsonNull }?.asInt ?: 0
+                val listArr = data?.get("list")?.takeIf { it.isJsonArray }?.asJsonArray
+                val entries = buildList {
+                    if (listArr != null) {
+                        for (el in listArr) {
+                            if (!el.isJsonObject) continue
+                            val obj = el.asJsonObject
+                            val mid = obj.get("mid")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+                            if (mid <= 0L) continue
+                            val uname = obj.get("uname")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                            val face = obj.get("face")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                            val sign = obj.get("sign")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+                            val attribute = obj.get("attribute")?.takeIf { !it.isJsonNull }?.asInt ?: 0
+                            val mtime = obj.get("mtime")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+                            val level = obj.get("level_info")
+                                ?.takeIf { it.isJsonObject }
+                                ?.asJsonObject
+                                ?.get("current_level")
+                                ?.takeIf { !it.isJsonNull }
+                                ?.asInt ?: -1
+                            add(
+                                FollowerEntry(
+                                    mid = mid,
+                                    uname = uname.ifEmpty { "UID $mid" },
+                                    face = face,
+                                    sign = sign,
+                                    attribute = attribute,
+                                    mtime = mtime,
+                                    level = level
+                                )
+                            )
+                        }
+                    }
+                }
+                val hasMore = entries.isNotEmpty() && (page * pageSize < total || (total == 0 && entries.size >= pageSize))
+                FollowersPageResult(
+                    ok = true,
+                    total = total,
+                    hasMore = hasMore,
+                    entries = entries
+                )
+            } catch (e: Exception) {
+                FollowersPageResult(ok = false, errorMessage = "粉丝列表解析失败: ${e.message ?: "格式异常"}")
+            }
+        }
+
+        internal fun parseUserCardLevel(body: String): Int {
+            if (body.isBlank()) return -1
+            return runCatching {
+                val root = JsonParser.parseString(body).asJsonObject
+                val code = root.get("code")?.takeIf { !it.isJsonNull }?.asInt ?: -1
+                if (code != 0) return -1
+                val card = root.getAsJsonObject("data")?.getAsJsonObject("card") ?: return -1
+                card.getAsJsonObject("level_info")
+                    ?.get("current_level")
+                    ?.takeIf { !it.isJsonNull }
+                    ?.asInt ?: -1
+            }.getOrDefault(-1)
+        }
     }
 }

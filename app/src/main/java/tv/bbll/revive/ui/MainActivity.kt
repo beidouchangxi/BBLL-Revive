@@ -22,11 +22,13 @@ import tv.bbll.revive.cast.CastPlayRequest
 import tv.bbll.revive.cast.CastPlaybackState
 import tv.bbll.revive.cast.CastPlayerBridge
 import tv.bbll.revive.model.user.UserDetailInfoModel
+import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.network.response.GetBiliTicketWrapper
 import tv.bbll.revive.ui.dialog.AccountSwitchDialog
+import tv.bbll.revive.ui.dialog.FollowersDialog
 import tv.bbll.revive.ui.dialog.UserInfoDialog
 import tv.bbll.revive.ui.fragment.CategoryFragment
 import tv.bbll.revive.ui.fragment.DynamicFragment
@@ -49,6 +51,7 @@ import org.koin.android.ext.android.inject
 class MainActivity : AppCompatActivity(), CastPlayerBridge {
 
     private val networkManager: NetworkManager by inject()
+    private val biliExtApi: BiliExtApi by inject()
     private val appState: AppState by inject()
     private val appPrefs: AppPreferences by inject()
     private val castManager: CastManager by inject()
@@ -262,6 +265,12 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
             context = this,
             networkManager = networkManager,
             appState = appState,
+            onOpenFollowing = {
+                openFollowingUpList()
+            },
+            onOpenFollowers = {
+                showFollowersDialog()
+            },
             onSwitchAccount = {
                 showAccountSwitchDialog()
             },
@@ -272,6 +281,38 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
                 Toast.makeText(this, "已退出登录", Toast.LENGTH_SHORT).show()
                 tabBarView.selectTab(TabBarView.Tab.HOME)
                 showMainFragment(HomeFragment())
+            }
+        ).show()
+    }
+
+    private fun openFollowingUpList() {
+        if (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStack(
+                null,
+                androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE
+            )
+        }
+        activeTab = TabBarView.Tab.DYNAMIC
+        tabBarView.selectTab(TabBarView.Tab.DYNAMIC)
+        val current = supportFragmentManager.findFragmentById(R.id.container)
+        if (current is DynamicFragment) {
+            current.focusFollowingList()
+        } else {
+            showMainFragment(DynamicFragment.newInstance(focusFollowingList = true))
+        }
+    }
+
+    private fun showFollowersDialog() {
+        if (!appState.isLogin || appState.userMid <= 0L) {
+            Toast.makeText(this, "请先登录", Toast.LENGTH_SHORT).show()
+            return
+        }
+        FollowersDialog(
+            context = this,
+            biliExtApi = biliExtApi,
+            userMid = appState.userMid,
+            onSelectFollower = { entry ->
+                openUpSpace(entry.mid.toString(), entry.uname, entry.face)
             }
         ).show()
     }
@@ -448,6 +489,20 @@ class MainActivity : AppCompatActivity(), CastPlayerBridge {
             supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
         showMainFragment(UpSpaceFragment.newInstance(mid, name, face))
+    }
+
+    fun openSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        if (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStack(
+                null,
+                androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE
+            )
+        }
+        activeTab = TabBarView.Tab.SEARCH
+        tabBarView.selectTab(TabBarView.Tab.SEARCH)
+        showMainFragment(SearchFragment.newInstance(trimmed))
     }
 
     fun openVideoPlayer(
