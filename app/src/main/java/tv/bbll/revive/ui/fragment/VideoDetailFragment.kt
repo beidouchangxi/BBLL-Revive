@@ -34,6 +34,7 @@ import tv.bbll.revive.ui.adapter.VideoGridAdapter
 import tv.bbll.revive.ui.dialog.EpisodePickerDialog
 import tv.bbll.revive.ui.dialog.VideoActionDialog
 import tv.bbll.revive.util.ImageUrlUtils
+import tv.bbll.revive.util.ThemePalette
 
 /**
  * Optional TV video detail page shown before entering [tv.bbll.revive.ui.player.VideoPlayerFragment]
@@ -76,7 +77,7 @@ class VideoDetailFragment : Fragment() {
         val dp = resources.displayMetrics.density
 
         val scroll = ScrollView(ctx).apply {
-            setBackgroundColor(Color.parseColor("#12141C"))
+            ThemePalette.applyPageBackground(this)
             isFillViewport = true
             isClickable = true
             isFocusable = false
@@ -252,8 +253,9 @@ class VideoDetailFragment : Fragment() {
         dp: Float,
         onClick: () -> Unit
     ): TextView {
-        val normalColor = if (isPrimary) Color.parseColor("#FB7299") else Color.parseColor("#2A2E3D")
-        val focusColor = if (isPrimary) Color.parseColor("#FF85A8") else Color.parseColor("#3D4459")
+        val ctx = requireContext()
+        val normalColor = if (isPrimary) ThemePalette.activeHighlightColor(ctx) else Color.parseColor("#2A2E3D")
+        val focusColor = ThemePalette.focusHighlightColor(ctx)
         val normalBg = GradientDrawable().apply {
             setColor(normalColor)
             cornerRadius = 8f * dp
@@ -261,7 +263,6 @@ class VideoDetailFragment : Fragment() {
         val focusBg = GradientDrawable().apply {
             setColor(focusColor)
             cornerRadius = 8f * dp
-            setStroke((2f * dp).toInt(), Color.WHITE)
         }
         return TextView(requireContext()).apply {
             text = label

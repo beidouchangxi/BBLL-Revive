@@ -711,7 +711,10 @@ class SettingsFragment : Fragment() {
             isClickable = true
             setPadding((18f * dp).toInt(), (10f * dp).toInt(), (18f * dp).toInt(), (10f * dp).toInt())
             val normalBg = GradientDrawable().apply {
-                setColor(Color.parseColor(if (accent) "#FFFB7299" else "#FF3C4152"))
+                setColor(
+                    if (accent) tv.bbll.revive.util.ThemePalette.activeHighlightColor(ctx)
+                    else Color.parseColor("#FF3C4152")
+                )
                 cornerRadius = 8f * dp
             }
             val focusBg = GradientDrawable().apply {

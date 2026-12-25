@@ -18,6 +18,7 @@ import android.widget.TextView
 import android.widget.Toast
 import tv.bbll.revive.cast.CastDebugLog
 import tv.bbll.revive.cast.CastManager
+import tv.bbll.revive.util.ThemePalette
 
 /**
  * Live LAN casting diagnostics & log console dialog extracted from SettingsFragment.
@@ -58,7 +59,7 @@ object CastDebugDialog {
             text = "哔哩必连投屏调试台"
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#FFFB7299"))
+            setTextColor(ThemePalette.accentTextColor(context))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
 
@@ -74,7 +75,7 @@ object CastDebugDialog {
                 cornerRadius = 6f * dp
             }
             val focusBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#FFFB7299"))
+                setColor(ThemePalette.focusHighlightColor(context))
                 cornerRadius = 6f * dp
             }
             background = normalBg

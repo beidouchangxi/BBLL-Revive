@@ -222,7 +222,7 @@ class AccountSwitchDialog(
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.WHITE)
                     background = GradientDrawable().apply {
-                        setColor(if (ThemePalette.isDarkTheme(context)) Color.parseColor("#FF505766") else Color.parseColor("#FFFB7299"))
+                        setColor(ThemePalette.activeHighlightColor(context))
                         cornerRadius = 6f * dp
                     }
                     setPadding((10f * dp).toInt(), (4f * dp).toInt(), (10f * dp).toInt(), (4f * dp).toInt())

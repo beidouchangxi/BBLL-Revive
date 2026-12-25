@@ -28,6 +28,7 @@ import tv.bbll.revive.R
 import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.BiliExtApi.CommentEntry
 import tv.bbll.revive.util.ImageUrlUtils
+import tv.bbll.revive.util.ThemePalette
 
 /**
  * Self-contained controller for the player's frosted-glass comments panel, thread viewer,
@@ -280,7 +281,7 @@ class PlayerCommentsController(
         val focusBg = GradientDrawable().apply {
             setColor(Color.parseColor("#CC34394A"))
             cornerRadius = 14f * dp
-            setStroke((2f * dp).toInt(), Color.parseColor("#FFFB7299"))
+            setStroke((2f * dp).toInt(), ThemePalette.focusHighlightColor(context))
         }
 
         val card = LinearLayout(context).apply {
@@ -400,9 +401,9 @@ class PlayerCommentsController(
                     setStroke((1f * dp).toInt(), Color.parseColor("#33FFFFFF"))
                 }
                 val imgFocusBg = GradientDrawable().apply {
-                    setColor(Color.parseColor("#33FB7299"))
+                    setColor(ThemePalette.focusTintOverlayColor(context))
                     cornerRadius = 8f * dp
-                    setStroke((2.5f * dp).toInt(), Color.parseColor("#FFFB7299"))
+                    setStroke((2.5f * dp).toInt(), ThemePalette.focusHighlightColor(context))
                 }
                 val frame = FrameLayout(context).apply {
                     id = View.generateViewId()
@@ -466,7 +467,7 @@ class PlayerCommentsController(
                 subBox.addView(TextView(context).apply {
                     text = "共${entry.subReplyCount}条回复 >"
                     textSize = 12f
-                    setTextColor(Color.parseColor("#FFFB7299"))
+                    setTextColor(ThemePalette.accentTextColor(context))
                 })
             }
             card.addView(subBox)
@@ -489,7 +490,7 @@ class PlayerCommentsController(
                 else -> "$likePrefix   ·   $longHint"
             }
             likeTv.setTextColor(
-                if (entry.isLiked) Color.parseColor("#FFFB7299") else Color.parseColor("#AAFFFFFF")
+                if (entry.isLiked) ThemePalette.accentTextColor(context) else Color.parseColor("#AAFFFFFF")
             )
         }
         refreshLikeFooter()

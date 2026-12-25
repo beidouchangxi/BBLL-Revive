@@ -35,7 +35,7 @@ import tv.bbll.revive.network.response.GetAllSeriesWrapper
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.view.RefreshSpinnerOverlay
 import tv.bbll.revive.util.ImageUrlUtils
-import tv.bbll.revive.util.PrefUtil
+import tv.bbll.revive.util.ThemePalette
 import org.koin.android.ext.android.inject
 
 /**
@@ -76,12 +76,7 @@ class AllSeriesFragment : Fragment() {
             )
             isClickable = true
             isFocusable = false
-            val theme = PrefUtil.getString(requireContext(), "appTheme", "粉红")
-            if (theme == "黑色") {
-                setBackgroundColor(Color.BLACK)
-            } else {
-                setBackgroundResource(R.mipmap.background_image)
-            }
+            ThemePalette.applyPageBackground(this)
         }
         inflater.inflate(R.layout.fragment_all_series, wrapper, true)
         return wrapper
@@ -135,9 +130,8 @@ class AllSeriesFragment : Fragment() {
             lp.marginEnd = filterSlideOffset
             filterPanel.layoutParams = lp
         }
-        val theme = PrefUtil.getString(requireContext(), "appTheme", "粉红")
         filterPanel.setBackgroundColor(
-            if (theme == "黑色") Color.parseColor("#E6181818") else Color.parseColor("#E6262430")
+            if (ThemePalette.isDarkTheme(requireContext())) Color.parseColor("#E6181818") else Color.parseColor("#E6262430")
         )
 
         filterRecyclerView.layoutManager = LinearLayoutManager(requireContext())

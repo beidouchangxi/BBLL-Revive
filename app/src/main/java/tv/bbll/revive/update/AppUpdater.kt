@@ -30,6 +30,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import tv.bbll.revive.BuildConfig
+import tv.bbll.revive.util.ThemePalette
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -238,7 +239,7 @@ class AppUpdater(private val httpClient: OkHttpClient) {
 
         val statusTv = TextView(ctx).apply {
             textSize = 14f
-            setTextColor(Color.parseColor("#FFFB7299"))
+            setTextColor(ThemePalette.accentTextColor(ctx))
             visibility = View.GONE
             setPadding(0, (10f * dp).toInt(), 0, 0)
         }
@@ -288,7 +289,7 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                 cornerRadius = 8f * dp
             }
             val focused = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF9575CD"))
+                setColor(ThemePalette.focusHighlightColor(ctx))
                 cornerRadius = 8f * dp
             }
             background = normal

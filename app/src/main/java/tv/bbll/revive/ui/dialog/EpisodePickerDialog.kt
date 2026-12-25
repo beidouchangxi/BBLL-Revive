@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import tv.bbll.revive.R
+import tv.bbll.revive.util.ThemePalette
 
 class EpisodePickerDialog(
     context: Context,
@@ -87,7 +88,7 @@ class EpisodePickerDialog(
                 val ep = episodes[position]
                 val isCur = ep.cid == currentCid && currentCid > 0L
                 holder.tv.text = if (isCur) "▶ ${ep.label}" else ep.label
-                holder.tv.setTextColor(if (isCur) Color.parseColor("#FFFB7299") else Color.WHITE)
+                holder.tv.setTextColor(if (isCur) ThemePalette.accentTextColor(context) else Color.WHITE)
                 holder.tv.setOnClickListener {
                     dismiss()
                     onSelect(ep)
@@ -194,7 +195,7 @@ class EpisodePickerDialog(
                 val ep = rightItems[position]
                 val isCur = ep.cid == currentCid && currentCid > 0L
                 holder.tv.text = if (isCur) "▶ ${ep.label}" else ep.label
-                holder.tv.setTextColor(if (isCur) Color.parseColor("#FFFB7299") else Color.WHITE)
+                holder.tv.setTextColor(if (isCur) ThemePalette.accentTextColor(context) else Color.WHITE)
                 holder.tv.setOnClickListener {
                     if (ep.cid > 0L || ep.aid > 0L || ep.bvid.isNotEmpty()) {
                         dismiss()
@@ -236,7 +237,7 @@ class EpisodePickerDialog(
                 holder.tv.text = "$prefix${position + 1}. ${group.title}$suffix"
                 holder.tv.setTextColor(
                     when {
-                        isPlayingGroup -> Color.parseColor("#FFFB7299")
+                        isPlayingGroup -> ThemePalette.accentTextColor(context)
                         isSelected -> Color.parseColor("#FFE0C4FF")
                         else -> Color.WHITE
                     }
