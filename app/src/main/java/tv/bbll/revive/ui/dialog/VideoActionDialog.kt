@@ -11,6 +11,8 @@ import android.widget.Toast
 import androidx.appcompat.widget.AppCompatImageView
 import tv.bbll.revive.AppState
 import tv.bbll.revive.R
+import tv.bbll.revive.data.prefs.AppPreferences
+import tv.bbll.revive.util.ThemePalette
 import tv.bbll.revive.model.common.CheckGiveCoinModel
 import tv.bbll.revive.model.common.CollectionResultModel
 import tv.bbll.revive.model.common.GiveCoinResultModel
@@ -47,7 +49,7 @@ class VideoActionDialog(
         val iconCol = findViewById<AppCompatImageView>(R.id.icon_collection)
 
         fun refreshTint() {
-            val active = Color.parseColor("#FFFB7299")
+            val active = ThemePalette.accentTextColor(context)
             val normal = Color.WHITE
             iconLike.setColorFilter(if (liked) active else normal)
             iconCoin.setColorFilter(if (coined) active else normal)
@@ -103,7 +105,7 @@ class VideoActionDialog(
                 Toast.makeText(context, "请先登录", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val coinNum = tv.bbll.revive.util.PrefUtil.getInt(context, "defaultCoinCount", 2)
+            val coinNum = AppPreferences(context).defaultCoinCount
             networkManager.giveCoin(aidArg, bvidArg, coinNum, object : NetResultCallback<BaseResponse<GiveCoinResultModel>> {
                 override fun onResponse(response: BaseResponse<GiveCoinResultModel>?) {
                     if (response?.code == 0) {

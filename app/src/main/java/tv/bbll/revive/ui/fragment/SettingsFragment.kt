@@ -39,7 +39,7 @@ import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.update.AppUpdater
 import tv.bbll.revive.util.DeviceCapabilityDetector
-import tv.bbll.revive.util.PrefUtil
+import tv.bbll.revive.util.ThemePalette
 import org.koin.android.ext.android.inject
 import java.io.File
 import java.util.Locale
@@ -47,6 +47,7 @@ import java.util.Locale
 class SettingsFragment : Fragment() {
 
     private val networkManager: NetworkManager by inject()
+    private val appPrefs: AppPreferences by inject()
     private val castManager: CastManager by inject()
     private val appUpdater by lazy { AppUpdater(networkManager.httpClient) }
 
@@ -208,17 +209,13 @@ class SettingsFragment : Fragment() {
 
     private fun showBooleanOptionDialog(
         title: String,
-        prefKey: String,
-        defaultValue: Boolean,
+        currentValue: Boolean,
         rowPos: Int,
-        afterChange: ((Boolean) -> Unit)? = null
+        onSave: (Boolean) -> Unit
     ) {
-        val ctx = requireContext()
-        val cur = PrefUtil.getBoolean(ctx, prefKey, defaultValue)
-        showOptionDialog(title, listOf("开", "关"), if (cur) 0 else 1) { idx ->
+        showOptionDialog(title, listOf("开", "关"), if (currentValue) 0 else 1) { idx ->
             val newVal = (idx == 0)
-            PrefUtil.putBoolean(ctx, prefKey, newVal)
-            afterChange?.invoke(newVal)
+            onSave(newVal)
             refreshRow(rowPos)
         }
     }
@@ -237,55 +234,46 @@ class SettingsFragment : Fragment() {
                         }
                     }
                 },
-                SettingRow("缓存限制", PrefUtil.getString(ctx, "cacheLimit", "无限制")) { pos ->
+                SettingRow("缓存限制", appPrefs.cacheLimit) { pos ->
                     val opts = listOf("无限制", "10M", "30M", "50M", "100M", "500M")
-                    val cur = PrefUtil.getString(ctx, "cacheLimit", "无限制")
-                    showOptionDialog("缓存限制", opts, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putString(ctx, "cacheLimit", opts[idx])
+                    showOptionDialog("缓存限制", opts, opts.indexOf(appPrefs.cacheLimit)) { idx ->
+                        appPrefs.cacheLimit = opts[idx]
                         refreshRow(pos)
                     }
                 },
                 SettingRow("检查更新", BuildConfig.VERSION_NAME) {
                     checkForGitHubUpdate()
                 },
-                SettingRow(
-                    "启动时自动检查更新",
-                    onOff(PrefUtil.getBoolean(ctx, tv.bbll.revive.data.prefs.AppPreferences.KEY_AUTO_CHECK_UPDATE, true))
-                ) { pos ->
-                    showBooleanOptionDialog(
-                        "启动时自动检查更新",
-                        tv.bbll.revive.data.prefs.AppPreferences.KEY_AUTO_CHECK_UPDATE,
-                        true,
-                        pos
-                    )
+                SettingRow("启动时自动检查更新", onOff(appPrefs.autoCheckUpdate)) { pos ->
+                    showBooleanOptionDialog("启动时自动检查更新", appPrefs.autoCheckUpdate, pos) {
+                        appPrefs.autoCheckUpdate = it
+                    }
                 },
-                SettingRow("默认启动页面", PrefUtil.getString(ctx, "startPage", "推荐")) { pos ->
+                SettingRow("默认启动页面", appPrefs.startPage) { pos ->
                     val opts = listOf("推荐", "热门", "番剧", "影视", "分区", "动态", "历史", "稍后观看")
-                    val cur = PrefUtil.getString(ctx, "startPage", "推荐")
-                    showOptionDialog("默认启动页面", opts, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putString(ctx, "startPage", opts[idx])
+                    showOptionDialog("默认启动页面", opts, opts.indexOf(appPrefs.startPage)) { idx ->
+                        appPrefs.startPage = opts[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("图片质量", imageQualityLabel(PrefUtil.getInt(ctx, "imageQualityLevel", 1))) { pos ->
+                SettingRow("图片质量", imageQualityLabel(appPrefs.imageQualityLevel)) { pos ->
                     val opts = listOf("低尺寸", "中尺寸", "原图")
-                    val cur = PrefUtil.getInt(ctx, "imageQualityLevel", 1)
-                    showOptionDialog("图片质量", opts, cur) { idx ->
-                        PrefUtil.putInt(ctx, "imageQualityLevel", idx)
+                    showOptionDialog("图片质量", opts, appPrefs.imageQualityLevel) { idx ->
+                        appPrefs.imageQualityLevel = idx
                         refreshRow(pos)
                     }
                 },
-                SettingRow("主题", PrefUtil.getString(ctx, "appTheme", "粉红")) { pos ->
+                SettingRow("主题", appPrefs.appTheme) { pos ->
                     val opts = listOf("粉红", "黑色")
-                    val cur = PrefUtil.getString(ctx, "appTheme", "粉红")
-                    showOptionDialog("主题", opts, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putString(ctx, "appTheme", opts[idx])
+                    showOptionDialog("主题", opts, opts.indexOf(appPrefs.appTheme)) { idx ->
+                        appPrefs.appTheme = opts[idx]
                         (activity as? MainActivity)?.applyTheme()
                         refreshRow(pos)
                     }
                 },
-                SettingRow("以全屏模式运行", onOff(PrefUtil.getBoolean(ctx, "fullScreenMode", true))) { pos ->
-                    showBooleanOptionDialog("以全屏模式运行", "fullScreenMode", true, pos) {
+                SettingRow("以全屏模式运行", onOff(appPrefs.fullScreenMode)) { pos ->
+                    showBooleanOptionDialog("以全屏模式运行", appPrefs.fullScreenMode, pos) {
+                        appPrefs.fullScreenMode = it
                         (activity as? MainActivity)?.applyFullScreenMode()
                     }
                 }
@@ -293,172 +281,193 @@ class SettingsFragment : Fragment() {
 
             // 2. 播放设置
             1 -> listOf(
-                SettingRow("默认画质", qualityLabel(PrefUtil.getInt(ctx, "defaultQuality", 80))) { pos ->
+                SettingRow("默认画质", qualityLabel(appPrefs.defaultQuality)) { pos ->
                     val qns = listOf(127, 126, 125, 120, 116, 112, 80, 64, 32)
                     val labels = qns.map { qualityLabel(it) }
-                    val cur = PrefUtil.getInt(ctx, "defaultQuality", 80)
-                    showOptionDialog("默认画质", labels, qns.indexOf(cur)) { idx ->
-                        PrefUtil.putInt(ctx, "defaultQuality", qns[idx])
+                    showOptionDialog("默认画质", labels, qns.indexOf(appPrefs.defaultQuality)) { idx ->
+                        appPrefs.defaultQuality = qns[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("默认音轨", PrefUtil.getString(ctx, "defaultAudioQuality", "192Kbps")) { pos ->
+                SettingRow("默认音轨", appPrefs.defaultAudioQuality) { pos ->
                     val opts = listOf("Hi-Res", "杜比全景声", "192Kbps", "132Kbps", "64Kbps")
-                    val cur = PrefUtil.getString(ctx, "defaultAudioQuality", "192Kbps")
-                    showOptionDialog("默认音轨", opts, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putString(ctx, "defaultAudioQuality", opts[idx])
+                    showOptionDialog("默认音轨", opts, opts.indexOf(appPrefs.defaultAudioQuality)) { idx ->
+                        appPrefs.defaultAudioQuality = opts[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("默认播放速度", String.format(Locale.US, "%.2g", PrefUtil.getFloat(ctx, "defaultPlaySpeed", 1.0f))) { pos ->
+                SettingRow("默认播放速度", String.format(Locale.US, "%.2g", appPrefs.defaultPlaySpeed)) { pos ->
                     val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
                     val labels = speeds.map { "${it}x" }
-                    val cur = PrefUtil.getFloat(ctx, "defaultPlaySpeed", 1.0f)
+                    val cur = appPrefs.defaultPlaySpeed
                     val curIdx = speeds.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f }
                     showOptionDialog("默认播放速度", labels, curIdx) { idx ->
-                        PrefUtil.putFloat(ctx, "defaultPlaySpeed", speeds[idx])
+                        appPrefs.defaultPlaySpeed = speeds[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("播放完成后", continuationLabel(PrefUtil.getInt(ctx, "continuationPlayType", 0))) { pos ->
+                SettingRow("播放完成后", continuationLabel(appPrefs.continuationPlayType)) { pos ->
                     val opts = listOf(
                         "什么都不做",
                         "播放推荐视频",
                         "播放列表中的下一个",
                         "播放剧集和 PV 中的下一个"
                     )
-                    val cur = PrefUtil.getInt(ctx, "continuationPlayType", 0).coerceIn(0, opts.lastIndex)
+                    val cur = appPrefs.continuationPlayType.coerceIn(0, opts.lastIndex)
                     showOptionDialog("播放完成后", opts, cur) { idx ->
-                        PrefUtil.putInt(ctx, "continuationPlayType", idx)
+                        appPrefs.continuationPlayType = idx
                         refreshRow(pos)
                     }
                 },
-                SettingRow("都播完后退出播放器", onOff(PrefUtil.getBoolean(ctx, "exitPlayerAfterPlay", false))) { pos ->
-                    showBooleanOptionDialog("都播完后退出播放器", "exitPlayerAfterPlay", false, pos)
+                SettingRow("都播完后退出播放器", onOff(appPrefs.exitPlayerAfterPlay)) { pos ->
+                    showBooleanOptionDialog("都播完后退出播放器", appPrefs.exitPlayerAfterPlay, pos) {
+                        appPrefs.exitPlayerAfterPlay = it
+                    }
                 },
-                SettingRow("显示快进快退按钮", onOff(PrefUtil.getBoolean(ctx, "showSeekButtons", false))) { pos ->
-                    showBooleanOptionDialog("显示快进快退按钮", "showSeekButtons", false, pos)
+                SettingRow("显示快进快退按钮", onOff(appPrefs.showSeekButtons)) { pos ->
+                    showBooleanOptionDialog("显示快进快退按钮", appPrefs.showSeekButtons, pos) {
+                        appPrefs.showSeekButtons = it
+                    }
                 },
-                SettingRow("视频编码", PrefUtil.getString(ctx, "videoCodec", "HEVC")) { pos ->
+                SettingRow("视频编码", appPrefs.videoCodec) { pos ->
                     val opts = listOf("HEVC", "AVC", "AV1")
-                    val cur = PrefUtil.getString(ctx, "videoCodec", "HEVC")
-                    showOptionDialog("视频编码", opts, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putString(ctx, "videoCodec", opts[idx])
+                    showOptionDialog("视频编码", opts, opts.indexOf(appPrefs.videoCodec)) { idx ->
+                        appPrefs.videoCodec = opts[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("默认启用字幕", onOff(PrefUtil.getBoolean(ctx, "defaultSubtitle", false))) { pos ->
-                    showBooleanOptionDialog("默认启用字幕", "defaultSubtitle", false, pos)
+                SettingRow("默认启用字幕", onOff(appPrefs.defaultSubtitle)) { pos ->
+                    showBooleanOptionDialog("默认启用字幕", appPrefs.defaultSubtitle, pos) {
+                        appPrefs.defaultSubtitle = it
+                    }
                 },
-                SettingRow("字幕字号", PrefUtil.getInt(ctx, "subtitleFontSize", 45).toString()) { pos ->
+                SettingRow("字幕字号", appPrefs.subtitleFontSize.toString()) { pos ->
                     val sizes = listOf(35, 40, 45, 50, 55)
-                    val cur = PrefUtil.getInt(ctx, "subtitleFontSize", 45)
-                    showOptionDialog("字幕字号", sizes.map { it.toString() }, sizes.indexOf(cur)) { idx ->
-                        PrefUtil.putInt(ctx, "subtitleFontSize", sizes[idx])
+                    showOptionDialog("字幕字号", sizes.map { it.toString() }, sizes.indexOf(appPrefs.subtitleFontSize)) { idx ->
+                        appPrefs.subtitleFontSize = sizes[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("显示视频调试信息", onOff(PrefUtil.getBoolean(ctx, "showDebug", false))) { pos ->
-                    showBooleanOptionDialog("显示视频调试信息", "showDebug", false, pos)
+                SettingRow("显示视频调试信息", onOff(appPrefs.showDebug)) { pos ->
+                    showBooleanOptionDialog("显示视频调试信息", appPrefs.showDebug, pos) {
+                        appPrefs.showDebug = it
+                    }
                 },
-                SettingRow("显示视频详情页", onOff(PrefUtil.getBoolean(ctx, "showVideoDetail", false))) { pos ->
-                    showBooleanOptionDialog("显示视频详情页", "showVideoDetail", false, pos)
+                SettingRow("显示视频详情页", onOff(appPrefs.showVideoDetail)) { pos ->
+                    showBooleanOptionDialog("显示视频详情页", appPrefs.showVideoDetail, pos) {
+                        appPrefs.showVideoDetail = it
+                    }
                 },
-                SettingRow("显示底部常驻进度条", onOff(PrefUtil.getBoolean(ctx, "showBottomProgressBar", true))) { pos ->
-                    showBooleanOptionDialog("显示底部常驻进度条", "showBottomProgressBar", true, pos)
+                SettingRow("显示底部常驻进度条", onOff(appPrefs.showBottomProgressBar)) { pos ->
+                    showBooleanOptionDialog("显示底部常驻进度条", appPrefs.showBottomProgressBar, pos) {
+                        appPrefs.showBottomProgressBar = it
+                    }
                 },
-                SettingRow("简化操作按键", onOff(PrefUtil.getBoolean(ctx, "simpleKeyPress", false))) { pos ->
-                    showBooleanOptionDialog("简化操作按键", "simpleKeyPress", false, pos)
+                SettingRow("简化操作按键", onOff(appPrefs.simpleKeyPress)) { pos ->
+                    showBooleanOptionDialog("简化操作按键", appPrefs.simpleKeyPress, pos) {
+                        appPrefs.simpleKeyPress = it
+                    }
                 },
-                SettingRow("默认投币数", PrefUtil.getInt(ctx, "defaultCoinCount", 2).toString()) { pos ->
+                SettingRow("默认投币数", appPrefs.defaultCoinCount.toString()) { pos ->
                     val opts = listOf("1", "2")
-                    val cur = PrefUtil.getInt(ctx, "defaultCoinCount", 2)
-                    showOptionDialog("默认投币数", opts, if (cur == 1) 0 else 1) { idx ->
-                        PrefUtil.putInt(ctx, "defaultCoinCount", if (idx == 0) 1 else 2)
+                    showOptionDialog("默认投币数", opts, if (appPrefs.defaultCoinCount == 1) 0 else 1) { idx ->
+                        appPrefs.defaultCoinCount = if (idx == 0) 1 else 2
                         refreshRow(pos)
                     }
                 },
-                SettingRow("显示上下集切换按钮", onOff(PrefUtil.getBoolean(ctx, "showPrevNextButtons", false))) { pos ->
-                    showBooleanOptionDialog("显示上下集切换按钮", "showPrevNextButtons", false, pos)
+                SettingRow("显示上下集切换按钮", onOff(appPrefs.showPrevNextButtons)) { pos ->
+                    showBooleanOptionDialog("显示上下集切换按钮", appPrefs.showPrevNextButtons, pos) {
+                        appPrefs.showPrevNextButtons = it
+                    }
                 },
-                SettingRow("显示弹幕开关按钮", onOff(PrefUtil.getBoolean(ctx, "showDmSwitchButton", true))) { pos ->
-                    showBooleanOptionDialog("显示弹幕开关按钮", "showDmSwitchButton", true, pos)
+                SettingRow("显示弹幕开关按钮", onOff(appPrefs.showDmSwitchButton)) { pos ->
+                    showBooleanOptionDialog("显示弹幕开关按钮", appPrefs.showDmSwitchButton, pos) {
+                        appPrefs.showDmSwitchButton = it
+                    }
                 },
-                SettingRow("快进快退时间间隔", "${PrefUtil.getInt(ctx, "seekIntervalSec", 10)}s") { pos ->
+                SettingRow("快进快退时间间隔", "${appPrefs.seekIntervalSec}s") { pos ->
                     val opts = listOf(5, 10, 15, 30)
-                    val cur = PrefUtil.getInt(ctx, "seekIntervalSec", 10)
-                    showOptionDialog("快进快退时间间隔", opts.map { "${it}s" }, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putInt(ctx, "seekIntervalSec", opts[idx])
+                    showOptionDialog("快进快退时间间隔", opts.map { "${it}s" }, opts.indexOf(appPrefs.seekIntervalSec)) { idx ->
+                        appPrefs.seekIntervalSec = opts[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("高能进度条", onOff(PrefUtil.getBoolean(ctx, "showHighEnergyProgress", true))) { pos ->
-                    showBooleanOptionDialog("高能进度条", "showHighEnergyProgress", true, pos)
+                SettingRow("高能进度条", onOff(appPrefs.showHighEnergyProgress)) { pos ->
+                    showBooleanOptionDialog("高能进度条", appPrefs.showHighEnergyProgress, pos) {
+                        appPrefs.showHighEnergyProgress = it
+                    }
                 },
-                SettingRow("跳过片头片尾", onOff(PrefUtil.getBoolean(ctx, "skipIntroOutro", true))) { pos ->
-                    showBooleanOptionDialog("跳过片头片尾", "skipIntroOutro", true, pos)
+                SettingRow("跳过片头片尾", onOff(appPrefs.skipIntroOutro)) { pos ->
+                    showBooleanOptionDialog("跳过片头片尾", appPrefs.skipIntroOutro, pos) {
+                        appPrefs.skipIntroOutro = it
+                    }
                 },
-                SettingRow("播放时显示时间", onOff(PrefUtil.getBoolean(ctx, "showClockInPlayer", false))) { pos ->
-                    showBooleanOptionDialog("播放时显示时间", "showClockInPlayer", false, pos)
+                SettingRow("播放时显示时间", onOff(appPrefs.showClockInPlayer)) { pos ->
+                    showBooleanOptionDialog("播放时显示时间", appPrefs.showClockInPlayer, pos) {
+                        appPrefs.showClockInPlayer = it
+                    }
                 }
             )
 
             // 3. 弹幕设置
             2 -> listOf(
-                SettingRow("弹幕开关", onOff(PrefUtil.getBoolean(ctx, "dmSwitch", true))) { pos ->
-                    showBooleanOptionDialog("弹幕开关", "dmSwitch", true, pos)
+                SettingRow("弹幕开关", onOff(appPrefs.dmSwitch)) { pos ->
+                    showBooleanOptionDialog("弹幕开关", appPrefs.dmSwitch, pos) {
+                        appPrefs.dmSwitch = it
+                    }
                 },
-                SettingRow("弹幕透明度", String.format(Locale.US, "%.2f", PrefUtil.getFloat(ctx, "dmAlpha", 1.0f))) { pos ->
+                SettingRow("弹幕透明度", String.format(Locale.US, "%.2f", appPrefs.dmAlpha)) { pos ->
                     val opts = listOf(0.4f, 0.6f, 0.8f, 1.0f)
-                    val cur = PrefUtil.getFloat(ctx, "dmAlpha", 1.0f)
+                    val cur = appPrefs.dmAlpha
                     val curIdx = opts.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f }
                     showOptionDialog("弹幕透明度", opts.map { String.format(Locale.US, "%.2f", it) }, curIdx) { idx ->
-                        PrefUtil.putFloat(ctx, "dmAlpha", opts[idx])
+                        appPrefs.dmAlpha = opts[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("弹幕字体大小", PrefUtil.getInt(ctx, "dmFontSize", 43).toString()) { pos ->
+                SettingRow("弹幕字体大小", appPrefs.dmFontSize.toString()) { pos ->
                     val opts = (30..55).toList()
-                    val cur = PrefUtil.getInt(ctx, "dmFontSize", 43).coerceIn(30, 55)
+                    val cur = appPrefs.dmFontSize.coerceIn(30, 55)
                     showOptionDialog("弹幕字体大小", opts.map { it.toString() }, opts.indexOf(cur)) { idx ->
-                        val size = opts[idx]
-                        PrefUtil.putInt(ctx, "dmFontSize", size)
-                        PrefUtil.putFloat(ctx, "dmTextScale", dmFontSizeToScale(size))
+                        appPrefs.dmFontSize = opts[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("弹幕占屏比", PrefUtil.getString(ctx, "dmScreenArea", "1/4")) { pos ->
+                SettingRow("弹幕占屏比", appPrefs.dmScreenArea) { pos ->
                     val opts = listOf("1/4", "1/2", "3/4", "全屏")
-                    val cur = PrefUtil.getString(ctx, "dmScreenArea", "1/4")
-                    showOptionDialog("弹幕占屏比", opts, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putString(ctx, "dmScreenArea", opts[idx])
+                    showOptionDialog("弹幕占屏比", opts, opts.indexOf(appPrefs.dmScreenArea)) { idx ->
+                        appPrefs.dmScreenArea = opts[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("弹幕速度", PrefUtil.getInt(ctx, "dmSpeed", 4).toString()) { pos ->
+                SettingRow("弹幕速度", appPrefs.dmSpeed.toString()) { pos ->
                     val opts = listOf(1, 2, 3, 4, 5)
-                    val cur = PrefUtil.getInt(ctx, "dmSpeed", 4)
-                    showOptionDialog("弹幕速度", opts.map { it.toString() }, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putInt(ctx, "dmSpeed", opts[idx])
+                    showOptionDialog("弹幕速度", opts.map { it.toString() }, opts.indexOf(appPrefs.dmSpeed)) { idx ->
+                        appPrefs.dmSpeed = opts[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("允许顶部悬停弹幕", onOff(PrefUtil.getBoolean(ctx, "dmAllowTop", false))) { pos ->
-                    showBooleanOptionDialog("允许顶部悬停弹幕", "dmAllowTop", false, pos)
+                SettingRow("允许顶部悬停弹幕", onOff(appPrefs.dmAllowTop)) { pos ->
+                    showBooleanOptionDialog("允许顶部悬停弹幕", appPrefs.dmAllowTop, pos) {
+                        appPrefs.dmAllowTop = it
+                    }
                 },
-                SettingRow("允许底部悬停弹幕", onOff(PrefUtil.getBoolean(ctx, "dmAllowBottom", false))) { pos ->
-                    showBooleanOptionDialog("允许底部悬停弹幕", "dmAllowBottom", false, pos)
+                SettingRow("允许底部悬停弹幕", onOff(appPrefs.dmAllowBottom)) { pos ->
+                    showBooleanOptionDialog("允许底部悬停弹幕", appPrefs.dmAllowBottom, pos) {
+                        appPrefs.dmAllowBottom = it
+                    }
                 },
-                SettingRow("弹幕智能屏蔽等级", dmBlockLabel(PrefUtil.getInt(ctx, "dmBlockLevel", 0))) { pos ->
+                SettingRow("弹幕智能屏蔽等级", dmBlockLabel(appPrefs.dmBlockLevel)) { pos ->
                     val opts = listOf(0, 1, 3, 5, 7, 9)
-                    val cur = PrefUtil.getInt(ctx, "dmBlockLevel", 0)
-                    showOptionDialog("弹幕智能屏蔽等级", opts.map { dmBlockLabel(it) }, opts.indexOf(cur)) { idx ->
-                        PrefUtil.putInt(ctx, "dmBlockLevel", opts[idx])
+                    showOptionDialog("弹幕智能屏蔽等级", opts.map { dmBlockLabel(it) }, opts.indexOf(appPrefs.dmBlockLevel)) { idx ->
+                        appPrefs.dmBlockLevel = opts[idx]
                         refreshRow(pos)
                     }
                 },
-                SettingRow("允许会员彩色弹幕", onOff(PrefUtil.getBoolean(ctx, "dmAllowColor", false))) { pos ->
-                    showBooleanOptionDialog("允许会员彩色弹幕", "dmAllowColor", false, pos)
+                SettingRow("允许会员彩色弹幕", onOff(appPrefs.dmAllowColor)) { pos ->
+                    showBooleanOptionDialog("允许会员彩色弹幕", appPrefs.dmAllowColor, pos) {
+                        appPrefs.dmAllowColor = it
+                    }
                 }
             )
 
@@ -833,11 +842,5 @@ class SettingsFragment : Fragment() {
         }
 
         override fun getItemCount(): Int = rows.size
-    }
-
-    companion object {
-        fun dmFontSizeToScale(size: Int): Float = AppPreferences.dmFontSizeToScale(size)
-        fun dmSpeedToDurationMs(speed: Int): Long = AppPreferences.dmSpeedToDurationMs(speed)
-        fun dmAreaToScreenPart(area: String): Float = AppPreferences.dmAreaToScreenPart(area)
     }
 }

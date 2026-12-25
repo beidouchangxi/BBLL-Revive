@@ -57,12 +57,9 @@ import tv.bbll.revive.ui.adapter.VideoGridAdapter
 import tv.bbll.revive.ui.dialog.EpisodePickerDialog
 import tv.bbll.revive.ui.dialog.OwnerVideosDialog
 import tv.bbll.revive.ui.dialog.VideoActionDialog
-import tv.bbll.revive.ui.fragment.SettingsFragment
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerSettingView
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerView
 import tv.bbll.revive.util.ImageUrlUtils
-import tv.bbll.revive.util.PrefUtil
-import org.json.JSONObject
 import org.koin.android.ext.android.inject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -195,11 +192,11 @@ class VideoPlayerFragment : Fragment() {
         debugText = view.findViewById(R.id.text_debug)
         bottomProgressBar = view.findViewById(R.id.bottom_progress_bar)
 
-        debugContainer.visibility = if (PrefUtil.getBoolean(requireContext(), "showDebug", false)) View.VISIBLE else View.GONE
+        debugContainer.visibility = if (appPrefs.showDebug) View.VISIBLE else View.GONE
         bottomProgressBar.max = 10000
-        bottomProgressBar.visibility = if (PrefUtil.getBoolean(requireContext(), "showBottomProgressBar", true)) View.VISIBLE else View.GONE
+        bottomProgressBar.visibility = if (appPrefs.showBottomProgressBar) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.text_clock)?.visibility =
-            if (PrefUtil.getBoolean(requireContext(), "showClockInPlayer", false)) View.VISIBLE else View.GONE
+            if (appPrefs.showClockInPlayer) View.VISIBLE else View.GONE
         dmEnabled = appPrefs.dmSwitch
         selectedQuality = appPrefs.defaultQuality
         selectedSpeed = appPrefs.defaultPlaySpeed
@@ -322,13 +319,12 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun buildDanmakuConfig(speedChanged: Boolean = false): DanmakuConfig {
-        val ctx = requireContext()
-        val fontSize = PrefUtil.getInt(ctx, "dmFontSize", 43)
-        val scale = SettingsFragment.dmFontSizeToScale(fontSize)
-        val alpha = PrefUtil.getFloat(ctx, "dmAlpha", 1.0f)
-        val area = PrefUtil.getString(ctx, "dmScreenArea", "1/4")
-        val speed = PrefUtil.getInt(ctx, "dmSpeed", 4)
-        val durationMs = SettingsFragment.dmSpeedToDurationMs(speed)
+        val fontSize = appPrefs.dmFontSize
+        val scale = AppPreferences.dmFontSizeToScale(fontSize)
+        val alpha = appPrefs.dmAlpha
+        val area = appPrefs.dmScreenArea
+        val speed = appPrefs.dmSpeed
+        val durationMs = AppPreferences.dmSpeedToDurationMs(speed)
         val existing = currentDmConfig
         val rollingMs = when {
             existing != null && !speedChanged -> existing.rollingDurationMs
@@ -341,7 +337,7 @@ class VideoPlayerFragment : Fragment() {
             visibility = dmEnabled,
             textSizeScale = scale,
             alpha = alpha,
-            screenPart = SettingsFragment.dmAreaToScreenPart(area),
+            screenPart = AppPreferences.dmAreaToScreenPart(area),
             durationMs = durationMs,
             rollingDurationMs = rollingMs
         )
@@ -368,7 +364,7 @@ class VideoPlayerFragment : Fragment() {
     private fun setDanmakuEnabled(enabled: Boolean, persist: Boolean) {
         dmEnabled = enabled
         if (persist) {
-            PrefUtil.putBoolean(requireContext(), "dmSwitch", enabled)
+            appPrefs.dmSwitch = enabled
         }
         playerView.controller.buttonDmSwitch.setImageResource(
             if (enabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable
@@ -760,15 +756,14 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun buildMainPlayerSettings(): List<MyPlayerSettingView.Option> {
-        val ctx = requireContext()
-        val subtitleOn = PrefUtil.getBoolean(ctx, "defaultSubtitle", false)
-        val codec = PrefUtil.getString(ctx, "videoCodec", "HEVC")
-        val audio = PrefUtil.getString(ctx, "defaultAudioQuality", "192Kbps")
-        val skipIntro = PrefUtil.getBoolean(ctx, "skipIntroOutro", true)
+        val subtitleOn = appPrefs.defaultSubtitle
+        val codec = appPrefs.videoCodec
+        val audio = appPrefs.defaultAudioQuality
+        val skipIntro = appPrefs.skipIntroOutro
         return listOf(
             MyPlayerSettingView.Option(
                 title = "画质",
-                value = qualityLabel(selectedQuality),
+                value = AppPreferences.qualityLabel(selectedQuality),
                 iconRes = R.drawable.icon_video_play_count,
                 hasSubmenu = true
             ) { showQualitySubMenu() },
@@ -826,7 +821,7 @@ class VideoPlayerFragment : Fragment() {
         val curIdx = qualities.indexOf(selectedQuality).coerceAtLeast(0)
         val items = qualities.map { qn ->
             MyPlayerSettingView.Option(
-                title = qualityLabel(qn),
+                title = AppPreferences.qualityLabel(qn),
                 isChecked = (qn == selectedQuality)
             ) {
                 selectedQuality = qn
@@ -926,13 +921,12 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun showDanmakuSubMenu(push: Boolean, focusIndex: Int = 0) {
-        val ctx = requireContext()
-        val alpha = PrefUtil.getFloat(ctx, "dmAlpha", 1.0f)
-        val fontSize = PrefUtil.getInt(ctx, "dmFontSize", 43)
-        val area = PrefUtil.getString(ctx, "dmScreenArea", "1/4")
-        val speed = PrefUtil.getInt(ctx, "dmSpeed", 4)
-        val allowTop = PrefUtil.getBoolean(ctx, "dmAllowTop", false)
-        val allowBottom = PrefUtil.getBoolean(ctx, "dmAllowBottom", false)
+        val alpha = appPrefs.dmAlpha
+        val fontSize = appPrefs.dmFontSize
+        val area = appPrefs.dmScreenArea
+        val speed = appPrefs.dmSpeed
+        val allowTop = appPrefs.dmAllowTop
+        val allowBottom = appPrefs.dmAllowBottom
         val items = listOf(
             MyPlayerSettingView.Option("弹幕开关", if (dmEnabled) "开" else "关", hasSubmenu = true) {
                 setDanmakuEnabled(!dmEnabled, persist = true)
@@ -943,7 +937,7 @@ class VideoPlayerFragment : Fragment() {
                 val curIdx = opts.indexOfFirst { kotlin.math.abs(it - alpha) < 0.05f }.coerceAtLeast(0)
                 playerView.settingView.pushSubMenu("弹幕透明度", opts.map { v ->
                     MyPlayerSettingView.Option(String.format(Locale.US, "%.2f", v), isChecked = kotlin.math.abs(v - alpha) < 0.05f) {
-                        PrefUtil.putFloat(ctx, "dmAlpha", v)
+                        appPrefs.dmAlpha = v
                         danmakuPlayer?.updateConfig(buildDanmakuConfig())
                         playerView.settingView.popOrHide()
                         showDanmakuSubMenu(push = false, focusIndex = 1)
@@ -955,8 +949,7 @@ class VideoPlayerFragment : Fragment() {
                 val curIdx = opts.indexOf(fontSize.coerceIn(30, 55)).coerceAtLeast(0)
                 playerView.settingView.pushSubMenu("弹幕字体大小", opts.map { sz ->
                     MyPlayerSettingView.Option(sz.toString(), isChecked = (sz == fontSize)) {
-                        PrefUtil.putInt(ctx, "dmFontSize", sz)
-                        PrefUtil.putFloat(ctx, "dmTextScale", SettingsFragment.dmFontSizeToScale(sz))
+                        appPrefs.dmFontSize = sz
                         danmakuPlayer?.updateConfig(buildDanmakuConfig())
                         playerView.settingView.popOrHide()
                         showDanmakuSubMenu(push = false, focusIndex = 2)
@@ -968,7 +961,7 @@ class VideoPlayerFragment : Fragment() {
                 val curIdx = opts.indexOf(area).coerceAtLeast(0)
                 playerView.settingView.pushSubMenu("弹幕占屏比", opts.map { a ->
                     MyPlayerSettingView.Option(a, isChecked = (a == area)) {
-                        PrefUtil.putString(ctx, "dmScreenArea", a)
+                        appPrefs.dmScreenArea = a
                         danmakuPlayer?.updateConfig(buildDanmakuConfig())
                         playerView.settingView.popOrHide()
                         showDanmakuSubMenu(push = false, focusIndex = 3)
@@ -980,7 +973,7 @@ class VideoPlayerFragment : Fragment() {
                 val curIdx = opts.indexOf(speed).coerceAtLeast(0)
                 playerView.settingView.pushSubMenu("弹幕速度", opts.map { sp ->
                     MyPlayerSettingView.Option(sp.toString(), isChecked = (sp == speed)) {
-                        PrefUtil.putInt(ctx, "dmSpeed", sp)
+                        appPrefs.dmSpeed = sp
                         danmakuPlayer?.updateConfig(buildDanmakuConfig(speedChanged = true))
                         playerView.settingView.popOrHide()
                         showDanmakuSubMenu(push = false, focusIndex = 4)
@@ -1006,31 +999,18 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun showSkipIntroSubMenu() {
-        val cur = PrefUtil.getBoolean(requireContext(), "skipIntroOutro", true)
+        val cur = appPrefs.skipIntroOutro
         val items = listOf(
             MyPlayerSettingView.Option("已开启", isChecked = cur) {
-                PrefUtil.putBoolean(requireContext(), "skipIntroOutro", true)
+                appPrefs.skipIntroOutro = true
                 openPlayerSettings(focusIndex = 7)
             },
             MyPlayerSettingView.Option("已关闭", isChecked = !cur) {
-                PrefUtil.putBoolean(requireContext(), "skipIntroOutro", false)
+                appPrefs.skipIntroOutro = false
                 openPlayerSettings(focusIndex = 7)
             }
         )
         playerView.settingView.pushSubMenu("自动跳过片头片尾", items, if (cur) 0 else 1)
-    }
-
-    private fun qualityLabel(qn: Int): String = when (qn) {
-        127 -> "8K"
-        126 -> "杜比视界"
-        125 -> "HDR"
-        120 -> "4K"
-        116 -> "1080P60"
-        112 -> "1080P+"
-        80 -> "1080P"
-        64 -> "720P"
-        32 -> "480P"
-        else -> "${qn}P"
     }
 
     private fun loadVideoDetail(autoPlayIfMissingCid: Boolean) {
@@ -1210,7 +1190,7 @@ class VideoPlayerFragment : Fragment() {
                         loadDanmaku(currentCid)
                         highEnergyBarController?.load(
                             currentCid,
-                            PrefUtil.getBoolean(requireContext(), "showHighEnergyProgress", true)
+                            appPrefs.showHighEnergyProgress
                         )
                         skipClipController?.bindVideo(currentCid, currentPlayInfo?.getClip_info_list())
                     }
@@ -1841,15 +1821,13 @@ class VideoPlayerFragment : Fragment() {
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (!ctrl.isControllerVisible() && !isLive) {
-                    val stepSec = PrefUtil.getInt(requireContext(), "seekIntervalSec", 10)
-                    triggerSmoothSeek(-stepSec)
+                    triggerSmoothSeek(-appPrefs.seekIntervalSec)
                     true
                 } else false
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 if (!ctrl.isControllerVisible() && !isLive) {
-                    val stepSec = PrefUtil.getInt(requireContext(), "seekIntervalSec", 10)
-                    triggerSmoothSeek(stepSec)
+                    triggerSmoothSeek(appPrefs.seekIntervalSec)
                     true
                 } else false
             }

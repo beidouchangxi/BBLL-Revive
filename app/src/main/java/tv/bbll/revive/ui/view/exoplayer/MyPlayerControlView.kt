@@ -107,9 +107,10 @@ class MyPlayerControlView @JvmOverloads constructor(
         durationView = findViewById(R.id.exo_duration)
 
         // Respect user settings for optional control bar buttons and wire deterministic focus chain
-        val showPrevNext = tv.bbll.revive.util.PrefUtil.getBoolean(context, "showPrevNextButtons", false)
-        val showSeek = tv.bbll.revive.util.PrefUtil.getBoolean(context, "showSeekButtons", false)
-        val showDmBtn = tv.bbll.revive.util.PrefUtil.getBoolean(context, "showDmSwitchButton", true)
+        val appPrefs = tv.bbll.revive.data.prefs.AppPreferences(context)
+        val showPrevNext = appPrefs.showPrevNextButtons
+        val showSeek = appPrefs.showSeekButtons
+        val showDmBtn = appPrefs.showDmSwitchButton
 
         buttonPrevious.visibility = if (showPrevNext) View.VISIBLE else View.GONE
         buttonNext.visibility = if (showPrevNext) View.VISIBLE else View.GONE
@@ -143,7 +144,7 @@ class MyPlayerControlView @JvmOverloads constructor(
         }
         buttonRewind.setOnClickListener {
             player?.let {
-                val stepMs = tv.bbll.revive.util.PrefUtil.getInt(context, "seekIntervalSec", 10) * 1000L
+                val stepMs = appPrefs.seekIntervalSec * 1000L
                 val target = (it.currentPosition - stepMs).coerceAtLeast(0L)
                 onSeekRequested?.invoke(target) ?: it.seekTo(target)
             }
@@ -151,7 +152,7 @@ class MyPlayerControlView @JvmOverloads constructor(
         }
         buttonFastForward.setOnClickListener {
             player?.let {
-                val stepMs = tv.bbll.revive.util.PrefUtil.getInt(context, "seekIntervalSec", 10) * 1000L
+                val stepMs = appPrefs.seekIntervalSec * 1000L
                 val dur = it.duration.coerceAtLeast(0L)
                 val target = (it.currentPosition + stepMs).coerceAtMost(dur)
                 onSeekRequested?.invoke(target) ?: it.seekTo(target)

@@ -35,7 +35,7 @@ object PrefUtil {
     }
 
     @JvmStatic
-    fun getFloat(context: Context, key: String, default: Float = 1.0f): Float =
+    fun getFloat(context: Context, key: String, default: Float = 0.0f): Float =
         prefs(context).getFloat(key, default)
 
     @JvmStatic
