@@ -1,6 +1,6 @@
 package tv.bbll.revive
 
-import androidx.multidex.MultiDexApplication
+import android.app.Application
 import tv.bbll.revive.cast.CastManager
 import tv.bbll.revive.data.prefs.AppPreferences
 import tv.bbll.revive.network.BiliExtApi
@@ -9,7 +9,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
 
-class AppController : MultiDexApplication() {
+class AppController : Application() {
 
     override fun onCreate() {
         super.onCreate()

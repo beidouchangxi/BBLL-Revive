@@ -15,7 +15,6 @@ android {
         targetSdk = 35
         versionCode = 14
         versionName = "rv2.5.1"
-        multiDexEnabled = true
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -85,7 +84,6 @@ dependencies {
     implementation("androidx.viewpager2:viewpager2:1.0.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.5")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.5")
-    implementation("androidx.multidex:multidex:2.0.1")
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")

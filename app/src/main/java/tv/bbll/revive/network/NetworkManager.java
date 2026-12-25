@@ -113,11 +113,6 @@ public final class NetworkManager {
         public okhttp3.Response intercept(Chain chain) throws IOException {
             okhttp3.Response response = chain.proceed(chain.request());
             Headers headers = response.headers();
-            List<String> setCookies = headers.values("Set-Cookie");
-            if (!setCookies.isEmpty()) {
-                AppController.getApp().getSharedPreferences("BLBL", 0)
-                    .edit().putStringSet("cookies", new HashSet<>(setCookies)).apply();
-            }
             if (response.code() != 200 || response.body() == null) {
                 return response;
             }
