@@ -29,7 +29,6 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import tv.bbll.revive.AppState
 import tv.bbll.revive.BuildConfig
 import tv.bbll.revive.R
 import tv.bbll.revive.cast.CastDebugLog
@@ -48,7 +47,6 @@ import java.util.Locale
 class SettingsFragment : Fragment() {
 
     private val networkManager: NetworkManager by inject()
-    private val appState: AppState by inject()
     private val castManager: CastManager by inject()
     private val appUpdater by lazy { AppUpdater(networkManager.httpClient) }
 
@@ -274,7 +272,6 @@ class SettingsFragment : Fragment() {
                     val cur = PrefUtil.getInt(ctx, "imageQualityLevel", 1)
                     showOptionDialog("图片质量", opts, cur) { idx ->
                         PrefUtil.putInt(ctx, "imageQualityLevel", idx)
-                        appState.imageQualityLevel = idx
                         refreshRow(pos)
                     }
                 },
@@ -333,7 +330,6 @@ class SettingsFragment : Fragment() {
                     val cur = PrefUtil.getInt(ctx, "continuationPlayType", 0).coerceIn(0, opts.lastIndex)
                     showOptionDialog("播放完成后", opts, cur) { idx ->
                         PrefUtil.putInt(ctx, "continuationPlayType", idx)
-                        appState.continuationPlayType = idx
                         refreshRow(pos)
                     }
                 },
@@ -366,17 +362,13 @@ class SettingsFragment : Fragment() {
                     showBooleanOptionDialog("显示视频调试信息", "showDebug", false, pos)
                 },
                 SettingRow("显示视频详情页", onOff(PrefUtil.getBoolean(ctx, "showVideoDetail", false))) { pos ->
-                    showBooleanOptionDialog("显示视频详情页", "showVideoDetail", false, pos) {
-                        appState.showVideoDetail = it
-                    }
+                    showBooleanOptionDialog("显示视频详情页", "showVideoDetail", false, pos)
                 },
                 SettingRow("显示底部常驻进度条", onOff(PrefUtil.getBoolean(ctx, "showBottomProgressBar", true))) { pos ->
                     showBooleanOptionDialog("显示底部常驻进度条", "showBottomProgressBar", true, pos)
                 },
                 SettingRow("简化操作按键", onOff(PrefUtil.getBoolean(ctx, "simpleKeyPress", false))) { pos ->
-                    showBooleanOptionDialog("简化操作按键", "simpleKeyPress", false, pos) {
-                        appState.simpleKeyPress = it
-                    }
+                    showBooleanOptionDialog("简化操作按键", "simpleKeyPress", false, pos)
                 },
                 SettingRow("默认投币数", PrefUtil.getInt(ctx, "defaultCoinCount", 2).toString()) { pos ->
                     val opts = listOf("1", "2")

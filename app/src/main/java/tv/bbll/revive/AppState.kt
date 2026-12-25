@@ -17,10 +17,6 @@ class AppState {
     @JvmField var defaultFavoriteId: Long = 0L
     @JvmField var screenWidth: Int = 1920
     @JvmField var screenHeight: Int = 1080
-    @JvmField var continuationPlayType: Int = 0
-    @JvmField var imageQualityLevel: Int = 1
-    @JvmField var showVideoDetail: Boolean = false
-    @JvmField var simpleKeyPress: Boolean = false
 
     init {
         val app = AppController.instance
@@ -31,10 +27,6 @@ class AppState {
         userVip = PrefUtil.getString(app, "user_vip")
         coinMoney = PrefUtil.getFloat(app, "coinMoney", 0.0f)
         defaultFavoriteId = PrefUtil.getLong(app, "defaultFavoriteId", 0L)
-        continuationPlayType = PrefUtil.getInt(app, "continuationPlayType", 0)
-        imageQualityLevel = PrefUtil.getInt(app, "imageQualityLevel", 1)
-        showVideoDetail = PrefUtil.getBoolean(app, "showVideoDetail", false)
-        simpleKeyPress = PrefUtil.getBoolean(app, "simpleKeyPress", false)
     }
 
     fun clearUser() {
