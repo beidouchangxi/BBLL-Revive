@@ -33,6 +33,9 @@ class CastManager(private val context: Context) {
     private var ssdpServer: SsdpServer? = null
 
     @Volatile
+    private var running: Boolean = false
+
+    @Volatile
     private var currentIp: String = ""
 
     @Volatile
@@ -66,7 +69,7 @@ class CastManager(private val context: Context) {
     fun setDeviceName(name: String) {
         PrefUtil.putString(context, PREF_CAST_NAME, name.trim())
         CastDebugLog.deviceName = getDeviceName()
-        if (CastDebugLog.isRunning) {
+        if (running) {
             restart()
         }
     }
@@ -89,7 +92,7 @@ class CastManager(private val context: Context) {
 
     @Synchronized
     fun start() {
-        if (CastDebugLog.isRunning) return
+        if (running) return
         val ip = resolveLanIpv4()
         currentIp = ip
         val uuid = getDeviceUuid()
@@ -100,6 +103,7 @@ class CastManager(private val context: Context) {
         CastDebugLog.listenIp = ip
 
         if (ip.isEmpty()) {
+            running = false
             CastDebugLog.isRunning = false
             CastDebugLog.log("ERR", "未检测到局域网 IPv4 地址，投屏服务未启动")
             return
@@ -117,6 +121,7 @@ class CastManager(private val context: Context) {
         val port = try {
             tcp.start()
         } catch (e: Exception) {
+            running = false
             CastDebugLog.isRunning = false
             CastDebugLog.log("ERR", "TCP 服务启动失败: ${e.message}")
             return
@@ -133,6 +138,7 @@ class CastManager(private val context: Context) {
         ssdp.start()
         ssdpServer = ssdp
 
+        running = true
         CastDebugLog.isRunning = true
         CastDebugLog.log("CAST", "哔哩必连已启动: \"$name\" @ http://$ip:$port (调试页: http://$ip:$port/debug)")
     }
@@ -143,7 +149,8 @@ class CastManager(private val context: Context) {
         ssdpServer = null
         tcpServer?.stop()
         tcpServer = null
-        if (CastDebugLog.isRunning) {
+        if (running) {
+            running = false
             CastDebugLog.isRunning = false
             CastDebugLog.log("CAST", "哔哩必连服务已停止")
         }
