@@ -20,7 +20,9 @@ import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.chat.WebSocketEcho
 import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.network.response.ChatRoomWrapper
+import java.util.TreeMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 /**
  * Self-contained controller for AkDanmaku lifecycle, VOD segmented protobuf / XML danmaku
@@ -43,10 +45,18 @@ class PlayerDanmakuController(
     private var danmakuPlayer: DanmakuPlayer? = null
     private var currentDmConfig: DanmakuConfig? = null
     private var liveWebSocket: WebSocketEcho? = null
-    private var danmakuLoadJob: Job? = null
-    private var rawSegDanmakus: List<DanmakuSegDecoder.SegDanmakuElem> = emptyList()
+    private var currentVodCid: Long = 0L
+    private var currentVodAid: Long = 0L
+    private var currentVodDurationMs: Long = 0L
+    private var currentPlaybackSpeed: Float = 1.0f
+    private var vodLoadGeneration: Int = 0
+    private val segmentJobs = HashMap<Int, Job>()
+    private val loadedSegments = TreeMap<Int, List<DanmakuSegDecoder.SegDanmakuElem>>()
+    private val failedSegmentRetryAfterMs = HashMap<Int, Long>()
+    private var xmlFallbackRequested: Boolean = false
     private var rawXmlDanmakus: List<DanmakuItemData> = emptyList()
     private var hasVodDanmaku: Boolean = false
+    private var lastDriftCheckWallMs: Long = 0L
 
     private val liveDmSeq = AtomicLong(1L)
     private var wsReceivedDmCount: Int = 0
@@ -60,8 +70,15 @@ class PlayerDanmakuController(
         val dmPlayer = DanmakuPlayer(SimpleRenderer())
         dmPlayer.bindView(danmakuView)
         dmPlayer.updateConfig(buildConfig(speedChanged = true))
+        dmPlayer.updatePlaySpeed(currentPlaybackSpeed)
         danmakuPlayer = dmPlayer
         syncPlaybackState()
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val safeSpeed = speed.coerceIn(0.25f, 4.0f)
+        currentPlaybackSpeed = safeSpeed
+        danmakuPlayer?.updatePlaySpeed(safeSpeed)
     }
 
     fun setEnabled(enabled: Boolean, persist: Boolean) {
@@ -82,6 +99,7 @@ class PlayerDanmakuController(
         val active = isEnabled && (isLive || hasVodDanmaku)
         danmakuView.visibility = if (active) View.VISIBLE else View.GONE
         if (active && isPlayerPlaying()) {
+            danmakuPlayer?.updatePlaySpeed(currentPlaybackSpeed)
             danmakuPlayer?.start()
             if (seekToPlayer && !isLive) {
                 danmakuPlayer?.seekTo(currentPositionMs())
@@ -97,46 +115,133 @@ class PlayerDanmakuController(
 
     fun seekTo(positionMs: Long) {
         danmakuPlayer?.seekTo(positionMs)
+        if (!isLive && currentVodCid > 0L) {
+            onPositionTick(positionMs, currentVodDurationMs)
+        }
     }
 
-    fun loadVodDanmaku(cid: Long, aid: Long, durationMsProvider: () -> Long) {
-        danmakuLoadJob?.cancel()
-        rawSegDanmakus = emptyList()
+    fun loadVodDanmaku(cid: Long, aid: Long, initialDurationMs: Long = 0L) {
+        cancelSegmentJobs()
+        vodLoadGeneration++
+        currentVodCid = cid
+        currentVodAid = aid
+        currentVodDurationMs = initialDurationMs.coerceAtLeast(0L)
+        loadedSegments.clear()
+        failedSegmentRetryAfterMs.clear()
+        xmlFallbackRequested = false
         rawXmlDanmakus = emptyList()
         hasVodDanmaku = false
         syncPlaybackState()
-        danmakuLoadJob = scope.launch {
-            val segs = extApi.fetchSegDanmaku(cid, aid, 1)
-            if (!isHostAlive()) return@launch
-            if (segs.isNotEmpty()) {
-                rawSegDanmakus = segs
-                applyFilters()
-                val durMs = durationMsProvider()
-                val segCount = ((durMs / 360_000L).toInt() + 1).coerceIn(1, 12)
-                if (segCount > 1) {
-                    val all = segs.toMutableList()
-                    for (idx in 2..segCount) {
-                        val more = extApi.fetchSegDanmaku(cid, aid, idx)
-                        if (more.isEmpty()) break
-                        all.addAll(more)
-                    }
-                    if (isHostAlive()) {
-                        rawSegDanmakus = all
-                        applyFilters()
-                    }
-                }
-            } else {
-                networkManager.getDm(cid, object : NetResultCallback<List<DanmakuItemData>> {
-                    override fun onResponse(list: List<DanmakuItemData>?) {
-                        if (!isHostAlive() || list.isNullOrEmpty()) return
-                        rawXmlDanmakus = list
-                        applyFilters()
-                    }
+        if (cid <= 0L) return
 
-                    override fun onFailure(th: Throwable?) {}
-                })
+        val startPosMs = currentPositionMs().coerceAtLeast(0L)
+        val startSeg = segmentIndexForMs(startPosMs)
+        ensureSegmentLoaded(startSeg, prefetchNextOnSuccess = true)
+    }
+
+    /**
+     * Called periodically (e.g. every 250ms) from the player ticker to:
+     * 1. Lazily load the current 6-minute danmaku segment and prefetch the next segment.
+     * 2. Re-sync AkDanmaku's internal clock if it drifts away from ExoPlayer (e.g. after buffering
+     *    or playback speed changes).
+     */
+    fun onPositionTick(positionMs: Long, durationMs: Long) {
+        if (isLive || currentVodCid <= 0L || !isHostAlive()) return
+        if (durationMs > currentVodDurationMs) {
+            currentVodDurationMs = durationMs
+        }
+        val safePos = positionMs.coerceAtLeast(0L)
+        val curSeg = segmentIndexForMs(safePos)
+        ensureSegmentLoaded(curSeg, prefetchNextOnSuccess = true)
+
+        val nextSeg = curSeg + 1
+        val maxSeg = maxSegmentIndex()
+        val withinKnownDuration = maxSeg > 0 && nextSeg <= maxSeg
+        val nearBoundary = (safePos % SEG_DURATION_MS) >= (SEG_DURATION_MS - PREFETCH_LEAD_MS)
+        if (loadedSegments.containsKey(curSeg) && (withinKnownDuration || nearBoundary) && nextSeg <= MAX_SEGMENTS) {
+            ensureSegmentLoaded(nextSeg, prefetchNextOnSuccess = false)
+        }
+
+        if (isEnabled && hasVodDanmaku && isPlayerPlaying()) {
+            val nowWall = android.os.SystemClock.elapsedRealtime()
+            if (nowWall - lastDriftCheckWallMs >= DRIFT_CHECK_INTERVAL_MS) {
+                lastDriftCheckWallMs = nowWall
+                val dmPlayer = danmakuPlayer ?: return
+                val drift = abs(dmPlayer.getCurrentTimeMs() - safePos)
+                if (drift > MAX_ALLOWED_DRIFT_MS) {
+                    dmPlayer.seekTo(safePos)
+                }
             }
         }
+    }
+
+    private fun segmentIndexForMs(posMs: Long): Int =
+        ((posMs.coerceAtLeast(0L) / SEG_DURATION_MS).toInt() + 1).coerceIn(1, MAX_SEGMENTS)
+
+    private fun maxSegmentIndex(): Int {
+        val dur = currentVodDurationMs
+        if (dur <= 0L) return 0
+        return (((dur - 1L) / SEG_DURATION_MS).toInt() + 1).coerceIn(1, MAX_SEGMENTS)
+    }
+
+    private fun cancelSegmentJobs() {
+        segmentJobs.values.forEach { it.cancel() }
+        segmentJobs.clear()
+    }
+
+    private fun ensureSegmentLoaded(segIndex: Int, prefetchNextOnSuccess: Boolean) {
+        if (segIndex !in 1..MAX_SEGMENTS) return
+        if (loadedSegments.containsKey(segIndex) || segmentJobs.containsKey(segIndex)) return
+        val retryAfter = failedSegmentRetryAfterMs[segIndex] ?: 0L
+        val nowWall = android.os.SystemClock.elapsedRealtime()
+        if (retryAfter > nowWall) return
+
+        val gen = vodLoadGeneration
+        val cid = currentVodCid
+        val aid = currentVodAid
+        val job = scope.launch {
+            val result = extApi.fetchSegDanmakuResult(cid, aid, segIndex)
+            if (!isHostAlive() || gen != vodLoadGeneration) return@launch
+            segmentJobs.remove(segIndex)
+            if (!result.ok) {
+                failedSegmentRetryAfterMs[segIndex] =
+                    android.os.SystemClock.elapsedRealtime() + FAILED_SEG_RETRY_COOLDOWN_MS
+                if (segIndex == 1 && loadedSegments.isEmpty() && !xmlFallbackRequested) {
+                    triggerXmlFallback(cid, gen)
+                }
+                return@launch
+            }
+            failedSegmentRetryAfterMs.remove(segIndex)
+            loadedSegments[segIndex] = result.elems
+            if (result.elems.isNotEmpty()) {
+                applyFilters()
+            } else if (segIndex == 1 && loadedSegments.size == 1 && !xmlFallbackRequested) {
+                triggerXmlFallback(cid, gen)
+            }
+            if (prefetchNextOnSuccess) {
+                val nextSeg = segIndex + 1
+                val maxSeg = maxSegmentIndex()
+                if (nextSeg <= MAX_SEGMENTS && (maxSeg == 0 || nextSeg <= maxSeg)) {
+                    ensureSegmentLoaded(nextSeg, prefetchNextOnSuccess = false)
+                }
+            }
+        }
+        segmentJobs[segIndex] = job
+    }
+
+    private fun triggerXmlFallback(cid: Long, gen: Int) {
+        xmlFallbackRequested = true
+        networkManager.getDm(cid, object : NetResultCallback<List<DanmakuItemData>> {
+            override fun onResponse(list: List<DanmakuItemData>?) {
+                if (!isHostAlive() || gen != vodLoadGeneration || list.isNullOrEmpty()) return
+                rawXmlDanmakus = list
+                if (loadedSegments.values.all { it.isEmpty() }) {
+                    applyFilters()
+                }
+            }
+
+            override fun onFailure(th: Throwable?) {}
+        })
     }
 
     fun applyFilters() {
@@ -145,30 +250,37 @@ class PlayerDanmakuController(
         val blockLevel = appPrefs.dmBlockLevel
         val allowVipColor = appPrefs.dmAllowColor
 
-        val filtered: List<DanmakuItemData> = if (rawSegDanmakus.isNotEmpty()) {
-            rawSegDanmakus.mapNotNull { elem ->
-                if (blockLevel in 1..10 && elem.weight < blockLevel) return@mapNotNull null
-                val mappedMode = when (elem.mode) {
-                    4 -> {
-                        if (!allowBottom) return@mapNotNull null
-                        DanmakuItemData.DANMAKU_MODE_CENTER_BOTTOM
+        val hasSegDanmakus = loadedSegments.values.any { it.isNotEmpty() }
+        val filtered: List<DanmakuItemData> = if (hasSegDanmakus) {
+            buildList {
+                for (segList in loadedSegments.values) {
+                    for (elem in segList) {
+                        if (blockLevel in 1..10 && elem.weight < blockLevel) continue
+                        val mappedMode = when (elem.mode) {
+                            4 -> {
+                                if (!allowBottom) continue
+                                DanmakuItemData.DANMAKU_MODE_CENTER_BOTTOM
+                            }
+                            5 -> {
+                                if (!allowTop) continue
+                                DanmakuItemData.DANMAKU_MODE_CENTER_TOP
+                            }
+                            else -> DanmakuItemData.DANMAKU_MODE_ROLLING
+                        }
+                        val color = if (elem.isVipGradualColor && !allowVipColor) 0xFFFFFF else elem.color
+                        add(
+                            DanmakuItemData(
+                                elem.id,
+                                elem.progressMs,
+                                elem.content,
+                                mappedMode,
+                                elem.fontSize,
+                                color,
+                                0, 0, 0, null, 0
+                            )
+                        )
                     }
-                    5 -> {
-                        if (!allowTop) return@mapNotNull null
-                        DanmakuItemData.DANMAKU_MODE_CENTER_TOP
-                    }
-                    else -> DanmakuItemData.DANMAKU_MODE_ROLLING
                 }
-                val color = if (elem.isVipGradualColor && !allowVipColor) 0xFFFFFF else elem.color
-                DanmakuItemData(
-                    elem.id,
-                    elem.progressMs,
-                    elem.content,
-                    mappedMode,
-                    elem.fontSize,
-                    color,
-                    0, 0, 0, null, 0
-                )
             }
         } else {
             rawXmlDanmakus.filter { item ->
@@ -217,12 +329,20 @@ class PlayerDanmakuController(
     fun release() {
         liveFallbackPollRunnable?.let { handler.removeCallbacks(it) }
         liveFallbackPollRunnable = null
-        danmakuLoadJob?.cancel()
-        danmakuLoadJob = null
+        cancelSegmentJobs()
         liveWebSocket?.release()
         liveWebSocket = null
         danmakuPlayer?.release()
         danmakuPlayer = null
+    }
+
+    companion object {
+        private const val SEG_DURATION_MS = 360_000L
+        private const val PREFETCH_LEAD_MS = 60_000L
+        private const val MAX_SEGMENTS = 120
+        private const val FAILED_SEG_RETRY_COOLDOWN_MS = 5_000L
+        private const val DRIFT_CHECK_INTERVAL_MS = 2_000L
+        private const val MAX_ALLOWED_DRIFT_MS = 1_500L
     }
 
     private fun buildConfig(speedChanged: Boolean = false): DanmakuConfig {

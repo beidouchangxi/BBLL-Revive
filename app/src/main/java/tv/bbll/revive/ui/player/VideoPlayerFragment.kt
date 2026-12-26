@@ -180,6 +180,7 @@ class VideoPlayerFragment : Fragment() {
                 if (!isLive) {
                     skipClipController?.onPositionTick(p.currentPosition, p.duration)
                     subtitleController?.onPositionTick(p.currentPosition)
+                    danmakuController?.onPositionTick(p.currentPosition, p.duration)
                 }
             }
             refreshCastStateSnapshot()
@@ -344,7 +345,10 @@ class VideoPlayerFragment : Fragment() {
                     if (enabled) R.drawable.icon_dm_enable else R.drawable.icon_dm_disable
                 )
             }
-        ).also { it.init() }
+        ).also {
+            it.init()
+            it.setPlaybackSpeed(selectedSpeed)
+        }
     }
 
     private fun initSettingsMenu() {
@@ -366,6 +370,7 @@ class VideoPlayerFragment : Fragment() {
                 override fun onSpeedSelected(speed: Float) {
                     selectedSpeed = speed
                     exoPlayer?.setPlaybackParameters(PlaybackParameters(selectedSpeed))
+                    danmakuController?.setPlaybackSpeed(selectedSpeed)
                     playerView.controller.updateSpeedButton(selectedSpeed)
                 }
                 override fun getSelectedScreenRatio(): String = selectedScreenRatio
@@ -497,6 +502,7 @@ class VideoPlayerFragment : Fragment() {
             val nextSpeed = quickSpeeds[(curIdx + 1) % quickSpeeds.size]
             selectedSpeed = nextSpeed
             exoPlayer?.setPlaybackParameters(PlaybackParameters(selectedSpeed))
+            danmakuController?.setPlaybackSpeed(selectedSpeed)
             danmakuController?.refreshConfig(speedChanged = true)
             ctrl.updateSpeedButton(selectedSpeed)
             Toast.makeText(requireContext(), "倍速: ${ctrl.textSpeedBadge.text}", Toast.LENGTH_SHORT).show()
@@ -505,6 +511,7 @@ class VideoPlayerFragment : Fragment() {
         ctrl.buttonSpeed.setOnLongClickListener {
             selectedSpeed = 1.0f
             exoPlayer?.setPlaybackParameters(PlaybackParameters(1.0f))
+            danmakuController?.setPlaybackSpeed(1.0f)
             danmakuController?.refreshConfig(speedChanged = true)
             ctrl.updateSpeedButton(1.0f)
             Toast.makeText(requireContext(), "已恢复原速 (1.0x)", Toast.LENGTH_SHORT).show()
@@ -1326,6 +1333,7 @@ class VideoPlayerFragment : Fragment() {
     fun castSetSpeed(speed: Float) {
         selectedSpeed = speed
         exoPlayer?.setPlaybackParameters(PlaybackParameters(speed))
+        danmakuController?.setPlaybackSpeed(speed)
         danmakuController?.refreshConfig(speedChanged = true)
         if (::playerView.isInitialized) {
             playerView.controller.updateSpeedButton(speed)
@@ -1424,6 +1432,7 @@ class VideoPlayerFragment : Fragment() {
 
         playerView.hideError()
         player.setPlaybackParameters(PlaybackParameters(selectedSpeed))
+        danmakuController?.setPlaybackSpeed(selectedSpeed)
         val resumeMs = pendingResumeMs
         if (resumeMs > 0L) {
             pendingResumeMs = 0L
@@ -1533,10 +1542,11 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun loadDanmaku(cid: Long) {
-        danmakuController?.loadVodDanmaku(cid, currentAid) {
-            ((currentVideoDetail?.view?.duration ?: 0L) * 1000L)
-                .coerceAtLeast(exoPlayer?.duration ?: 0L)
-        }
+        val detailMs = (currentVideoDetail?.view?.duration ?: 0L) * 1000L
+        val dashMs = (currentPlayInfo?.dash?.duration ?: 0L) * 1000L
+        val playerMs = (exoPlayer?.duration ?: 0L).coerceAtLeast(0L)
+        val initialDurationMs = maxOf(detailMs, dashMs, playerMs)
+        danmakuController?.loadVodDanmaku(cid, currentAid, initialDurationMs)
     }
 
     private fun loadLiveStream(roomId: Long) {

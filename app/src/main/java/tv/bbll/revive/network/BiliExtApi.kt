@@ -384,16 +384,22 @@ class BiliExtApi(private val networkManager: NetworkManager) {
         }
     }
 
+    data class SegDanmakuFetchResult(
+        val ok: Boolean,
+        val elems: List<DanmakuSegDecoder.SegDanmakuElem> = emptyList()
+    )
+
     /**
      * Fetches a 6-minute segment of protobuf danmaku from `x/v2/dm/web/seg.so` (with WBI signing)
      * and decodes it with the zero-dependency [DanmakuSegDecoder].
+     * Distinguishes a valid (possibly empty) response from HTTP/network errors so callers can retry.
      */
-    suspend fun fetchSegDanmaku(
+    suspend fun fetchSegDanmakuResult(
         cid: Long,
         aid: Long,
         segmentIndex: Int
-    ): List<DanmakuSegDecoder.SegDanmakuElem> = withContext(Dispatchers.IO) {
-        runCatching {
+    ): SegDanmakuFetchResult = withContext(Dispatchers.IO) {
+        try {
             val params = LinkedHashMap<String, String>()
             params["type"] = "1"
             params["oid"] = cid.toString()
@@ -404,12 +410,26 @@ class BiliExtApi(private val networkManager: NetworkManager) {
             signed.forEach { (k, v) -> urlBuilder.addQueryParameter(k, v) }
             val req = Request.Builder().url(urlBuilder.build()).build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use emptyList()
-                val bytes = resp.body?.bytes() ?: return@use emptyList()
-                DanmakuSegDecoder.decode(bytes)
+                if (!resp.isSuccessful) {
+                    return@withContext SegDanmakuFetchResult(ok = false)
+                }
+                val bytes = resp.body?.bytes() ?: return@withContext SegDanmakuFetchResult(ok = true)
+                SegDanmakuFetchResult(ok = true, elems = DanmakuSegDecoder.decode(bytes))
             }
-        }.getOrDefault(emptyList())
+        } catch (_: Exception) {
+            SegDanmakuFetchResult(ok = false)
+        }
     }
+
+    /**
+     * Fetches a 6-minute segment of protobuf danmaku from `x/v2/dm/web/seg.so` (with WBI signing)
+     * and decodes it with the zero-dependency [DanmakuSegDecoder].
+     */
+    suspend fun fetchSegDanmaku(
+        cid: Long,
+        aid: Long,
+        segmentIndex: Int
+    ): List<DanmakuSegDecoder.SegDanmakuElem> = fetchSegDanmakuResult(cid, aid, segmentIndex).elems
 
     /**
      * Fetches Bilibili CC / AI subtitle cues for a video via `x/player/wbi/v2`.
