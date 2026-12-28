@@ -1,4 +1,16 @@
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Properties
+import javax.xml.parsers.DocumentBuilderFactory
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.w3c.dom.Element
 
 plugins {
     id("com.android.application")
@@ -68,6 +80,79 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+}
+
+abstract class GenerateScaledDimensTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val inputDimens: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val sourceFile = inputDimens.get().asFile
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(sourceFile)
+        val dimenNodes = doc.getElementsByTagName("dimen")
+        val entries = mutableListOf<Pair<String, String>>()
+        for (i in 0 until dimenNodes.length) {
+            val el = dimenNodes.item(i) as? Element ?: continue
+            val name = el.getAttribute("name")
+            val value = el.textContent.trim()
+            if (name.isNotEmpty() && value.isNotEmpty()) {
+                entries += name to value
+            }
+        }
+
+        val rootOut = outputDir.get().asFile
+        val mdpiFile = rootOut.resolve("values-mdpi/dimens.xml").apply { parentFile.mkdirs() }
+        val xhdpiFile = rootOut.resolve("values-xhdpi/dimens.xml").apply { parentFile.mkdirs() }
+
+        val mdpiLines = buildString {
+            appendLine("<?xml version='1.0' encoding='utf-8'?>")
+            appendLine("<resources>")
+            appendLine("    <!-- Auto-generated from values/dimens.xml: 1280/1920 scale for low-density (mdpi/tvdpi) TVs -->")
+            for ((name, raw) in entries) {
+                val scaled = if (raw.endsWith("px")) {
+                    val px = raw.removeSuffix("px").toDouble()
+                    val v = maxOf(1.0, px * 1280.0 / 1920.0)
+                    val formatted = BigDecimal.valueOf(v)
+                        .setScale(2, RoundingMode.HALF_UP)
+                        .stripTrailingZeros()
+                        .toPlainString()
+                    "${formatted}px"
+                } else {
+                    raw
+                }
+                appendLine("    <dimen name=\"$name\">$scaled</dimen>")
+            }
+            appendLine("</resources>")
+        }
+
+        val xhdpiLines = buildString {
+            appendLine("<?xml version='1.0' encoding='utf-8'?>")
+            appendLine("<resources>")
+            appendLine("    <!-- Auto-generated from values/dimens.xml: pin 1080p metrics so hdpi/xhdpi+ stay unchanged -->")
+            for ((name, raw) in entries) {
+                appendLine("    <dimen name=\"$name\">$raw</dimen>")
+            }
+            appendLine("</resources>")
+        }
+
+        mdpiFile.writeText(mdpiLines)
+        xhdpiFile.writeText(xhdpiLines)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val taskName = "generate${variant.name.replaceFirstChar { it.uppercase() }}ScaledDimens"
+        val taskProvider = tasks.register<GenerateScaledDimensTask>(taskName) {
+            inputDimens.set(layout.projectDirectory.file("src/main/res/values/dimens.xml"))
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(taskProvider, GenerateScaledDimensTask::outputDir)
     }
 }
 
