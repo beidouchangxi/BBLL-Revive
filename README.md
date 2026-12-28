@@ -47,27 +47,47 @@
 - **交互与搜索**：支持点赞 / 投币 / 收藏 / 三连、评论与楼中楼浏览；搜索页支持内置 T9 / 全键盘、手机扫码输入以及遥控器中键直唤 TV 系统输入法。
 - **纯净轻量 & 硬件自检**：无广告、无第三方统计与崩溃上报 SDK；内置**粉红 / 灰色 / 黑色**三主题、设备硬件能力检测（H.264 / HEVC / AV1 / VP9 硬解、HDR、杜比音频、内存 / 存储）及启动自动静默检查更新（可在设置中关闭）。
 
-### 📸 应用截图
+## 📸 应用截图
 
-| 全新 UP 主 / 个人主页 | 交互式播放控制栏 |
-| :---: | :---: |
-| ![UP Profile](docs/screenshots/09_up_profile.jpg) | ![Player Control](docs/screenshots/10_player_control.jpg) |
+**全新 UP 主 / 个人主页**
 
-| 首页推荐 | 分区浏览 |
-| :---: | :---: |
-| ![Home](docs/screenshots/01_home.jpg) | ![Category](docs/screenshots/02_category.jpg) |
+![UP Profile](docs/screenshots/09_up_profile.jpg)
 
-| 关注动态（完整关注列表） | 直播分区 |
-| :---: | :---: |
-| ![Dynamic](docs/screenshots/03_dynamic.jpg) | ![Live](docs/screenshots/04_live.jpg) |
+**交互式播放控制栏**
 
-| 历史与收藏 | 设置页面 |
-| :---: | :---: |
-| ![History](docs/screenshots/05_me.jpg) | ![Settings](docs/screenshots/06_settings.jpg) |
+![Player Control](docs/screenshots/10_player_control.jpg)
 
-| 双栏树形选集 | 边看边刷评论 |
-| :---: | :---: |
-| ![Tree Episodes](docs/screenshots/07_tree_episodes.png) | ![Comments](docs/screenshots/08_comments.png) |
+**首页推荐**
+
+![Home](docs/screenshots/01_home.jpg)
+
+**分区浏览**
+
+![Category](docs/screenshots/02_category.jpg)
+
+**关注动态（完整关注列表）**
+
+![Dynamic](docs/screenshots/03_dynamic.jpg)
+
+**直播分区**
+
+![Live](docs/screenshots/04_live.jpg)
+
+**历史与收藏**
+
+![History](docs/screenshots/05_me.jpg)
+
+**设置页面**
+
+![Settings](docs/screenshots/06_settings.jpg)
+
+**双栏树形选集**
+
+![Tree Episodes](docs/screenshots/07_tree_episodes.png)
+
+**边看边刷评论**
+
+![Comments](docs/screenshots/08_comments.png)
 
 ## ❓ 常见问题（Q&A）
 
