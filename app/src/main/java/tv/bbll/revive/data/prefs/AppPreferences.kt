@@ -360,5 +360,14 @@ class AppPreferences(private val context: Context) {
             "全屏" -> 1.00f
             else -> 0.25f
         }
+
+        fun continuationLabel(type: Int): String = when (type) {
+            CONTINUATION_RECOMMENDED -> "播放推荐视频"
+            CONTINUATION_PLAYLIST_NEXT -> "播放列表中的下一个"
+            CONTINUATION_EPISODE_AND_PV -> "播放剧集和 PV 中的下一个"
+            else -> "什么都不做"
+        }
+
+        fun dmBlockLabel(level: Int): String = if (level == 0) "关" else "LV$level"
     }
 }

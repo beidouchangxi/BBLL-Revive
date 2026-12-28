@@ -398,8 +398,32 @@ class VideoPlayerFragment : Fragment() {
                         )
                     }
                 }
+                override fun onSubtitleFontSizeChanged(size: Int) {
+                    subtitleController?.configure(appPrefs.defaultSubtitle, size)
+                }
                 override fun onCodecOrAudioChanged() {
                     reloadCurrentStreamPreservingPosition()
+                }
+                override fun onPlaySettingsChanged() {
+                    debugContainer.visibility = if (appPrefs.showDebug) View.VISIBLE else View.GONE
+                    view?.findViewById<View>(R.id.text_clock)?.visibility =
+                        if (appPrefs.showClockInPlayer) View.VISIBLE else View.GONE
+                    bottomProgressBar.visibility =
+                        if (!isLive && appPrefs.showBottomProgressBar && !playerView.controller.isControllerVisible()) {
+                            View.VISIBLE
+                        } else {
+                            View.GONE
+                        }
+                    playerView.controller.refreshOptionalButtons(appPrefs)
+                    repeatMode = if (appPrefs.continuationPlayType == AppPreferences.CONTINUATION_NONE) 2 else 0
+                    if (!isLive && currentCid > 0L) {
+                        highEnergyBarController?.load(
+                            cid = currentCid,
+                            aid = currentAid.takeIf { it > 0L },
+                            bvid = currentBvid.takeIf { it.isNotEmpty() },
+                            isEnabled = appPrefs.showHighEnergyProgress
+                        )
+                    }
                 }
                 override fun isDanmakuEnabled(): Boolean = danmakuController?.isEnabled ?: appPrefs.dmSwitch
                 override fun onDanmakuToggled(enabled: Boolean) {
@@ -761,7 +785,12 @@ class VideoPlayerFragment : Fragment() {
                 playDashOrDurl(info)
                 loadDanmaku(cid)
                 subtitleController?.load(aid, bvid, cid)
-                highEnergyBarController?.load(cid, appPrefs.showHighEnergyProgress)
+                highEnergyBarController?.load(
+                    cid = cid,
+                    aid = aid ?: currentAid.takeIf { it > 0L },
+                    bvid = bvid ?: currentBvid.takeIf { it.isNotEmpty() },
+                    isEnabled = appPrefs.showHighEnergyProgress
+                )
                 skipClipController?.bindVideo(cid, info.getClip_info_list())
             },
             onError = { msg ->
@@ -785,13 +814,19 @@ class VideoPlayerFragment : Fragment() {
                 if (cid != null && cid > 0L) {
                     loadDanmaku(cid)
                     subtitleController?.load(aid, currentBvid.takeIf { it.isNotEmpty() }, cid)
-                    highEnergyBarController?.load(cid, appPrefs.showHighEnergyProgress)
+                    highEnergyBarController?.load(
+                        cid = cid,
+                        aid = aid ?: currentAid.takeIf { it > 0L },
+                        bvid = currentBvid.takeIf { it.isNotEmpty() },
+                        isEnabled = appPrefs.showHighEnergyProgress
+                    )
                     skipClipController?.bindVideo(cid, info.getClip_info_list())
                 }
             },
             onEpisodesDetail = { detail ->
                 currentPgcDetail = detail
                 val ep = detail.episodes?.firstOrNull { it.id == epId } ?: return@loadPgcPlayInfo
+                val hadAid = currentAid > 0L
                 if (currentAid == 0L) currentAid = ep.aid
                 if (currentBvid.isEmpty()) currentBvid = ep.bvid.orEmpty()
                 val hadCid = currentCid > 0L
@@ -804,8 +839,15 @@ class VideoPlayerFragment : Fragment() {
                 }
                 if (!hadCid && currentCid > 0L) {
                     loadDanmaku(currentCid)
-                    highEnergyBarController?.load(currentCid, appPrefs.showHighEnergyProgress)
                     skipClipController?.bindVideo(currentCid, currentPlayInfo?.getClip_info_list())
+                }
+                if ((!hadCid || !hadAid) && currentCid > 0L && currentAid > 0L) {
+                    highEnergyBarController?.load(
+                        cid = currentCid,
+                        aid = currentAid,
+                        bvid = currentBvid.takeIf { it.isNotEmpty() },
+                        isEnabled = appPrefs.showHighEnergyProgress
+                    )
                 }
             },
             onError = { msg -> playerView.showError(msg) }

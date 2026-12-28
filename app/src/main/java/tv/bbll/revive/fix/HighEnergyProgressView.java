@@ -16,7 +16,7 @@ public final class HighEnergyProgressView extends View {
     private static final float CURVE_RANGE_RATIO = 0.82f;
     private static final float[] EMPTY = new float[0];
     private static final String TRACK_HORIZONTAL_INSET_DIMEN = "px20";
-    private static final int CURVE_FILL_COLOR = 0x2CE96B8D;
+    private static final int CURVE_FILL_COLOR = 0x52FB7299;
 
     private float[] data;
     private final Paint fillPaint;

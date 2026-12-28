@@ -142,7 +142,7 @@ internal class SettingsSectionBuilder(
                 host.refreshRow(pos)
             }
         },
-        SettingsFragment.SettingRow("播放完成后", continuationLabel(appPrefs.continuationPlayType)) { pos ->
+        SettingsFragment.SettingRow("播放完成后", AppPreferences.continuationLabel(appPrefs.continuationPlayType)) { pos ->
             val opts = listOf(
                 "什么都不做",
                 "播放推荐视频",
@@ -292,9 +292,9 @@ internal class SettingsSectionBuilder(
                 appPrefs.dmAllowBottom = it
             }
         },
-        SettingsFragment.SettingRow("弹幕智能屏蔽等级", dmBlockLabel(appPrefs.dmBlockLevel)) { pos ->
+        SettingsFragment.SettingRow("弹幕智能屏蔽等级", AppPreferences.dmBlockLabel(appPrefs.dmBlockLevel)) { pos ->
             val opts = listOf(0, 1, 3, 5, 7, 9)
-            host.showOptionDialog("弹幕智能屏蔽等级", opts.map { dmBlockLabel(it) }, opts.indexOf(appPrefs.dmBlockLevel)) { idx ->
+            host.showOptionDialog("弹幕智能屏蔽等级", opts.map { AppPreferences.dmBlockLabel(it) }, opts.indexOf(appPrefs.dmBlockLevel)) { idx ->
                 appPrefs.dmBlockLevel = opts[idx]
                 host.refreshRow(pos)
             }
@@ -447,13 +447,4 @@ internal class SettingsSectionBuilder(
         2 -> "原图"
         else -> "中尺寸"
     }
-
-    private fun continuationLabel(type: Int) = when (type) {
-        AppPreferences.CONTINUATION_RECOMMENDED -> "播放推荐视频"
-        AppPreferences.CONTINUATION_PLAYLIST_NEXT -> "播放列表中的下一个"
-        AppPreferences.CONTINUATION_EPISODE_AND_PV -> "播放剧集和 PV 中的下一个"
-        else -> "什么都不做"
-    }
-
-    private fun dmBlockLabel(level: Int) = if (level == 0) "关" else "LV$level"
 }

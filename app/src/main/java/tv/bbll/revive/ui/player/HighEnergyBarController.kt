@@ -27,7 +27,7 @@ class HighEnergyBarController(
     private var enabled: Boolean = true
     private var controllerVisible: Boolean = false
 
-    fun load(cid: Long, isEnabled: Boolean) {
+    fun load(cid: Long, aid: Long?, bvid: String?, isEnabled: Boolean) {
         enabled = isEnabled
         if (!isEnabled || cid <= 0L) {
             clear()
@@ -35,6 +35,9 @@ class HighEnergyBarController(
         }
         if (cid == currentCid && currentData != null) {
             syncVisibility()
+            return
+        }
+        if (aid == null || aid <= 0L) {
             return
         }
         currentCid = cid
@@ -50,9 +53,13 @@ class HighEnergyBarController(
 
         loadJob?.cancel()
         loadJob = scope.launch {
-            val data = withContext(Dispatchers.IO) { fetchPbpData(cid) }
-            putCached(cid, data)
-            applyData(cid, data)
+            val data = withContext(Dispatchers.IO) { fetchPbpData(cid, aid, bvid) }
+            if (data != null) {
+                putCached(cid, data)
+                applyData(cid, data)
+            } else {
+                applyData(cid, FloatArray(0))
+            }
         }
     }
 
@@ -94,28 +101,42 @@ class HighEnergyBarController(
         }
     }
 
-    private fun fetchPbpData(cid: Long): FloatArray {
+    private fun fetchPbpData(cid: Long, aid: Long, bvid: String?): FloatArray? {
         return try {
             val req = Request.Builder()
-                .url("$ENDPOINT$cid")
+                .url(buildRequestUrl(cid, aid, bvid))
+                .header("Referer", "https://www.bilibili.com/")
                 .build()
             httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return FloatArray(0)
+                if (!resp.isSuccessful) return null
                 val body = resp.body?.string().orEmpty()
                 if (body.length > MAX_RESPONSE_BYTES) return FloatArray(0)
                 HighEnergyProgressData.parseAndNormalize(body)
             }
         } catch (_: Exception) {
-            FloatArray(0)
+            null
         }
     }
 
     companion object {
-        private const val ENDPOINT = "https://bvc.bilivideo.com/pbp/data?cid="
+        private const val ENDPOINT = "https://bvc.bilivideo.com/pbp/data"
         private const val CONNECT_TIMEOUT_MS = 3500
         private const val READ_TIMEOUT_MS = 4500
         private const val MAX_RESPONSE_BYTES = 1024 * 1024
         private const val CACHE_SIZE = 12
+
+        internal fun buildRequestUrl(cid: Long, aid: Long?, bvid: String?): String {
+            val sb = StringBuilder(ENDPOINT)
+                .append("?cid=").append(cid)
+            if (aid != null && aid > 0L) {
+                sb.append("&aid=").append(aid)
+            }
+            if (!bvid.isNullOrBlank()) {
+                sb.append("&bvid=").append(bvid.trim())
+            }
+            sb.append("&r=loader")
+            return sb.toString()
+        }
 
         private val cache: MutableMap<Long, FloatArray> = Collections.synchronizedMap(
             object : LinkedHashMap<Long, FloatArray>(16, 0.75f, true) {

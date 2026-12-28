@@ -85,6 +85,7 @@ class MyPlayerControlView @JvmOverloads constructor(
     private val formatBuilder = StringBuilder()
     private val formatter = Formatter(formatBuilder, Locale.getDefault())
     private var scrubbing = false
+    private var isLiveMode = false
 
     private val hideRunnable = Runnable { hide() }
     private val updateProgressRunnable = object : Runnable {
@@ -138,31 +139,9 @@ class MyPlayerControlView @JvmOverloads constructor(
 
         // Respect user settings for optional control bar buttons and wire deterministic focus chain
         val appPrefs = tv.bbll.revive.data.prefs.AppPreferences(context)
-        val showPrevNext = appPrefs.showPrevNextButtons
-        val showSeek = appPrefs.showSeekButtons
-        val showDmBtn = appPrefs.showDmSwitchButton
-
-        buttonPrevious.visibility = if (showPrevNext) View.VISIBLE else View.GONE
-        buttonNext.visibility = if (showPrevNext) View.VISIBLE else View.GONE
-        buttonRewind.visibility = if (showSeek) View.VISIBLE else View.GONE
-        buttonFastForward.visibility = if (showSeek) View.VISIBLE else View.GONE
-        buttonDmSwitch.visibility = if (showDmBtn) View.VISIBLE else View.GONE
         buttonSubtitle.visibility = View.GONE
         buttonLiveSettings.visibility = View.GONE
-
-        val allOrdered = listOf(
-            buttonPlay, buttonPrevious, buttonNext, buttonComment, buttonUpInfo,
-            buttonSpeed, buttonRewind, buttonFastForward, buttonDmSwitch,
-            buttonChooseEpisode, buttonMore, buttonSettings, buttonRelated,
-            buttonRepeat, buttonClose
-        )
-        val visibleButtons = allOrdered.filter { it.visibility == View.VISIBLE }
-        visibleButtons.forEachIndexed { idx, btn ->
-            btn.nextFocusLeftId = if (idx > 0) visibleButtons[idx - 1].id else btn.id
-            btn.nextFocusRightId = if (idx < visibleButtons.lastIndex) visibleButtons[idx + 1].id else btn.id
-            btn.nextFocusUpId = R.id.exo_progress
-            btn.nextFocusDownId = btn.id
-        }
+        refreshOptionalButtons(appPrefs)
         timeBar.nextFocusDownId = buttonPlay.id
         timeBar.setKeyTimeIncrement(5_000L)
 
@@ -252,7 +231,35 @@ class MyPlayerControlView @JvmOverloads constructor(
         }
     }
 
+    fun refreshOptionalButtons(appPrefs: tv.bbll.revive.data.prefs.AppPreferences) {
+        if (isLiveMode) return
+        val showPrevNext = appPrefs.showPrevNextButtons
+        val showSeek = appPrefs.showSeekButtons
+        val showDmBtn = appPrefs.showDmSwitchButton
+
+        buttonPrevious.visibility = if (showPrevNext) View.VISIBLE else View.GONE
+        buttonNext.visibility = if (showPrevNext) View.VISIBLE else View.GONE
+        buttonRewind.visibility = if (showSeek) View.VISIBLE else View.GONE
+        buttonFastForward.visibility = if (showSeek) View.VISIBLE else View.GONE
+        buttonDmSwitch.visibility = if (showDmBtn) View.VISIBLE else View.GONE
+
+        val allOrdered = listOf(
+            buttonPlay, buttonPrevious, buttonNext, buttonComment, buttonUpInfo,
+            buttonSpeed, buttonRewind, buttonFastForward, buttonDmSwitch,
+            buttonChooseEpisode, buttonMore, buttonSettings, buttonRelated,
+            buttonRepeat, buttonClose
+        )
+        val visibleButtons = allOrdered.filter { it.visibility == View.VISIBLE }
+        visibleButtons.forEachIndexed { idx, btn ->
+            btn.nextFocusLeftId = if (idx > 0) visibleButtons[idx - 1].id else btn.id
+            btn.nextFocusRightId = if (idx < visibleButtons.lastIndex) visibleButtons[idx + 1].id else btn.id
+            btn.nextFocusUpId = R.id.exo_progress
+            btn.nextFocusDownId = btn.id
+        }
+    }
+
     fun configureForLive(isLive: Boolean) {
+        isLiveMode = isLive
         if (!isLive) return
         scrollVideoStaff.visibility = View.GONE
         viewVideoStaff.removeAllViews()

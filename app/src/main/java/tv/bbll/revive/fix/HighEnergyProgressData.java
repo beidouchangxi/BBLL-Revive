@@ -1,10 +1,11 @@
 package tv.bbll.revive.fix;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.util.Arrays;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
-/* JADX INFO: loaded from: classes3.dex */
 public final class HighEnergyProgressData {
     private static final int CONTRAST_MIN_POSITIVE_SAMPLES = 20;
     private static final double CURVE_GAMMA = 0.72d;
@@ -19,15 +20,21 @@ public final class HighEnergyProgressData {
             return EMPTY;
         }
         try {
-            JSONObject jSONObjectOptJSONObject = new JSONObject(str).optJSONObject("events");
-            JSONArray jSONArrayOptJSONArray = jSONObjectOptJSONObject == null ? null : jSONObjectOptJSONObject.optJSONArray("default");
-            if (jSONArrayOptJSONArray != null && jSONArrayOptJSONArray.length() != 0) {
-                double[] dArr = new double[jSONArrayOptJSONArray.length()];
-                for (int i4 = 0; i4 < jSONArrayOptJSONArray.length(); i4++) {
+            JsonElement parsed = JsonParser.parseString(str);
+            if (!parsed.isJsonObject()) {
+                return EMPTY;
+            }
+            JsonArray samples = extractDefaultEvents(parsed.getAsJsonObject());
+            if (samples != null && samples.size() != 0) {
+                double[] dArr = new double[samples.size()];
+                for (int i4 = 0; i4 < samples.size(); i4++) {
                     double d = 0.0d;
-                    double dOptDouble = jSONArrayOptJSONArray.optDouble(i4, 0.0d);
-                    if (isFinite(dOptDouble) && dOptDouble > 0.0d) {
-                        d = dOptDouble;
+                    JsonElement el = samples.get(i4);
+                    if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber()) {
+                        double value = el.getAsDouble();
+                        if (isFinite(value) && value > 0.0d) {
+                            d = value;
+                        }
                     }
                     dArr[i4] = d;
                 }
@@ -37,6 +44,55 @@ public final class HighEnergyProgressData {
         } catch (Exception e) {
             return EMPTY;
         }
+    }
+
+    private static JsonArray extractDefaultEvents(JsonObject root) {
+        // Legacy format: { "events": { "default": [...] } }
+        JsonArray direct = extractEventsDefault(root);
+        if (direct != null) {
+            return direct;
+        }
+        // Current r=loader format: { "modules": [ { "name": "pbp", "params": { "data": { "events": { "default": [...] } } } } ] }
+        JsonElement modulesEl = root.get("modules");
+        if (modulesEl == null || !modulesEl.isJsonArray()) {
+            return null;
+        }
+        JsonArray modules = modulesEl.getAsJsonArray();
+        JsonArray fallback = null;
+        for (int i = 0; i < modules.size(); i++) {
+            JsonElement item = modules.get(i);
+            if (item == null || !item.isJsonObject()) {
+                continue;
+            }
+            JsonObject moduleObj = item.getAsJsonObject();
+            JsonObject paramsObj = asJsonObject(moduleObj.get("params"));
+            JsonObject dataObj = paramsObj == null ? null : asJsonObject(paramsObj.get("data"));
+            JsonArray arr = dataObj == null ? null : extractEventsDefault(dataObj);
+            if (arr == null) {
+                continue;
+            }
+            JsonElement nameEl = moduleObj.get("name");
+            if (nameEl != null && nameEl.isJsonPrimitive() && "pbp".equals(nameEl.getAsString())) {
+                return arr;
+            }
+            if (fallback == null) {
+                fallback = arr;
+            }
+        }
+        return fallback;
+    }
+
+    private static JsonArray extractEventsDefault(JsonObject container) {
+        JsonObject eventsObj = asJsonObject(container.get("events"));
+        if (eventsObj == null) {
+            return null;
+        }
+        JsonElement defaultEl = eventsObj.get("default");
+        return (defaultEl != null && defaultEl.isJsonArray()) ? defaultEl.getAsJsonArray() : null;
+    }
+
+    private static JsonObject asJsonObject(JsonElement el) {
+        return (el != null && el.isJsonObject()) ? el.getAsJsonObject() : null;
     }
 
     public static float[] normalize(double[] dArr) {
