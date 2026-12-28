@@ -33,6 +33,8 @@ import tv.bbll.revive.ui.adapter.VideoGridAdapter
 import tv.bbll.revive.ui.dialog.TvDialogs
 import tv.bbll.revive.ui.dialog.VideoActionDialog
 import tv.bbll.revive.ui.player.EpisodeTreeBuilder
+import tv.bbll.revive.ui.player.VideoCidResolver
+import tv.bbll.revive.util.AppLog
 import tv.bbll.revive.util.ImageUrlUtils
 import tv.bbll.revive.util.ThemePalette
 import tv.bbll.revive.util.VideoStaffHelper
@@ -331,7 +333,14 @@ class VideoDetailFragment : Fragment() {
         val v = detail.view ?: return
         if (bvid.isEmpty()) bvid = v.bvid.orEmpty()
         if (aid <= 0L) aid = v.aid
-        if (cid <= 0L) cid = v.cid
+        val cidResolution = VideoCidResolver.resolve(cid, v)
+        if (cidResolution.cid > 0L) {
+            cid = cidResolution.cid
+        }
+        if (cidResolution.wasStale) {
+            AppLog.w("VideoDetail", "Stale CID detected: ${cidResolution.staleCid} -> $cid (bvid=$bvid)")
+            Toast.makeText(requireContext(), VideoCidResolver.STALE_CID_TOAST, Toast.LENGTH_LONG).show()
+        }
         if (!v.title.isNullOrEmpty()) {
             title = v.title
             titleView.text = title

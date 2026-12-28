@@ -35,6 +35,7 @@ import tv.bbll.revive.ui.dialog.TvDialogs
 import tv.bbll.revive.ui.dialog.UserProfileDialog
 import tv.bbll.revive.ui.dialog.VideoActionDialog
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerView
+import tv.bbll.revive.util.AppLog
 import tv.bbll.revive.util.FormatUtils
 import tv.bbll.revive.util.VideoStaffHelper
 
@@ -616,17 +617,28 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun loadVideoDetail(autoPlayIfMissingCid: Boolean) {
+        val requestAid = currentAid
+        val requestBvid = currentBvid
         streamLoader.loadVideoDetail(
             aid = currentAid.takeIf { it > 0L },
             bvid = currentBvid.takeIf { it.isNotEmpty() },
             onDetail = { detail ->
+                if ((requestAid > 0L && currentAid != requestAid) ||
+                    (requestBvid.isNotEmpty() && currentBvid != requestBvid)
+                ) {
+                    return@loadVideoDetail
+                }
                 currentVideoDetail = detail
                 val viewInfo = detail.view
+                var cidResolution = VideoCidResolver.Resolution(cid = currentCid, wasStale = false)
                 if (viewInfo != null) {
                     if (currentTitle.isEmpty()) currentTitle = viewInfo.title
                     if (currentAid == 0L) currentAid = viewInfo.aid
                     if (currentBvid.isEmpty()) currentBvid = viewInfo.bvid
-                    if (currentCid == 0L) currentCid = viewInfo.cid
+                    cidResolution = VideoCidResolver.resolve(currentCid, viewInfo)
+                    if (cidResolution.cid > 0L) {
+                        currentCid = cidResolution.cid
+                    }
                     viewInfo.owner?.let { owner ->
                         if (currentUpName.isEmpty()) currentUpName = owner.name.orEmpty()
                         if (!owner.mid.isNullOrEmpty()) currentUpMid = owner.mid
@@ -649,7 +661,14 @@ class VideoPlayerFragment : Fragment() {
                         }
                     }
                 }
-                if (autoPlayIfMissingCid) {
+                if (cidResolution.wasStale && currentCid > 0L) {
+                    AppLog.w(
+                        "Player",
+                        "Stale CID detected: ${cidResolution.staleCid} -> $currentCid (bvid=$currentBvid), retrying playurl"
+                    )
+                    Toast.makeText(requireContext(), VideoCidResolver.STALE_CID_TOAST, Toast.LENGTH_LONG).show()
+                    loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
+                } else if (autoPlayIfMissingCid) {
                     if (currentCid > 0L) {
                         loadVideoPlayUrl(currentAid.takeIf { it > 0L }, currentBvid.takeIf { it.isNotEmpty() }, currentCid)
                     } else {
@@ -737,6 +756,7 @@ class VideoPlayerFragment : Fragment() {
             cid = cid,
             selectedQuality = selectedQuality,
             onSuccess = { info ->
+                if (cid != currentCid) return@loadVodPlayInfo
                 currentPlayInfo = info
                 playDashOrDurl(info)
                 loadDanmaku(cid)
@@ -744,7 +764,10 @@ class VideoPlayerFragment : Fragment() {
                 highEnergyBarController?.load(cid, appPrefs.showHighEnergyProgress)
                 skipClipController?.bindVideo(cid, info.getClip_info_list())
             },
-            onError = { msg -> playerView.showError(msg) }
+            onError = { msg ->
+                if (cid != currentCid) return@loadVodPlayInfo
+                playerView.showError(msg)
+            }
         )
     }
 
