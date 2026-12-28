@@ -25,8 +25,8 @@ android {
         applicationId = "tv.bbll.revive"
         minSdk = 21
         targetSdk = 35
-        versionCode = 22
-        versionName = "rv3.0.2"
+        versionCode = 23
+        versionName = "rv3.1.0"
         vectorDrawables.useSupportLibrary = true
     }
 
