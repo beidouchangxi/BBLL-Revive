@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- API 23+ allows a translucent TaskDescription primary color -->
+    <color name="pink_primary">#66D87A96</color>
+</resources>
