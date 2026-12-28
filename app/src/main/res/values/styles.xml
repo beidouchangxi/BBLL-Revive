@@ -35,7 +35,8 @@
     </style>
     <style name="Theme.Blbl.Pink" parent="@style/Theme.Blbl.NoActionBar">
         <item name="colorAccent">#FFFB7299</item>
-        <item name="colorPrimary">#66D87A96</item>
+        <!-- API 21/22 TaskDescription requires an opaque primary color -->
+        <item name="colorPrimary">#FFD87A96</item>
         <item name="colorControlHighlight">#DD7C4DFF</item>
         <item name="tabBarHighlight">#66D87A96</item>
         <item name="fourthBackgroundColor">#66D87A96</item>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- API 23+ allows a translucent TaskDescription primary color -->
+    <style name="Theme.Blbl.Pink" parent="@style/Theme.Blbl.NoActionBar">
+        <item name="colorPrimary">#66D87A96</item>
+    </style>
+</resources>
