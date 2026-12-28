@@ -13,4 +13,13 @@ class AppUpdaterTest {
         assertFalse(AppUpdater.isRemoteVersionNewer("rv2.0.0", "rv2.0.0"))
         assertFalse(AppUpdater.isRemoteVersionNewer("rv1.7.0", "rv2.0.0"))
     }
+
+    @Test
+    fun shouldPromptUpdate_respectsIgnoredTagOnSilentCheckOnly() {
+        assertFalse(AppUpdater.shouldPromptUpdate("rv3.0.2", "rv3.0.1", silent = true, ignoredTag = "rv3.0.2"))
+        assertFalse(AppUpdater.shouldPromptUpdate("rv3.0.2", "rv3.0.1", silent = true, ignoredTag = " RV3.0.2 "))
+        assertTrue(AppUpdater.shouldPromptUpdate("rv3.1.0", "rv3.0.1", silent = true, ignoredTag = "rv3.0.2"))
+        assertTrue(AppUpdater.shouldPromptUpdate("rv3.0.2", "rv3.0.1", silent = false, ignoredTag = "rv3.0.2"))
+        assertFalse(AppUpdater.shouldPromptUpdate("rv3.0.1", "rv3.0.1", silent = false, ignoredTag = ""))
+    }
 }

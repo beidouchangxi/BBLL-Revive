@@ -28,7 +28,7 @@ class AppController : Application() {
                     single { BiliExtApi(get()) }
                     single { prefs }
                     single { AccountManager(get()) }
-                    single { AppUpdater(get<NetworkManager>().httpClient) }
+                    single { AppUpdater(get<NetworkManager>().httpClient, get()) }
                     single { AppState() }
                     single { CastManager(get(), get()) }
                 }

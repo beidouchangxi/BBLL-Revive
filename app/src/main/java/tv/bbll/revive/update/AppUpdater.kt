@@ -25,6 +25,7 @@ import com.google.gson.JsonParser
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import tv.bbll.revive.BuildConfig
+import tv.bbll.revive.data.prefs.AppPreferences
 import tv.bbll.revive.network.GsonExt.optArr
 import tv.bbll.revive.network.GsonExt.optLong
 import tv.bbll.revive.network.GsonExt.optStr
@@ -37,7 +38,10 @@ import java.io.FileOutputStream
 /**
  * GitHub Release update checker and in-app APK downloader/installer backed by shared OkHttpClient.
  */
-class AppUpdater(private val httpClient: OkHttpClient) {
+class AppUpdater(
+    private val httpClient: OkHttpClient,
+    private val prefs: AppPreferences? = null
+) {
 
     data class ReleaseInfo(
         val tagName: String,
@@ -65,7 +69,15 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                         Toast.makeText(context, "未获取到版本信息", Toast.LENGTH_SHORT).show()
                     }
                 } else if (isRemoteVersionNewer(info.tagName, BuildConfig.VERSION_NAME)) {
-                    showUpdateDialog(context, scope, isHostAlive, info)
+                    if (shouldPromptUpdate(
+                            info.tagName,
+                            BuildConfig.VERSION_NAME,
+                            silent,
+                            prefs?.ignoredUpdateTag.orEmpty()
+                        )
+                    ) {
+                        showUpdateDialog(context, scope, isHostAlive, info)
+                    }
                 } else if (!silent) {
                     Toast.makeText(
                         context,
@@ -243,7 +255,17 @@ class AppUpdater(private val httpClient: OkHttpClient) {
 
         TvDialogs.attachDpadScroll(dialog, scroll)
 
-        val laterBtn = TvDialogs.makeActionButton(ctx, "稍后再说", padHDp = 22f) {
+        val ignoreBtn = TvDialogs.makeActionButton(ctx, "忽略此版本", padHDp = 18f) {
+            prefs?.ignoredUpdateTag = info.tagName
+            Toast.makeText(ctx, "已忽略 ${info.tagName}，下次有更新版本时再提示", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (12f * dp).toInt() }
+        }
+        val laterBtn = TvDialogs.makeActionButton(ctx, "稍后再说", padHDp = 18f) {
             dialog.dismiss()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -255,7 +277,7 @@ class AppUpdater(private val httpClient: OkHttpClient) {
         downloadBtn = TvDialogs.makeActionButton(
             ctx,
             if (info.apkUrl.isNotEmpty()) "立即下载安装" else "打开下载页",
-            padHDp = 22f
+            padHDp = 18f
         ) {
             if (info.apkUrl.isNotEmpty()) {
                 downloadBtn.isEnabled = false
@@ -265,6 +287,7 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                 dialog.dismiss()
             }
         }
+        btnRow.addView(ignoreBtn)
         btnRow.addView(laterBtn)
         btnRow.addView(downloadBtn)
         container.addView(btnRow)
@@ -352,6 +375,20 @@ class AppUpdater(private val httpClient: OkHttpClient) {
                 if (r != l) return r > l
             }
             return false
+        }
+
+        fun shouldPromptUpdate(
+            remoteTag: String,
+            localVersion: String,
+            silent: Boolean,
+            ignoredTag: String
+        ): Boolean {
+            if (remoteTag.isBlank()) return false
+            if (!isRemoteVersionNewer(remoteTag, localVersion)) return false
+            if (silent && ignoredTag.isNotBlank() && remoteTag.trim().equals(ignoredTag.trim(), ignoreCase = true)) {
+                return false
+            }
+            return true
         }
 
         private fun buildStyledNotes(formatted: String): CharSequence {
