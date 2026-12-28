@@ -89,18 +89,20 @@ internal object BiliExtParsers {
             }
             val data = json.optObj("data")
             val replies = data?.optArr("replies")
-            val upperTop = data?.optObj("upper")?.optObj("top")
+            val upperObj = data?.optObj("upper")
+            val upperMid = upperObj?.optLong("mid", 0L) ?: 0L
+            val upperTop = upperObj?.optObj("top")
             val totalCount = data?.optObj("page")?.optInt("count", 0) ?: 0
             val totalPages = ((totalCount + 19) / 20).coerceAtLeast(1)
 
             val parsed = mutableListOf<BiliExtApi.CommentEntry>()
             if (page == 1 && upperTop != null) {
-                parseReplyObj(upperTop, pinned = true)?.let { parsed.add(it) }
+                parseReplyObj(upperTop, pinned = true, upperMid = upperMid)?.let { parsed.add(it) }
             }
             if (replies != null) {
                 for (el in replies) {
                     val r = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
-                    parseReplyObj(r, pinned = false)?.let { parsed.add(it) }
+                    parseReplyObj(r, pinned = false, upperMid = upperMid)?.let { parsed.add(it) }
                 }
             }
             BiliExtApi.CommentPageResult(
@@ -123,17 +125,19 @@ internal object BiliExtParsers {
         return try {
             val data = JsonParser.parseString(body).asJsonObject.optObj("data")
             val replies = data?.optArr("replies")
+            val upperMid = data?.optObj("upper")?.optLong("mid", 0L) ?: 0L
             val totalCount = data?.optObj("page")?.optInt("count", 0) ?: 0
             val totalPages = ((totalCount + 19) / 20).coerceAtLeast(1)
 
             val parsed = mutableListOf<BiliExtApi.CommentEntry>()
             if (page == 1) {
-                parsed.add(rootComment.copy(subReplies = emptyList(), subReplyCount = 0))
+                val rootIsUpper = rootComment.isUpper || (upperMid > 0L && rootComment.mid == upperMid)
+                parsed.add(rootComment.copy(subReplies = emptyList(), subReplyCount = 0, isUpper = rootIsUpper))
             }
             if (replies != null) {
                 for (el in replies) {
                     val r = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
-                    parseReplyObj(r, pinned = false)?.let { parsed.add(it) }
+                    parseReplyObj(r, pinned = false, upperMid = upperMid)?.let { parsed.add(it) }
                 }
             }
             BiliExtApi.CommentPageResult(
@@ -186,7 +190,7 @@ internal object BiliExtParsers {
         }.getOrDefault(emptyList())
     }
 
-    private fun parseReplyObj(r: JsonObject, pinned: Boolean): BiliExtApi.CommentEntry? {
+    private fun parseReplyObj(r: JsonObject, pinned: Boolean, upperMid: Long = 0L): BiliExtApi.CommentEntry? {
         val member = r.optObj("member")
         val content = r.optObj("content")
         val msg = content?.optStr("message").orEmpty()
@@ -211,6 +215,9 @@ internal object BiliExtParsers {
                 }
             }
         }
+        val mid = r.optLong("mid", 0L).takeIf { it > 0L }
+            ?: member?.optStr("mid").orEmpty().toLongOrNull()
+            ?: 0L
         return BiliExtApi.CommentEntry(
             rpid = r.optLong("rpid", 0L),
             author = member?.optStr("uname", "匿名用户").orEmpty().ifEmpty { "匿名用户" },
@@ -223,7 +230,9 @@ internal object BiliExtParsers {
             message = msg,
             pictures = pics,
             subReplies = subs,
-            subReplyCount = r.optInt("rcount", subs.size)
+            subReplyCount = r.optInt("rcount", subs.size),
+            mid = mid,
+            isUpper = upperMid > 0L && mid == upperMid
         )
     }
 

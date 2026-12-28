@@ -87,7 +87,7 @@ class PlayerCommentsController(
                 ) {
                     rootView.findViewById<TextView>(R.id.text_comments_title)?.text =
                         "回复详情 (${result.totalCount}条)"
-                    showEntries(result.entries, isThread = true)
+                    showEntries(result.entries, isThread = true, threadRoot = root)
                     rootView.findViewById<View>(R.id.view_comments_pager)?.visibility = View.VISIBLE
                     rootView.findViewById<TextView>(R.id.text_comment_page_info)?.text = "$page / $totalPages"
                 }
@@ -207,14 +207,14 @@ class PlayerCommentsController(
         recyclerView?.visibility = View.GONE
     }
 
-    private fun showEntries(entries: List<CommentEntry>, isThread: Boolean) {
+    private fun showEntries(entries: List<CommentEntry>, isThread: Boolean, threadRoot: CommentEntry? = null) {
         if (entries.isEmpty()) {
             showStatus("暂无评论")
             return
         }
         statusText?.visibility = View.GONE
         recyclerView?.visibility = View.VISIBLE
-        adapter.submit(entries, isThread)
+        adapter.submit(entries, isThread, threadRoot)
         recyclerView?.scrollToPosition(0)
         recyclerView?.post {
             recyclerView.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()

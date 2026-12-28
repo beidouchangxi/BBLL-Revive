@@ -15,13 +15,15 @@ class BiliExtParsersTest {
               "data": {
                 "page": { "count": 42 },
                 "upper": {
+                  "mid": 88001,
                   "top": {
                     "rpid": 1001,
+                    "mid": 88001,
                     "ctime": 1700000000,
                     "like": 99,
                     "action": 1,
                     "rcount": 5,
-                    "member": { "uname": "UP主", "avatar": "http://i0.hdslb.com/a.jpg", "level_info": { "current_level": 6 } },
+                    "member": { "mid": "88001", "uname": "UP主", "avatar": "http://i0.hdslb.com/a.jpg", "level_info": { "current_level": 6 } },
                     "content": {
                       "message": "置顶公告",
                       "pictures": [
@@ -41,7 +43,7 @@ class BiliExtParsersTest {
                     "like": 3,
                     "action": 0,
                     "rcount": 0,
-                    "member": { "uname": "观众", "avatar": "", "level_info": { "current_level": 4 } },
+                    "member": { "mid": "88002", "uname": "观众", "avatar": "", "level_info": { "current_level": 4 } },
                     "content": { "message": "好耶" }
                   }
                 ]
@@ -57,15 +59,19 @@ class BiliExtParsersTest {
 
         val top = res.entries[0]
         assertTrue(top.isTop)
+        assertTrue(top.isUpper)
         assertTrue(top.isLiked)
         assertEquals(6, top.level)
+        assertEquals(88001L, top.mid)
         assertEquals(2, top.pictures.size)
         assertEquals(listOf("路人" to "前排"), top.subReplies)
         assertEquals(5, top.subReplyCount)
 
         val second = res.entries[1]
         assertFalse(second.isTop)
+        assertFalse(second.isUpper)
         assertEquals("观众", second.author)
+        assertEquals(88002L, second.mid)
     }
 
     @Test

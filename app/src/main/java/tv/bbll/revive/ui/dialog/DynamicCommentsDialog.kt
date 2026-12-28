@@ -180,7 +180,7 @@ class DynamicCommentsDialog(
                     progressBar.visibility = View.GONE
                     titleTv.text = "回复详情 (${result.totalCount})"
                     pageInfoTv.text = "$page / $totalPages"
-                    adapter.submit(result.entries, isThread = true)
+                    adapter.submit(result.entries, isThread = true, threadRoot = root)
                     focusFirstItem()
                 }
 

@@ -43,9 +43,13 @@ class CommentListAdapter(
 
     private val items = mutableListOf<CommentEntry>()
     private var isThreadMode = false
+    private var threadRootRpid = 0L
+    private var threadRootMid = 0L
 
-    fun submit(newItems: List<CommentEntry>, isThread: Boolean) {
+    fun submit(newItems: List<CommentEntry>, isThread: Boolean, threadRoot: CommentEntry? = null) {
         isThreadMode = isThread
+        threadRootRpid = if (isThread) (threadRoot?.rpid ?: 0L) else 0L
+        threadRootMid = if (isThread) (threadRoot?.mid ?: 0L) else 0L
         items.clear()
         items.addAll(newItems)
         notifyDataSetChanged()
@@ -56,6 +60,9 @@ class CommentListAdapter(
         val avatar: ImageView,
         val author: TextView,
         val topBadge: TextView,
+        val upBadge: TextView,
+        val opBadge: TextView,
+        val rootBadge: TextView,
         val level: TextView,
         val time: TextView,
         val body: TextView,
@@ -127,6 +134,45 @@ class CommentListAdapter(
             ).apply { marginEnd = (6f * dp).toInt() }
             visibility = View.GONE
         }
+        val upBadge = TextView(ctx).apply {
+            text = "UP"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = ThemePalette.roundedDrawable(UP_BADGE_BG_COLOR, 4f * dp)
+            setPadding((5f * dp).toInt(), (1f * dp).toInt(), (5f * dp).toInt(), (1f * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (6f * dp).toInt() }
+            visibility = View.GONE
+        }
+        val opBadge = TextView(ctx).apply {
+            text = "楼主"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(OP_BADGE_TEXT_COLOR)
+            background = ThemePalette.roundedDrawable(OP_BADGE_BG_COLOR, 4f * dp)
+            setPadding((5f * dp).toInt(), (1f * dp).toInt(), (5f * dp).toInt(), (1f * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (6f * dp).toInt() }
+            visibility = View.GONE
+        }
+        val rootBadge = TextView(ctx).apply {
+            text = "主评论"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = ThemePalette.roundedDrawable(ROOT_BADGE_BG_COLOR, 4f * dp)
+            setPadding((5f * dp).toInt(), (1f * dp).toInt(), (5f * dp).toInt(), (1f * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (6f * dp).toInt() }
+            visibility = View.GONE
+        }
         val level = TextView(ctx).apply {
             textSize = 10f
             setTypeface(null, Typeface.BOLD)
@@ -142,6 +188,9 @@ class CommentListAdapter(
         header.addView(avatar)
         header.addView(author)
         header.addView(topBadge)
+        header.addView(upBadge)
+        header.addView(opBadge)
+        header.addView(rootBadge)
         header.addView(level)
         header.addView(time)
 
@@ -184,13 +233,21 @@ class CommentListAdapter(
         card.addView(subBox)
         card.addView(footer)
 
-        return VH(card, avatar, author, topBadge, level, time, body, imagesRow, subBox, footer, normalBg, focusedBg)
+        return VH(
+            card, avatar, author, topBadge, upBadge, opBadge, rootBadge, level, time, body, imagesRow, subBox, footer,
+            normalBg, focusedBg
+        )
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val entry = items[position]
+        val role = resolveThreadRole(isThreadMode, threadRootRpid, threadRootMid, entry)
+
         holder.author.text = entry.author
         holder.topBadge.visibility = if (entry.isTop) View.VISIBLE else View.GONE
+        holder.upBadge.visibility = if (entry.isUpper) View.VISIBLE else View.GONE
+        holder.opBadge.visibility = if (role != ThreadRole.NORMAL) View.VISIBLE else View.GONE
+        holder.rootBadge.visibility = if (role == ThreadRole.OP_ROOT) View.VISIBLE else View.GONE
         if (entry.level > 0) {
             holder.level.text = "LV${entry.level}"
             holder.level.visibility = View.VISIBLE
@@ -345,4 +402,29 @@ class CommentListAdapter(
     }
 
     override fun getItemCount(): Int = items.size
+
+    enum class ThreadRole {
+        NORMAL,
+        OP_ROOT,
+        OP_REPLY
+    }
+
+    companion object {
+        private const val UP_BADGE_BG_COLOR = 0xCC26A69A.toInt()
+        private const val OP_BADGE_BG_COLOR = 0xFFE5A93C.toInt()
+        private const val OP_BADGE_TEXT_COLOR = 0xFF1A1D24.toInt()
+        private const val ROOT_BADGE_BG_COLOR = 0xCC2196F3.toInt()
+
+        internal fun resolveThreadRole(
+            isThreadMode: Boolean,
+            threadRootRpid: Long,
+            threadRootMid: Long,
+            entry: CommentEntry
+        ): ThreadRole {
+            if (!isThreadMode) return ThreadRole.NORMAL
+            if (threadRootRpid > 0L && entry.rpid == threadRootRpid) return ThreadRole.OP_ROOT
+            if (threadRootMid > 0L && entry.mid == threadRootMid) return ThreadRole.OP_REPLY
+            return ThreadRole.NORMAL
+        }
+    }
 }

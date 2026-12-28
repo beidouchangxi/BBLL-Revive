@@ -28,7 +28,9 @@ class BiliExtApi(private val networkManager: NetworkManager) {
         val message: String,
         val pictures: List<String>,
         val subReplies: List<Pair<String, String>>,
-        val subReplyCount: Int
+        val subReplyCount: Int,
+        val mid: Long = 0L,
+        val isUpper: Boolean = false
     )
 
     data class CommentPageResult(
