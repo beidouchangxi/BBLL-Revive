@@ -160,6 +160,11 @@ internal class SettingsSectionBuilder(
                 appPrefs.exitPlayerAfterPlay = it
             }
         },
+        SettingsFragment.SettingRow("播放时保持屏幕常亮", onOff(appPrefs.keepScreenOnInPlayer)) { pos ->
+            host.showBooleanOptionDialog("播放时保持屏幕常亮", appPrefs.keepScreenOnInPlayer, pos) {
+                appPrefs.keepScreenOnInPlayer = it
+            }
+        },
         SettingsFragment.SettingRow("显示快进快退按钮", onOff(appPrefs.showSeekButtons)) { pos ->
             host.showBooleanOptionDialog("显示快进快退按钮", appPrefs.showSeekButtons, pos) {
                 appPrefs.showSeekButtons = it

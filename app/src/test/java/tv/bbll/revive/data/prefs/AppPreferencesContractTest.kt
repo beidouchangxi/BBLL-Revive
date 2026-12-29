@@ -27,6 +27,7 @@ class AppPreferencesContractTest {
         assertEquals("defaultPlaySpeed", AppPreferences.KEY_DEFAULT_PLAY_SPEED)
         assertEquals("continuationPlayType", AppPreferences.KEY_CONTINUATION_PLAY)
         assertEquals("exitPlayerAfterPlay", AppPreferences.KEY_EXIT_AFTER_PLAY)
+        assertEquals("keepScreenOnInPlayer", AppPreferences.KEY_KEEP_SCREEN_ON_IN_PLAYER)
         assertEquals("showSeekButtons", AppPreferences.KEY_SHOW_SEEK_BUTTONS)
         assertEquals("videoCodec", AppPreferences.KEY_VIDEO_CODEC)
         assertEquals("defaultSubtitle", AppPreferences.KEY_DEFAULT_SUBTITLE)

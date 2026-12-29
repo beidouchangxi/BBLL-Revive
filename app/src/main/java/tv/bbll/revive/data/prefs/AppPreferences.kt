@@ -74,6 +74,11 @@ class AppPreferences(private val context: Context) {
         get() = PrefUtil.getBoolean(context, KEY_EXIT_AFTER_PLAY, false)
         set(value) = PrefUtil.putBoolean(context, KEY_EXIT_AFTER_PLAY, value)
 
+    /** 播放视频时保持屏幕常亮，防止电视/盒子在播放中自动进入系统屏保或息屏（默认开启）。 */
+    var keepScreenOnInPlayer: Boolean
+        get() = PrefUtil.getBoolean(context, KEY_KEEP_SCREEN_ON_IN_PLAYER, true)
+        set(value) = PrefUtil.putBoolean(context, KEY_KEEP_SCREEN_ON_IN_PLAYER, value)
+
     var showSeekButtons: Boolean
         get() = PrefUtil.getBoolean(context, KEY_SHOW_SEEK_BUTTONS, false)
         set(value) = PrefUtil.putBoolean(context, KEY_SHOW_SEEK_BUTTONS, value)
@@ -249,6 +254,7 @@ class AppPreferences(private val context: Context) {
         const val CONTINUATION_PLAYLIST_NEXT = 2
         const val CONTINUATION_EPISODE_AND_PV = 3
         const val KEY_EXIT_AFTER_PLAY = "exitPlayerAfterPlay"
+        const val KEY_KEEP_SCREEN_ON_IN_PLAYER = "keepScreenOnInPlayer"
         const val KEY_SHOW_SEEK_BUTTONS = "showSeekButtons"
         const val KEY_VIDEO_CODEC = "videoCodec"
         const val KEY_DEFAULT_SUBTITLE = "defaultSubtitle"

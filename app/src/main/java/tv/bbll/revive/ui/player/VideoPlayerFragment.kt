@@ -7,12 +7,14 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -301,13 +303,17 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun initPlayer() {
-        val player = ExoPlayer.Builder(requireContext()).build()
+        val player = ExoPlayer.Builder(requireContext()).setWakeMode(C.WAKE_MODE_LOCAL).build()
         player.repeatMode = if (repeatMode == 1) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         exoPlayer = player
         playerView.player = player
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 playerView.showError("播放失败: ${error.errorCodeName}")
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                refreshKeepScreenOn()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -324,6 +330,7 @@ class VideoPlayerFragment : Fragment() {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                refreshKeepScreenOn()
                 refreshCastStateSnapshot()
                 if (playbackState == Player.STATE_ENDED && !isLive) {
                     heartbeatReporter.reportProgress(player.duration / 1000L, force = true)
@@ -1084,7 +1091,45 @@ class VideoPlayerFragment : Fragment() {
         handler.postDelayed(commitSeekRunnable, 420L)
     }
 
+    private fun applyKeepScreenOnFlag(keepOn: Boolean) {
+        val window = activity?.window
+        if (keepOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        if (::playerView.isInitialized) {
+            playerView.keepScreenOn = keepOn
+        }
+    }
+
+    /**
+     * Keep the TV screen awake while video is actively being played (including buffering / seeking).
+     * Releases the flag on pause, playback end, backgrounding or leaving the player so the system
+     * screensaver / screen timeout works normally again.
+     */
+    private fun refreshKeepScreenOn() {
+        val player = exoPlayer
+        val keepOn = appPrefs.keepScreenOnInPlayer &&
+            isResumed &&
+            player != null &&
+            player.playWhenReady &&
+            player.playbackState != Player.STATE_ENDED
+        applyKeepScreenOnFlag(keepOn)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshKeepScreenOn()
+    }
+
+    override fun onPause() {
+        applyKeepScreenOnFlag(false)
+        super.onPause()
+    }
+
     override fun onDestroyView() {
+        applyKeepScreenOnFlag(false)
         super.onDestroyView()
         castStateController.markStopped()
         handler.removeCallbacksAndMessages(null)
