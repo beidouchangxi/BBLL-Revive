@@ -74,6 +74,8 @@ class PlayerMetadataController(
         if (isLive || viewInfo == null) {
             metadataGeneration++
             ctrl.viewStatsRow.visibility = View.GONE
+            ctrl.textOrigFilename.visibility = View.GONE
+            ctrl.textOrigFilename.setOnClickListener(null)
             ctrl.scrollVideoTags.visibility = View.GONE
             ctrl.viewVideoTags.removeAllViews()
             ctrl.textVideoDesc.visibility = View.GONE
@@ -277,8 +279,27 @@ class PlayerMetadataController(
             ?.takeIf { it != currentTitle.trim() && it != viewInfo.title.orEmpty().trim() }
         if (!origFileName.isNullOrEmpty()) {
             ctrl.textOrigFilename.text = "|   原始名: $origFileName"
+            val origNormalBg = ColorDrawable(Color.TRANSPARENT)
+            val origFocusBg = GradientDrawable().apply {
+                setColor(focusColor)
+                cornerRadius = 10f * dp
+            }
+            ThemePalette.bindFocusBackground(ctrl.textOrigFilename, origNormalBg, origFocusBg) { hasFocus ->
+                if (hasFocus) ctrl.resetAutoHide()
+            }
+            ctrl.textOrigFilename.setOnClickListener {
+                ctrl.resetAutoHide(60_000L)
+                TvDialogs.showScrollableText(
+                    context = ctx,
+                    title = "原始文件名",
+                    body = origFileName,
+                    hintText = "遥控器上下键滚动 · 确认/返回键关闭"
+                )
+            }
             ctrl.textOrigFilename.visibility = View.VISIBLE
         } else {
+            ctrl.textOrigFilename.setOnClickListener(null)
+            ctrl.textOrigFilename.onFocusChangeListener = null
             ctrl.textOrigFilename.visibility = View.GONE
         }
         ctrl.viewStatsRow.visibility = View.VISIBLE

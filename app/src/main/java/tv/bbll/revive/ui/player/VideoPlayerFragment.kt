@@ -7,12 +7,14 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -37,6 +39,7 @@ import tv.bbll.revive.ui.dialog.VideoActionDialog
 import tv.bbll.revive.ui.view.exoplayer.MyPlayerView
 import tv.bbll.revive.util.AppLog
 import tv.bbll.revive.util.FormatUtils
+import tv.bbll.revive.util.ThemePalette
 import tv.bbll.revive.util.VideoStaffHelper
 
 @OptIn(UnstableApi::class)
@@ -56,6 +59,7 @@ class VideoPlayerFragment : Fragment() {
     private val castStateController = PlayerCastStateController()
 
     private var exoPlayer: ExoPlayer? = null
+    private var debugOverlayController: PlayerDebugOverlayController? = null
     private var danmakuController: PlayerDanmakuController? = null
     private var settingsMenuController: PlayerSettingsMenuController? = null
     private var highEnergyBarController: HighEnergyBarController? = null
@@ -176,7 +180,13 @@ class VideoPlayerFragment : Fragment() {
             }
         )
 
-        debugContainer.visibility = if (appPrefs.showDebug) View.VISIBLE else View.GONE
+        debugOverlayController = PlayerDebugOverlayController(
+            container = debugContainer,
+            textView = debugText,
+            handler = handler
+        ).apply {
+            setVisible(appPrefs.showDebug)
+        }
         bottomProgressBar.max = 10000
         bottomProgressBar.visibility = if (appPrefs.showBottomProgressBar) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.text_clock)?.visibility =
@@ -251,7 +261,7 @@ class VideoPlayerFragment : Fragment() {
             onSelectVideo = { item ->
                 (activity as? MainActivity)?.let { act ->
                     parentFragmentManager.popBackStack()
-                    act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName, bypassDetail = true)
+                    act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
                 }
             },
             onDismissToControls = { playerView.controller.show() }
@@ -265,7 +275,9 @@ class VideoPlayerFragment : Fragment() {
             commentsControllerProvider = { commentsController },
             skipClipControllerProvider = { skipClipController },
             onTogglePlayPause = {
-                exoPlayer?.let { p -> if (p.isPlaying) p.pause() else p.play() }
+                debugOverlayController?.release()
+        debugOverlayController = null
+        exoPlayer?.let { p -> if (p.isPlaying) p.pause() else p.play() }
             },
             onOpenSettingsMenu = {
                 if (isLive) settingsMenuController?.openLiveQualityMenu() else settingsMenuController?.openMainMenu()
@@ -301,16 +313,21 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun initPlayer() {
-        val player = ExoPlayer.Builder(requireContext()).build()
+        val player = ExoPlayer.Builder(requireContext())
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
         player.repeatMode = if (repeatMode == 1) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         exoPlayer = player
         playerView.player = player
+        debugOverlayController?.attachPlayer(player)
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                updateKeepScreenOn()
                 playerView.showError("播放失败: ${error.errorCodeName}")
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                updateKeepScreenOn()
                 if (isPlaying) {
                     danmakuController?.syncPlaybackState(seekToPlayer = true)
                     heartbeatReporter.reportInitialIfNeeded(currentCid, player.currentPosition / 1000L)
@@ -323,7 +340,12 @@ class VideoPlayerFragment : Fragment() {
                 refreshCastStateSnapshot()
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                updateKeepScreenOn()
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                updateKeepScreenOn()
                 refreshCastStateSnapshot()
                 if (playbackState == Player.STATE_ENDED && !isLive) {
                     heartbeatReporter.reportProgress(player.duration / 1000L, force = true)
@@ -336,8 +358,32 @@ class VideoPlayerFragment : Fragment() {
                 }
             }
         })
+        updateKeepScreenOn()
         handler.post(bottomBarTicker)
         handler.postDelayed(heartbeatTicker, 15_000L)
+    }
+
+    private fun updateKeepScreenOn() {
+        val player = exoPlayer
+        val keepOn = player != null && shouldKeepScreenOn(
+            isPlaying = player.isPlaying,
+            playWhenReady = player.playWhenReady,
+            playbackState = player.playbackState
+        )
+        applyKeepScreenOn(keepOn)
+    }
+
+    private fun applyKeepScreenOn(keepOn: Boolean) {
+        if (::playerView.isInitialized) {
+            playerView.keepScreenOn = keepOn
+            playerView.surfaceView.keepScreenOn = keepOn
+        }
+        val window = activity?.window ?: return
+        if (keepOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     private fun initDanmaku() {
@@ -405,7 +451,7 @@ class VideoPlayerFragment : Fragment() {
                     reloadCurrentStreamPreservingPosition()
                 }
                 override fun onPlaySettingsChanged() {
-                    debugContainer.visibility = if (appPrefs.showDebug) View.VISIBLE else View.GONE
+                    debugOverlayController?.setVisible(appPrefs.showDebug)
                     view?.findViewById<View>(R.id.text_clock)?.visibility =
                         if (appPrefs.showClockInPlayer) View.VISIBLE else View.GONE
                     bottomProgressBar.visibility =
@@ -478,6 +524,25 @@ class VideoPlayerFragment : Fragment() {
 
     private fun initControls() {
         val ctrl = playerView.controller
+        val ctx = requireContext()
+        val dp = ctx.resources.displayMetrics.density
+        val titleNormalBg = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+        val titleFocusBg = ThemePalette.roundedDrawable(ThemePalette.focusHighlightColor(ctx), 8f * dp)
+        ThemePalette.bindFocusBackground(ctrl.textTitle, titleNormalBg, titleFocusBg) { hasFocus ->
+            if (hasFocus) ctrl.resetAutoHide()
+        }
+        ctrl.textTitle.setOnClickListener {
+            val fullTitle = ctrl.textTitle.text?.toString().orEmpty().trim()
+            if (fullTitle.isEmpty()) return@setOnClickListener
+            ctrl.resetAutoHide(60_000L)
+            TvDialogs.showScrollableText(
+                context = ctx,
+                title = "视频标题",
+                body = fullTitle,
+                hintText = "遥控器上下键滚动 · 确认/返回键关闭"
+            )
+        }
+        ctrl.updateTopMetadataFocusChain()
         ctrl.onVisibilityChange = { visible ->
             highEnergyBarController?.setControllerVisible(visible && !isLive)
             if (!isLive && appPrefs.showBottomProgressBar) {
@@ -628,7 +693,7 @@ class VideoPlayerFragment : Fragment() {
                 switchedVideo = true
                 (activity as? MainActivity)?.let { act ->
                     parentFragmentManager.popBackStack()
-                    act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName, bypassDetail = true)
+                    act.openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
                 }
             }
         )
@@ -795,6 +860,7 @@ class VideoPlayerFragment : Fragment() {
             },
             onError = { msg ->
                 if (cid != currentCid) return@loadVodPlayInfo
+                debugOverlayController?.reportExternalError(msg)
                 playerView.showError(msg)
             }
         )
@@ -850,7 +916,10 @@ class VideoPlayerFragment : Fragment() {
                     )
                 }
             },
-            onError = { msg -> playerView.showError(msg) }
+            onError = { msg ->
+                debugOverlayController?.reportExternalError(msg)
+                playerView.showError(msg)
+            }
         )
     }
 
@@ -918,11 +987,22 @@ class VideoPlayerFragment : Fragment() {
             preferredAudioQuality = appPrefs.defaultAudioQuality
         )
         if (built == null) {
+            debugOverlayController?.reportExternalError("未找到可用的视频流")
             playerView.showError("未找到可用的视频流")
             return
         }
         player.setMediaSource(built.mediaSource)
-        debugText.text = built.debugSummary
+        debugOverlayController?.setSourceMeta(
+            PlayerDebugOverlayController.StreamSourceMeta(
+                streamType = built.streamType,
+                qualityId = built.qualityId,
+                videoHost = built.videoHost,
+                audioHost = built.audioHost,
+                videoBandwidthBps = built.videoBandwidthBps,
+                audioBandwidthBps = built.audioBandwidthBps,
+                isLive = false
+            )
+        )
 
         playerView.hideError()
         player.setPlaybackParameters(PlaybackParameters(selectedSpeed))
@@ -1002,8 +1082,7 @@ class VideoPlayerFragment : Fragment() {
                 aid = action.aid,
                 cid = action.cid,
                 title = action.title,
-                upName = action.upName,
-                bypassDetail = true
+                upName = action.upName
             )
             true
         }
@@ -1054,12 +1133,23 @@ class VideoPlayerFragment : Fragment() {
             liveQuality = liveQuality,
             onDurl = { durl ->
                 val source = PlayerMediaSourceBuilder.buildLiveSource(durl, networkManager.currentUA)
+                debugOverlayController?.setSourceMeta(
+                    PlayerDebugOverlayController.StreamSourceMeta(
+                        streamType = "LIVE",
+                        qualityId = liveQuality,
+                        videoHost = PlayerDebugOverlayController.extractHost(durl),
+                        isLive = true
+                    )
+                )
                 exoPlayer?.setMediaSource(source)
                 exoPlayer?.prepare()
                 exoPlayer?.playWhenReady = true
                 danmakuController?.connectLiveDanmaku(roomId)
             },
-            onError = { msg -> playerView.showError(msg) }
+            onError = { msg ->
+                debugOverlayController?.reportExternalError(msg)
+                playerView.showError(msg)
+            }
         )
     }
 
@@ -1084,10 +1174,23 @@ class VideoPlayerFragment : Fragment() {
         handler.postDelayed(commitSeekRunnable, 420L)
     }
 
+    override fun onResume() {
+        super.onResume()
+        updateKeepScreenOn()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        applyKeepScreenOn(false)
+    }
+
     override fun onDestroyView() {
+        applyKeepScreenOn(false)
         super.onDestroyView()
         castStateController.markStopped()
         handler.removeCallbacksAndMessages(null)
+        debugOverlayController?.release()
+        debugOverlayController = null
         exoPlayer?.let {
             if (!isLive && it.currentPosition >= 1000L) {
                 heartbeatReporter.reportProgress(it.currentPosition / 1000L, force = true)
@@ -1113,6 +1216,18 @@ class VideoPlayerFragment : Fragment() {
     }
 
     companion object {
+        internal fun shouldKeepScreenOn(
+            isPlaying: Boolean,
+            playWhenReady: Boolean,
+            playbackState: Int
+        ): Boolean {
+            if (isPlaying) return true
+            return playWhenReady && (
+                playbackState == Player.STATE_BUFFERING ||
+                    playbackState == Player.STATE_READY
+                )
+        }
+
         private const val ARG_BVID = "bvid"
         private const val ARG_AID = "aid"
         private const val ARG_CID = "cid"

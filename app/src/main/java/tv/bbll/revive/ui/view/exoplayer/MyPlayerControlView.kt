@@ -191,6 +191,9 @@ class MyPlayerControlView @JvmOverloads constructor(
 
     fun updateTopMetadataFocusChain() {
         val rows = mutableListOf<List<View>>()
+        if (textTitle.visibility == View.VISIBLE && textTitle.isFocusable && !textTitle.text.isNullOrBlank()) {
+            rows.add(listOf(textTitle))
+        }
         if (scrollVideoStaff.visibility == View.VISIBLE) {
             val staffViews = (0 until viewVideoStaff.childCount)
                 .map { viewVideoStaff.getChildAt(it) }
@@ -201,7 +204,7 @@ class MyPlayerControlView @JvmOverloads constructor(
             rows.add(listOf(textUpName))
         }
         if (viewStatsRow.visibility == View.VISIBLE) {
-            val stats = listOf(buttonStatLike, buttonStatCoin, buttonStatFavorite, buttonStatShare)
+            val stats = listOf(buttonStatLike, buttonStatCoin, buttonStatFavorite, buttonStatShare, textOrigFilename)
                 .filter { it.visibility == View.VISIBLE && it.isFocusable }
             if (stats.isNotEmpty()) rows.add(stats)
         }
@@ -297,6 +300,9 @@ class MyPlayerControlView @JvmOverloads constructor(
         }
         if (scrollVideoStaff.visibility == View.VISIBLE && viewVideoStaff.childCount > 0) {
             return viewVideoStaff.getChildAt(0)
+        }
+        if (textTitle.visibility == View.VISIBLE && textTitle.isFocusable && !textTitle.text.isNullOrBlank()) {
+            return textTitle
         }
         return null
     }

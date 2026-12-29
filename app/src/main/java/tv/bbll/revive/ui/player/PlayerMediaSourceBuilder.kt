@@ -19,7 +19,13 @@ object PlayerMediaSourceBuilder {
 
     data class BuiltSource(
         val mediaSource: MediaSource,
-        val debugSummary: String
+        val debugSummary: String,
+        val streamType: String = "",
+        val qualityId: Int = 0,
+        val videoHost: String = "",
+        val audioHost: String = "",
+        val videoBandwidthBps: Long = 0L,
+        val audioBandwidthBps: Long = 0L
     )
 
     fun buildVodSource(
@@ -50,8 +56,8 @@ object PlayerMediaSourceBuilder {
             val videoSource = ProgressiveMediaSource.Factory(httpFactory)
                 .createMediaSource(MediaItem.fromUri(Uri.parse(videoUrl)))
 
-            val source: MediaSource = if (audioStream != null) {
-                val audioUrl = audioStream.playableURLs().firstOrNull() ?: audioStream.base_url
+            val audioUrl = audioStream?.let { it.playableURLs().firstOrNull() ?: it.base_url }
+            val source: MediaSource = if (audioStream != null && !audioUrl.isNullOrBlank()) {
                 val audioSource = ProgressiveMediaSource.Factory(httpFactory)
                     .createMediaSource(MediaItem.fromUri(Uri.parse(audioUrl)))
                 MergingMediaSource(videoSource, audioSource)
@@ -59,14 +65,29 @@ object PlayerMediaSourceBuilder {
                 videoSource
             }
             val debug = "DASH ${videoStream.width}x${videoStream.height} ${videoStream.codecs} / audio=${audioStream?.id ?: 0}"
-            return BuiltSource(source, debug)
+            return BuiltSource(
+                mediaSource = source,
+                debugSummary = debug,
+                streamType = "DASH",
+                qualityId = videoStream.id,
+                videoHost = PlayerDebugOverlayController.extractHost(videoUrl),
+                audioHost = PlayerDebugOverlayController.extractHost(audioUrl),
+                videoBandwidthBps = videoStream.bandwidth.toLong().coerceAtLeast(0L),
+                audioBandwidthBps = audioStream?.bandwidth?.toLong()?.coerceAtLeast(0L) ?: 0L
+            )
         }
 
         if (!info.durl.isNullOrEmpty()) {
             val url = info.durl.first().url
             val source = ProgressiveMediaSource.Factory(httpFactory)
                 .createMediaSource(MediaItem.fromUri(Uri.parse(url)))
-            return BuiltSource(source, "DURL qn=${info.quality}")
+            return BuiltSource(
+                mediaSource = source,
+                debugSummary = "DURL qn=${info.quality}",
+                streamType = "DURL",
+                qualityId = info.quality,
+                videoHost = PlayerDebugOverlayController.extractHost(url)
+            )
         }
         return null
     }
