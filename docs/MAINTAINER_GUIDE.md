@@ -19,7 +19,6 @@
 | Shared TV dialogs, image viewer, comments session/adapter, card mappers, grid focus & UI helpers | `ui/dialog/TvDialogs.kt`, `ui/dialog/TvImageViewer.kt`, `ui/comments/CommentsSessionController.kt`, `ui/dialog/DynamicCommentsDialog.kt`, `ui/adapter/CommentListAdapter.kt`, `ui/adapter/MediaCardMapper.kt`, `ui/adapter/SearchPillAdapter.kt`, `ui/view/GridFocusRecyclerView.kt`, `util/FormatUtils.kt`, `util/ImageUrlUtils.kt`, `util/UiMetricsExt.kt` |
 | Settings sidebar & typed per-section preference builders | `ui/fragment/SettingsFragment.kt`, `ui/fragment/SettingsSectionBuilder.kt`, `res/layout/fragment_settings.xml` |
 | Series lanes, all-series browser, dynamic year filter catalog & PGC launcher | `ui/fragment/SeriesLaneFragment.kt`, `ui/fragment/SeriesLaneAdapters.kt`, `ui/fragment/AllSeriesFragment.kt`, `ui/fragment/SeriesFilterCatalog.kt`, `ui/fragment/PgcEpisodeLauncher.kt` |
-| Optional video detail screen (`showVideoDetail`, shares dual-pane tree episode picker) | `ui/fragment/VideoDetailFragment.kt` |
 | In-app GitHub Release updater (API + HTML fallback) | `update/AppUpdater.kt` |
 | Hardware codec / HDR / audio / RAM / storage detector | `util/DeviceCapabilityDetector.kt` |
 | Theme palette (focus highlight, active accent, spinner tint, page bg, placeholders, surface tokens) | `util/ThemePalette.kt`, `res/values/styles.xml` |

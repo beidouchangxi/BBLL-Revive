@@ -32,7 +32,6 @@ import tv.bbll.revive.ui.fragment.MeFragment
 import tv.bbll.revive.ui.fragment.SearchFragment
 import tv.bbll.revive.ui.fragment.SettingsFragment
 import tv.bbll.revive.ui.fragment.SignInFragment
-import tv.bbll.revive.ui.fragment.VideoDetailFragment
 import tv.bbll.revive.ui.player.VideoPlayerFragment
 import tv.bbll.revive.ui.view.TabBarView
 import tv.bbll.revive.update.AppUpdater
@@ -128,8 +127,7 @@ class MainActivity : AppCompatActivity() {
                     cid = cid,
                     title = title,
                     upName = "",
-                    resumeSec = resumeSec,
-                    bypassDetail = true
+                    resumeSec = resumeSec
                 )
             }
         )
@@ -480,7 +478,7 @@ class MainActivity : AppCompatActivity() {
                 if (item.isLive) {
                     openLivePlayer(item.roomId, item.title, item.upName, item.bvid)
                 } else {
-                    openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName, bypassDetail = true)
+                    openVideoPlayer(item.bvid, item.aid, item.cid, item.title, item.upName)
                 }
             },
             onOpenFollowing = if (isSelfProfile) {
@@ -527,35 +525,14 @@ class MainActivity : AppCompatActivity() {
         cid: Long = 0L,
         title: String = "",
         upName: String = "",
-        resumeSec: Long = 0L,
-        bypassDetail: Boolean = false
-    ) {
-        saveFocusBeforeOverlay()
-        if (!bypassDetail && appPrefs.showVideoDetail && (bvid.isNotEmpty() || aid > 0L)) {
-            openVideoDetail(bvid, aid, cid, title, upName, resumeSec)
-            return
-        }
-        val player = VideoPlayerFragment.forVideo(bvid, aid, cid, title, upName, resumeSec)
-        AppLog.i("Nav", "openPlayer mode=VOD bypassDetail=$bypassDetail")
-        supportFragmentManager.beginTransaction()
-            .add(android.R.id.content, player, TAG_PLAYER)
-            .addToBackStack(TAG_PLAYER)
-            .commit()
-    }
-
-    fun openVideoDetail(
-        bvid: String,
-        aid: Long = 0L,
-        cid: Long = 0L,
-        title: String = "",
-        upName: String = "",
         resumeSec: Long = 0L
     ) {
         saveFocusBeforeOverlay()
-        val detail = VideoDetailFragment.newInstance(bvid, aid, cid, title, upName, resumeSec)
+        val player = VideoPlayerFragment.forVideo(bvid, aid, cid, title, upName, resumeSec)
+        AppLog.i("Nav", "openPlayer mode=VOD")
         supportFragmentManager.beginTransaction()
-            .add(android.R.id.content, detail, TAG_VIDEO_DETAIL)
-            .addToBackStack(TAG_VIDEO_DETAIL)
+            .add(android.R.id.content, player, TAG_PLAYER)
+            .addToBackStack(TAG_PLAYER)
             .commit()
     }
 
@@ -623,7 +600,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG_PLAYER = "video_player"
-        private const val TAG_VIDEO_DETAIL = "video_detail"
         private const val TAG_ALL_SERIES = "all_series"
     }
 }

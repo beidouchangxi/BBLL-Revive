@@ -189,19 +189,9 @@ internal class SettingsSectionBuilder(
                 appPrefs.showDebug = it
             }
         },
-        SettingsFragment.SettingRow("显示视频详情页", onOff(appPrefs.showVideoDetail)) { pos ->
-            host.showBooleanOptionDialog("显示视频详情页", appPrefs.showVideoDetail, pos) {
-                appPrefs.showVideoDetail = it
-            }
-        },
         SettingsFragment.SettingRow("显示底部常驻进度条", onOff(appPrefs.showBottomProgressBar)) { pos ->
             host.showBooleanOptionDialog("显示底部常驻进度条", appPrefs.showBottomProgressBar, pos) {
                 appPrefs.showBottomProgressBar = it
-            }
-        },
-        SettingsFragment.SettingRow("简化操作按键", onOff(appPrefs.simpleKeyPress)) { pos ->
-            host.showBooleanOptionDialog("简化操作按键", appPrefs.simpleKeyPress, pos) {
-                appPrefs.simpleKeyPress = it
             }
         },
         SettingsFragment.SettingRow("默认投币数", appPrefs.defaultCoinCount.toString()) { pos ->

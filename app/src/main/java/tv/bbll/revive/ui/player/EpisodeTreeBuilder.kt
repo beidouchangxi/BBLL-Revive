@@ -11,7 +11,7 @@ import tv.bbll.revive.ui.dialog.EpisodePickerDialog
 /**
  * Pure, UI-free builder that converts a [VideoModel] (pages + optional ugc_season) into either
  * a dual-pane tree model (for collections containing multi-page videos) or a flat episode list.
- * Shared by both [VideoPlayerFragment] and [tv.bbll.revive.ui.fragment.VideoDetailFragment].
+ * Used by [VideoPlayerFragment].
  */
 object EpisodeTreeBuilder {
 

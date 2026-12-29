@@ -317,9 +317,7 @@ class PlayerSettingsMenuController(
         val defaultSub = appPrefs.defaultSubtitle
         val subFontSize = appPrefs.subtitleFontSize
         val showDebug = appPrefs.showDebug
-        val showVideoDetail = appPrefs.showVideoDetail
         val showBottomProgress = appPrefs.showBottomProgressBar
-        val simpleKey = appPrefs.simpleKeyPress
         val coinCount = appPrefs.defaultCoinCount
         val showPrevNext = appPrefs.showPrevNextButtons
         val showDmBtn = appPrefs.showDmSwitchButton
@@ -428,18 +426,10 @@ class PlayerSettingsMenuController(
                 callbacks.onPlaySettingsChanged()
                 showPlaySettingsSubMenu(push = false, focusIndex = 9)
             },
-            MyPlayerSettingView.Option("显示视频详情页", toggleState = showVideoDetail) {
-                appPrefs.showVideoDetail = !showVideoDetail
-                showPlaySettingsSubMenu(push = false, focusIndex = 10)
-            },
             MyPlayerSettingView.Option("显示底部常驻进度条", toggleState = showBottomProgress) {
                 appPrefs.showBottomProgressBar = !showBottomProgress
                 callbacks.onPlaySettingsChanged()
-                showPlaySettingsSubMenu(push = false, focusIndex = 11)
-            },
-            MyPlayerSettingView.Option("简化操作按键", toggleState = simpleKey) {
-                appPrefs.simpleKeyPress = !simpleKey
-                showPlaySettingsSubMenu(push = false, focusIndex = 12)
+                showPlaySettingsSubMenu(push = false, focusIndex = 10)
             },
             MyPlayerSettingView.Option("默认投币数", coinCount.toString(), hasSubmenu = true) {
                 val opts = listOf(1, 2)
@@ -454,12 +444,12 @@ class PlayerSettingsMenuController(
             MyPlayerSettingView.Option("显示上下集切换按钮", toggleState = showPrevNext) {
                 appPrefs.showPrevNextButtons = !showPrevNext
                 callbacks.onPlaySettingsChanged()
-                showPlaySettingsSubMenu(push = false, focusIndex = 14)
+                showPlaySettingsSubMenu(push = false, focusIndex = 12)
             },
             MyPlayerSettingView.Option("显示弹幕开关按钮", toggleState = showDmBtn) {
                 appPrefs.showDmSwitchButton = !showDmBtn
                 callbacks.onPlaySettingsChanged()
-                showPlaySettingsSubMenu(push = false, focusIndex = 15)
+                showPlaySettingsSubMenu(push = false, focusIndex = 13)
             },
             MyPlayerSettingView.Option("快进快退时间间隔", "${seekInterval}s", hasSubmenu = true) {
                 val opts = listOf(5, 10, 15, 30)
@@ -474,16 +464,16 @@ class PlayerSettingsMenuController(
             MyPlayerSettingView.Option("高能进度条", toggleState = highEnergy) {
                 appPrefs.showHighEnergyProgress = !highEnergy
                 callbacks.onPlaySettingsChanged()
-                showPlaySettingsSubMenu(push = false, focusIndex = 17)
+                showPlaySettingsSubMenu(push = false, focusIndex = 15)
             },
             MyPlayerSettingView.Option("跳过片头片尾", toggleState = skipIntro) {
                 appPrefs.skipIntroOutro = !skipIntro
-                showPlaySettingsSubMenu(push = false, focusIndex = 18)
+                showPlaySettingsSubMenu(push = false, focusIndex = 16)
             },
             MyPlayerSettingView.Option("播放时显示时间", toggleState = showClock) {
                 appPrefs.showClockInPlayer = !showClock
                 callbacks.onPlaySettingsChanged()
-                showPlaySettingsSubMenu(push = false, focusIndex = 19)
+                showPlaySettingsSubMenu(push = false, focusIndex = 17)
             }
         )
     }

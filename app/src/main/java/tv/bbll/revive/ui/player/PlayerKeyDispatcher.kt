@@ -69,7 +69,7 @@ class PlayerKeyDispatcher(
                 if (!ctrl.isControllerVisible()) {
                     ctrl.show(preferTopMetadata = false)
                     true
-                } else if (!isLive && !appPrefs.simpleKeyPress) {
+                } else if (!isLive) {
                     val focused = currentFocusProvider()
                     if (focused != null && ctrl.isBottomControlButton(focused)) {
                         ctrl.hide()

@@ -94,17 +94,9 @@ class AppPreferences(private val context: Context) {
         get() = PrefUtil.getBoolean(context, KEY_SHOW_DEBUG, false)
         set(value) = PrefUtil.putBoolean(context, KEY_SHOW_DEBUG, value)
 
-    var showVideoDetail: Boolean
-        get() = PrefUtil.getBoolean(context, KEY_SHOW_VIDEO_DETAIL, false)
-        set(value) = PrefUtil.putBoolean(context, KEY_SHOW_VIDEO_DETAIL, value)
-
     var showBottomProgressBar: Boolean
         get() = PrefUtil.getBoolean(context, KEY_SHOW_BOTTOM_PROGRESS, true)
         set(value) = PrefUtil.putBoolean(context, KEY_SHOW_BOTTOM_PROGRESS, value)
-
-    var simpleKeyPress: Boolean
-        get() = PrefUtil.getBoolean(context, KEY_SIMPLE_KEY_PRESS, false)
-        set(value) = PrefUtil.putBoolean(context, KEY_SIMPLE_KEY_PRESS, value)
 
     var defaultCoinCount: Int
         get() = PrefUtil.getInt(context, KEY_DEFAULT_COIN_COUNT, 2)
@@ -254,9 +246,7 @@ class AppPreferences(private val context: Context) {
         const val KEY_DEFAULT_SUBTITLE = "defaultSubtitle"
         const val KEY_SUBTITLE_FONT_SIZE = "subtitleFontSize"
         const val KEY_SHOW_DEBUG = "showDebug"
-        const val KEY_SHOW_VIDEO_DETAIL = "showVideoDetail"
         const val KEY_SHOW_BOTTOM_PROGRESS = "showBottomProgressBar"
-        const val KEY_SIMPLE_KEY_PRESS = "simpleKeyPress"
         const val KEY_DEFAULT_COIN_COUNT = "defaultCoinCount"
         const val KEY_SHOW_PREV_NEXT = "showPrevNextButtons"
         const val KEY_SHOW_DM_SWITCH_BTN = "showDmSwitchButton"
