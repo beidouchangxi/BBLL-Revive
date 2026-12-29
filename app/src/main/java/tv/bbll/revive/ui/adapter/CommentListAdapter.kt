@@ -368,17 +368,7 @@ class CommentListAdapter(
             holder.subBox.visibility = View.GONE
         }
 
-        val likePrefix = if (entry.isLiked) "👍 ${entry.likes} (已赞)" else "👍 ${entry.likes}"
-        val longHint = if (entry.isLiked) "长按取消赞" else "长按点赞"
-        holder.footer.text = when {
-            !isThreadMode && entry.subReplyCount > 0 && entry.pictures.isNotEmpty() ->
-                "$likePrefix   ·   确定: 楼中楼  ·  右键: 选图  ·  $longHint"
-            !isThreadMode && entry.subReplyCount > 0 ->
-                "$likePrefix   ·   确定: 楼中楼  ·  $longHint"
-            entry.pictures.isNotEmpty() ->
-                "$likePrefix   ·   右键选图 / 确定大图  ·  $longHint"
-            else -> "$likePrefix   ·   $longHint"
-        }
+        holder.footer.text = formatFooterText(entry, isThreadMode)
         holder.footer.setTextColor(if (entry.isLiked) accentColor else Color.parseColor("#AAFFFFFF"))
 
         ThemePalette.bindFocusBackground(holder.card, holder.normalBg, holder.focusedBg)
@@ -414,6 +404,22 @@ class CommentListAdapter(
         private const val OP_BADGE_BG_COLOR = 0xFFE5A93C.toInt()
         private const val OP_BADGE_TEXT_COLOR = 0xFF1A1D24.toInt()
         private const val ROOT_BADGE_BG_COLOR = 0xCC2196F3.toInt()
+
+        internal fun formatFooterText(entry: CommentEntry, isThreadMode: Boolean): String {
+            val likePrefix = if (entry.isLiked) "👍 ${entry.likes} (已赞)" else "👍 ${entry.likes}"
+            val locationPart = entry.location.trim().takeIf { it.isNotEmpty() }?.let { "   ·   $it" }.orEmpty()
+            val metaPrefix = "$likePrefix$locationPart"
+            val longHint = if (entry.isLiked) "长按取消赞" else "长按点赞"
+            return when {
+                !isThreadMode && entry.subReplyCount > 0 && entry.pictures.isNotEmpty() ->
+                    "$metaPrefix   ·   确定: 楼中楼  ·  右键: 选图  ·  $longHint"
+                !isThreadMode && entry.subReplyCount > 0 ->
+                    "$metaPrefix   ·   确定: 楼中楼  ·  $longHint"
+                entry.pictures.isNotEmpty() ->
+                    "$metaPrefix   ·   右键选图 / 确定大图  ·  $longHint"
+                else -> "$metaPrefix   ·   $longHint"
+            }
+        }
 
         internal fun resolveThreadRole(
             isThreadMode: Boolean,

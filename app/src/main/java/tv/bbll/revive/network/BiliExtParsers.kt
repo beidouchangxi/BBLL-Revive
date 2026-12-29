@@ -132,7 +132,19 @@ internal object BiliExtParsers {
             val parsed = mutableListOf<BiliExtApi.CommentEntry>()
             if (page == 1) {
                 val rootIsUpper = rootComment.isUpper || (upperMid > 0L && rootComment.mid == upperMid)
-                parsed.add(rootComment.copy(subReplies = emptyList(), subReplyCount = 0, isUpper = rootIsUpper))
+                val rootLocation = rootComment.location.ifBlank {
+                    normalizeReplyLocation(
+                        data?.optObj("root")?.optObj("reply_control")?.optStr("location").orEmpty()
+                    )
+                }
+                parsed.add(
+                    rootComment.copy(
+                        subReplies = emptyList(),
+                        subReplyCount = 0,
+                        isUpper = rootIsUpper,
+                        location = rootLocation
+                    )
+                )
             }
             if (replies != null) {
                 for (el in replies) {
@@ -218,6 +230,7 @@ internal object BiliExtParsers {
         val mid = r.optLong("mid", 0L).takeIf { it > 0L }
             ?: member?.optStr("mid").orEmpty().toLongOrNull()
             ?: 0L
+        val location = normalizeReplyLocation(r.optObj("reply_control")?.optStr("location").orEmpty())
         return BiliExtApi.CommentEntry(
             rpid = r.optLong("rpid", 0L),
             author = member?.optStr("uname", "匿名用户").orEmpty().ifEmpty { "匿名用户" },
@@ -232,8 +245,18 @@ internal object BiliExtParsers {
             subReplies = subs,
             subReplyCount = r.optInt("rcount", subs.size),
             mid = mid,
-            isUpper = upperMid > 0L && mid == upperMid
+            isUpper = upperMid > 0L && mid == upperMid,
+            location = location
         )
+    }
+
+    internal fun normalizeReplyLocation(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        return trimmed
+            .removePrefix("IP属地：")
+            .removePrefix("IP属地:")
+            .trim()
     }
 
     internal fun parseFollowersResponse(

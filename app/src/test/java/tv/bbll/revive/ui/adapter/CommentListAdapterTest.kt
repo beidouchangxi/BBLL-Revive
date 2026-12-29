@@ -65,4 +65,30 @@ class CommentListAdapterTest {
             CommentListAdapter.resolveThreadRole(true, root.rpid, root.mid, other)
         )
     }
+
+    @Test
+    fun formatFooterText_placesIpLocationRightAfterLikes() {
+        val withLoc = entry(rpid = 200L, mid = 1L).copy(
+            likes = 42,
+            isLiked = false,
+            subReplyCount = 3,
+            location = "广东"
+        )
+        assertEquals(
+            "👍 42   ·   广东   ·   确定: 楼中楼  ·  长按点赞",
+            CommentListAdapter.formatFooterText(withLoc, isThreadMode = false)
+        )
+
+        val likedInThread = withLoc.copy(isLiked = true, location = "北京")
+        assertEquals(
+            "👍 42 (已赞)   ·   北京   ·   长按取消赞",
+            CommentListAdapter.formatFooterText(likedInThread, isThreadMode = true)
+        )
+
+        val withoutLoc = withLoc.copy(subReplyCount = 0, location = "")
+        assertEquals(
+            "👍 42   ·   长按点赞",
+            CommentListAdapter.formatFooterText(withoutLoc, isThreadMode = false)
+        )
+    }
 }

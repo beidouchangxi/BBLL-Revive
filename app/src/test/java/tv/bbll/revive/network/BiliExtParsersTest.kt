@@ -24,6 +24,7 @@ class BiliExtParsersTest {
                     "action": 1,
                     "rcount": 5,
                     "member": { "mid": "88001", "uname": "UP主", "avatar": "http://i0.hdslb.com/a.jpg", "level_info": { "current_level": 6 } },
+                    "reply_control": { "location": "IP属地：广东" },
                     "content": {
                       "message": "置顶公告",
                       "pictures": [
@@ -44,6 +45,7 @@ class BiliExtParsersTest {
                     "action": 0,
                     "rcount": 0,
                     "member": { "mid": "88002", "uname": "观众", "avatar": "", "level_info": { "current_level": 4 } },
+                    "reply_control": { "location": "IP属地: 北京" },
                     "content": { "message": "好耶" }
                   }
                 ]
@@ -66,12 +68,23 @@ class BiliExtParsersTest {
         assertEquals(2, top.pictures.size)
         assertEquals(listOf("路人" to "前排"), top.subReplies)
         assertEquals(5, top.subReplyCount)
+        assertEquals("广东", top.location)
 
         val second = res.entries[1]
         assertFalse(second.isTop)
         assertFalse(second.isUpper)
         assertEquals("观众", second.author)
         assertEquals(88002L, second.mid)
+        assertEquals("北京", second.location)
+    }
+
+    @Test
+    fun normalizeReplyLocation_stripsPrefixAndHandlesBlank() {
+        assertEquals("浙江", BiliExtParsers.normalizeReplyLocation("IP属地：浙江"))
+        assertEquals("上海", BiliExtParsers.normalizeReplyLocation("  IP属地: 上海  "))
+        assertEquals("中国香港", BiliExtParsers.normalizeReplyLocation("中国香港"))
+        assertEquals("", BiliExtParsers.normalizeReplyLocation("IP属地："))
+        assertEquals("", BiliExtParsers.normalizeReplyLocation("   "))
     }
 
     @Test
