@@ -55,9 +55,16 @@ class BiliExtApi(private val networkManager: NetworkManager) {
         val watchedText: String = ""
     )
 
+    data class LiveSubArea(
+        val id: Long,
+        val name: String,
+        val isHot: Boolean = false
+    )
+
     data class LiveParentArea(
         val id: Long,
-        val name: String
+        val name: String,
+        val subAreas: List<LiveSubArea> = emptyList()
     )
 
     data class LiveRoomPageResult(

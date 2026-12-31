@@ -1,5 +1,7 @@
 package tv.bbll.revive.ui.fragment
 
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.util.SparseArray
 import android.view.Gravity
@@ -7,12 +9,14 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentStatePagerAdapter
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager.widget.ViewPager
 import com.google.android.material.tabs.TabLayout
@@ -30,7 +34,10 @@ import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.adapter.MediaCardItem
 import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
+import tv.bbll.revive.ui.dialog.TvDialogs
 import tv.bbll.revive.util.ThemePalette
+import tv.bbll.revive.util.dp
+import tv.bbll.revive.util.dpF
 
 class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
 
@@ -43,8 +50,7 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
     private data class LiveTabSpec(
         val title: String,
         val kind: FeedKind,
-        val parentAreaId: Long = 0L,
-        val areaId: Long = 0L
+        val parentAreaId: Long = 0L
     )
 
     private val tabs = mutableListOf(
@@ -78,7 +84,7 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             override fun getCount(): Int = tabs.size
             override fun getItem(position: Int): Fragment {
                 val spec = tabs[position]
-                return LiveCategoryFeedFragment.newInstance(spec.kind, spec.parentAreaId, spec.areaId)
+                return LiveCategoryFeedFragment.newInstance(spec.kind, spec.parentAreaId)
             }
 
             override fun getPageTitle(position: Int): CharSequence = tabs[position].title
@@ -135,14 +141,17 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         }
     }
 
-    companion object {
-        @Volatile
-        private var cachedAreas: List<BiliExtApi.LiveParentArea> = emptyList()
-    }
-
     override fun refreshCurrentPage() {
         if (!isAdded || !::viewPager.isInitialized) return
         registeredFragments.get(viewPager.currentItem)?.refresh()
+    }
+
+    companion object {
+        @Volatile
+        private var cachedAreas: List<BiliExtApi.LiveParentArea> = emptyList()
+
+        internal fun subAreasFor(parentAreaId: Long): List<BiliExtApi.LiveSubArea> =
+            cachedAreas.firstOrNull { it.id == parentAreaId }?.subAreas.orEmpty()
     }
 
     class LiveCategoryFeedFragment : Fragment() {
@@ -150,13 +159,17 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         private val networkManager: NetworkManager by inject()
         private val biliExtApi: BiliExtApi by inject()
         private val appState: AppState by inject()
+        private lateinit var contentFrame: FrameLayout
+        private lateinit var subAreaRecycler: RecyclerView
         private lateinit var recyclerView: RecyclerView
         private lateinit var emptyView: TextView
         private lateinit var adapter: VideoGridAdapter
+        private var subAreaAdapter: SubAreaChipAdapter? = null
 
         private var feedKind: FeedKind = FeedKind.AREA
         private var parentAreaId: Long = 0L
-        private var areaId: Long = 0L
+        private var selectedAreaId: Long = 0L
+        private var allSubAreas: List<BiliExtApi.LiveSubArea> = emptyList()
         private var page = 1
         private var hasMore = true
         private var loading = false
@@ -167,14 +180,36 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             container: ViewGroup?,
             savedInstanceState: Bundle?
         ): View {
-            val root = FrameLayout(requireContext()).apply {
+            val ctx = requireContext()
+            val root = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             }
-            inflater.inflate(R.layout.fragment_base_list, root, true)
-            emptyView = TextView(requireContext()).apply {
+
+            subAreaRecycler = RecyclerView(ctx).apply {
+                layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
+                clipToPadding = false
+                setPadding(ctx.dp(16f), ctx.dp(6f), ctx.dp(16f), ctx.dp(6f))
+                visibility = View.GONE
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            root.addView(subAreaRecycler)
+
+            contentFrame = FrameLayout(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f
+                )
+            }
+            inflater.inflate(R.layout.fragment_base_list, contentFrame, true)
+            emptyView = TextView(ctx).apply {
                 textSize = 16f
                 setTextColor(ThemePalette.textEmptyColor)
                 gravity = Gravity.CENTER
@@ -185,7 +220,8 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                     Gravity.CENTER
                 )
             }
-            root.addView(emptyView)
+            contentFrame.addView(emptyView)
+            root.addView(contentFrame)
             return root
         }
 
@@ -195,9 +231,11 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 FeedKind.valueOf(arguments?.getString(ARG_FEED_KIND).orEmpty())
             }.getOrDefault(FeedKind.AREA)
             parentAreaId = arguments?.getLong(ARG_PARENT_ID, 0L) ?: 0L
-            areaId = arguments?.getLong(ARG_AREA_ID, 0L) ?: 0L
+            selectedAreaId = 0L
 
-            recyclerView = view.findViewById(R.id.recyclerView)
+            setupSubAreaBar()
+
+            recyclerView = contentFrame.findViewById(R.id.recyclerView)
             val grid = GridLayoutManager(requireContext(), 4)
             recyclerView.layoutManager = grid
             recyclerView.setHasFixedSize(true)
@@ -231,13 +269,84 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 }
             })
 
-            tv.bbll.revive.ui.view.RefreshSpinnerOverlay.show(view)
+            tv.bbll.revive.ui.view.RefreshSpinnerOverlay.show(contentFrame)
             loadRooms(append = false)
+        }
+
+        private fun setupSubAreaBar() {
+            if (feedKind != FeedKind.AREA || parentAreaId <= 0L) {
+                subAreaRecycler.visibility = View.GONE
+                return
+            }
+            allSubAreas = subAreasFor(parentAreaId)
+            if (allSubAreas.isEmpty()) {
+                subAreaRecycler.visibility = View.GONE
+                return
+            }
+            subAreaRecycler.visibility = View.VISIBLE
+            subAreaAdapter = SubAreaChipAdapter(
+                onSelectArea = { newAreaId ->
+                    if (newAreaId != selectedAreaId) {
+                        selectedAreaId = newAreaId
+                        refreshSubAreaChips()
+                        refresh()
+                    }
+                },
+                onOpenMore = { openAllSubAreasDialog() }
+            )
+            subAreaRecycler.adapter = subAreaAdapter
+            refreshSubAreaChips()
+        }
+
+        private fun refreshSubAreaChips() {
+            val items = ArrayList<SubAreaChipItem>()
+            items.add(SubAreaChipItem(id = 0L, label = "全部", isMore = false))
+            val inline = allSubAreas.take(MAX_INLINE_SUB_AREAS)
+            if (selectedAreaId > 0L && inline.none { it.id == selectedAreaId }) {
+                allSubAreas.firstOrNull { it.id == selectedAreaId }?.let { chosen ->
+                    items.add(SubAreaChipItem(id = chosen.id, label = chosen.name, isMore = false))
+                }
+            }
+            inline.forEach { sub ->
+                items.add(SubAreaChipItem(id = sub.id, label = sub.name, isMore = false))
+            }
+            if (allSubAreas.size > MAX_INLINE_SUB_AREAS) {
+                items.add(SubAreaChipItem(id = -1L, label = "更多 (${allSubAreas.size}) ▾", isMore = true))
+            }
+            subAreaAdapter?.submit(items, selectedAreaId)
+        }
+
+        private fun openAllSubAreasDialog() {
+            val ctx = context ?: return
+            val labels = ArrayList<String>(allSubAreas.size + 1)
+            labels.add("全部")
+            allSubAreas.forEach { labels.add(it.name) }
+            val currentIdx = if (selectedAreaId == 0L) {
+                0
+            } else {
+                val found = allSubAreas.indexOfFirst { it.id == selectedAreaId }
+                if (found >= 0) found + 1 else 0
+            }
+            TvDialogs.showOptionList(
+                context = ctx,
+                title = "选择二级分区",
+                options = labels,
+                currentIndex = currentIdx
+            ) { idx ->
+                val newId = if (idx == 0) 0L else allSubAreas.getOrNull(idx - 1)?.id ?: 0L
+                if (newId != selectedAreaId) {
+                    selectedAreaId = newId
+                    refreshSubAreaChips()
+                    refresh()
+                }
+            }
         }
 
         override fun onDestroyView() {
             super.onDestroyView()
-            tv.bbll.revive.ui.view.RefreshSpinnerOverlay.hide(view)
+            if (::contentFrame.isInitialized) {
+                tv.bbll.revive.ui.view.RefreshSpinnerOverlay.hide(contentFrame)
+            }
         }
 
         fun refresh() {
@@ -246,14 +355,14 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             hasMore = true
             seenRoomIds.clear()
             emptyView.visibility = View.GONE
-            tv.bbll.revive.ui.view.RefreshSpinnerOverlay.show(view)
+            tv.bbll.revive.ui.view.RefreshSpinnerOverlay.show(contentFrame)
             recyclerView.scrollToPosition(0)
             loadRooms(append = false)
         }
 
         private fun hideSpinner(append: Boolean) {
             if (!append && isAdded) {
-                tv.bbll.revive.ui.view.RefreshSpinnerOverlay.hide(view)
+                tv.bbll.revive.ui.view.RefreshSpinnerOverlay.hide(contentFrame)
             }
         }
 
@@ -281,7 +390,7 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 val res = when (feedKind) {
                     FeedKind.RECOMMEND -> biliExtApi.fetchLiveUserRecommend(page)
                     FeedKind.FOLLOWING -> biliExtApi.fetchFollowingLiveRooms(page)
-                    FeedKind.AREA -> biliExtApi.fetchLiveAreaRooms(parentAreaId, areaId, page)
+                    FeedKind.AREA -> biliExtApi.fetchLiveAreaRooms(parentAreaId, selectedAreaId, page)
                 }
 
                 loading = false
@@ -298,7 +407,8 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                     } else {
                         hasMore = false
                         hideSpinner(append)
-                        if (!append && adapter.itemCount == 0) {
+                        if (!append) {
+                            adapter.submitList(emptyList(), false)
                             showEmpty(
                                 if (feedKind == FeedKind.FOLLOWING) "暂无关注的正在开播主播" else "当前分区暂无直播"
                             )
@@ -352,20 +462,88 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             })
         }
 
+        private data class SubAreaChipItem(
+            val id: Long,
+            val label: String,
+            val isMore: Boolean
+        )
+
+        private class SubAreaChipAdapter(
+            private val onSelectArea: (Long) -> Unit,
+            private val onOpenMore: () -> Unit
+        ) : RecyclerView.Adapter<SubAreaChipAdapter.ChipVH>() {
+
+            private val items = mutableListOf<SubAreaChipItem>()
+            private var selectedId: Long = 0L
+
+            fun submit(newItems: List<SubAreaChipItem>, newSelectedId: Long) {
+                items.clear()
+                items.addAll(newItems)
+                selectedId = newSelectedId
+                notifyDataSetChanged()
+            }
+
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChipVH {
+                val ctx = parent.context
+                val tv = TextView(ctx).apply {
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                    maxLines = 1
+                    isFocusable = true
+                    isClickable = true
+                    setPadding(ctx.dp(14f), ctx.dp(5f), ctx.dp(14f), ctx.dp(5f))
+                    layoutParams = RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = ctx.dp(8f) }
+                }
+                return ChipVH(tv)
+            }
+
+            override fun getItemCount(): Int = items.size
+
+            override fun onBindViewHolder(holder: ChipVH, position: Int) {
+                val item = items[position]
+                val tv = holder.labelView
+                val ctx = tv.context
+                val focusColor = ThemePalette.focusHighlightColor(ctx)
+                val activeColor = ThemePalette.activeHighlightColor(ctx)
+                val radius = ctx.dpF(14f)
+                val isSelected = !item.isMore && item.id == selectedId
+
+                fun applyStyle(hasFocus: Boolean) {
+                    val bg = when {
+                        hasFocus -> focusColor
+                        isSelected -> activeColor
+                        else -> ThemePalette.surfaceButtonMutedColor
+                    }
+                    tv.background = ThemePalette.roundedDrawable(bg, radius)
+                    tv.setTextColor(if (hasFocus || isSelected) Color.WHITE else ThemePalette.textSecondaryColor)
+                }
+
+                tv.text = item.label
+                applyStyle(tv.hasFocus())
+                tv.setOnFocusChangeListener { _, hasFocus -> applyStyle(hasFocus) }
+                tv.setOnClickListener {
+                    if (item.isMore) onOpenMore() else onSelectArea(item.id)
+                }
+            }
+
+            class ChipVH(val labelView: TextView) : RecyclerView.ViewHolder(labelView)
+        }
+
         companion object {
             private const val ARG_FEED_KIND = "feed_kind"
             private const val ARG_PARENT_ID = "parent_area_id"
-            private const val ARG_AREA_ID = "area_id"
+            private const val MAX_INLINE_SUB_AREAS = 14
 
             fun newInstance(
                 kind: FeedKind,
-                parentAreaId: Long = 0L,
-                areaId: Long = 0L
+                parentAreaId: Long = 0L
             ): LiveCategoryFeedFragment = LiveCategoryFeedFragment().apply {
                 arguments = Bundle().apply {
                     putString(ARG_FEED_KIND, kind.name)
                     putLong(ARG_PARENT_ID, parentAreaId)
-                    putLong(ARG_AREA_ID, areaId)
                 }
             }
         }

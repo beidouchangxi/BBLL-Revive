@@ -800,9 +800,30 @@ internal object BiliExtParsers {
                     val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
                     val id = obj.optLong("id", 0L)
                     val name = obj.optStr("name").trim()
-                    if (id > 0L && name.isNotEmpty()) {
-                        add(BiliExtApi.LiveParentArea(id = id, name = name))
+                    if (id <= 0L || name.isEmpty()) continue
+                    val subArr = obj.optArr("list")
+                    val subs = buildList {
+                        if (subArr != null) {
+                            for (subEl in subArr) {
+                                val subObj = subEl.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                                val subId = subObj.optLong("id", 0L)
+                                    .takeIf { it > 0L }
+                                    ?: subObj.optStr("id").trim().toLongOrNull()
+                                    ?: 0L
+                                val subName = subObj.optStr("name").trim()
+                                if (subId > 0L && subName.isNotEmpty()) {
+                                    add(
+                                        BiliExtApi.LiveSubArea(
+                                            id = subId,
+                                            name = subName,
+                                            isHot = subObj.optInt("hot_status", 0) == 1
+                                        )
+                                    )
+                                }
+                            }
+                        }
                     }
+                    add(BiliExtApi.LiveParentArea(id = id, name = name, subAreas = subs))
                 }
             }
         }.getOrDefault(emptyList())

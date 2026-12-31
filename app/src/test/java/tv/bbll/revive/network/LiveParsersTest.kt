@@ -130,14 +130,21 @@ class LiveParsersTest {
     }
 
     @Test
-    fun parseLiveWebAreaListResponse_parsesOfficialParentAreasInOrder() {
+    fun parseLiveWebAreaListResponse_parsesOfficialParentAndSubAreasInOrder() {
         val json = """
             {
               "code": 0,
               "data": {
                 "data": [
-                  { "id": 2, "name": "网游" },
-                  { "id": 3, "name": "手游" },
+                  {
+                    "id": 2,
+                    "name": "网游",
+                    "list": [
+                      { "id": "86", "name": "英雄联盟", "hot_status": 1 },
+                      { "id": 329, "name": "无畏契约", "hot_status": 0 }
+                    ]
+                  },
+                  { "id": 3, "name": "手游", "list": [] },
                   { "id": 14, "name": "聊天室" },
                   { "id": 0, "name": "无效" }
                 ]
@@ -148,6 +155,12 @@ class LiveParsersTest {
         assertEquals(3, areas.size)
         assertEquals(2L, areas[0].id)
         assertEquals("网游", areas[0].name)
+        assertEquals(2, areas[0].subAreas.size)
+        assertEquals(86L, areas[0].subAreas[0].id)
+        assertEquals("英雄联盟", areas[0].subAreas[0].name)
+        assertTrue(areas[0].subAreas[0].isHot)
+        assertEquals(329L, areas[0].subAreas[1].id)
+        assertFalse(areas[0].subAreas[1].isHot)
         assertEquals(3L, areas[1].id)
         assertEquals(14L, areas[2].id)
         assertEquals("聊天室", areas[2].name)
