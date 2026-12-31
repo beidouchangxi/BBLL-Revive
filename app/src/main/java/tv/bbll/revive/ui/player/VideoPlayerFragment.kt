@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -100,10 +101,16 @@ class VideoPlayerFragment : Fragment() {
     private val handler = Handler(Looper.getMainLooper())
     private var pendingSeekTargetMs: Long = -1L
     private var pendingSeekDeltaSec: Int = 0
+    private var liveOnlineRefreshTick = 0
     private val heartbeatTicker = object : Runnable {
         override fun run() {
             val p = exoPlayer
-            if (!isLive && p != null && p.isPlaying) {
+            if (isLive && liveRoomId > 0L) {
+                liveOnlineRefreshTick++
+                if (liveOnlineRefreshTick % 2 == 0) {
+                    refreshLiveOnlineCount(liveRoomId)
+                }
+            } else if (!isLive && p != null && p.isPlaying) {
                 heartbeatReporter.reportProgress(p.currentPosition / 1000L, force = false)
             }
             handler.postDelayed(this, 15_000L)
@@ -1128,6 +1135,7 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun loadLiveStream(roomId: Long) {
+        refreshLiveOnlineCount(roomId)
         streamLoader.loadLiveStreamUrl(
             roomId = roomId,
             liveQuality = liveQuality,
@@ -1151,6 +1159,20 @@ class VideoPlayerFragment : Fragment() {
                 playerView.showError(msg)
             }
         )
+    }
+
+    private fun refreshLiveOnlineCount(roomId: Long) {
+        if (roomId <= 0L) return
+        val uid = currentUpMid.toLongOrNull() ?: 0L
+        viewLifecycleOwner.lifecycleScope.launch {
+            val count = extApi.fetchLiveOnlineCount(roomId, uid)
+            if (!isAdded || !isLive || liveRoomId != roomId || count <= 0L) return@launch
+            val formatted = FormatUtils.formatCount(count)
+            if (formatted != currentWatchingTotal) {
+                currentWatchingTotal = formatted
+                updatePlayerSubtitle()
+            }
+        }
     }
 
     fun handleKeyEvent(event: KeyEvent): Boolean =

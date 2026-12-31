@@ -165,4 +165,16 @@ class LiveParsersTest {
         assertEquals(14L, areas[2].id)
         assertEquals("聊天室", areas[2].name)
     }
+
+    @Test
+    fun parseLiveOnlineCounts_parsesGoldRankAndBasicInfo() {
+        val rankJson = """{"code":0,"data":{"onlineNum":799}}"""
+        assertEquals(799L, BiliExtParsers.parseLiveOnlineGoldRankCount(rankJson))
+        assertEquals(0L, BiliExtParsers.parseLiveOnlineGoldRankCount("""{"code":-400}"""))
+
+        val infoJson = """{"code":0,"data":{"uid":345564775,"online":332239}}"""
+        val (uid, online) = BiliExtParsers.parseLiveRoomBasicInfo(infoJson)
+        assertEquals(345564775L, uid)
+        assertEquals(332239L, online)
+    }
 }

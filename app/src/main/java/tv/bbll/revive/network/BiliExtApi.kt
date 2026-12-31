@@ -745,6 +745,54 @@ class BiliExtApi(private val networkManager: NetworkManager) {
     )
 
     /**
+     * Fetches the real-time viewer count for a live room via `getOnlineGoldRank` (`onlineNum`),
+     * resolving the streamer UID from `room/v1/Room/get_info` when omitted and falling back to
+     * `get_info.online` if `onlineNum` is unavailable.
+     */
+    suspend fun fetchLiveOnlineCount(roomId: Long, streamerUid: Long = 0L): Long {
+        if (roomId <= 0L) return 0L
+        var uid = streamerUid
+        var fallbackOnline = 0L
+        if (uid <= 0L) {
+            val info = executeGet(
+                url = "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=$roomId",
+                referer = "https://live.bilibili.com/$roomId",
+                onHttpError = { 0L to 0L },
+                onException = { 0L to 0L },
+                onSuccess = { BiliExtParsers.parseLiveRoomBasicInfo(it) }
+            )
+            uid = info.first
+            fallbackOnline = info.second
+        }
+        if (uid > 0L) {
+            val url = "https://api.live.bilibili.com/xlive/general-interface/v1/rank/getOnlineGoldRank".toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("ruid", uid.toString())
+                .addQueryParameter("roomId", roomId.toString())
+                .addQueryParameter("page", "1")
+                .addQueryParameter("pageSize", "1")
+                .build()
+                .toString()
+            val onlineNum = executeGet(
+                url = url,
+                referer = "https://live.bilibili.com/$roomId",
+                onHttpError = { 0L },
+                onException = { 0L },
+                onSuccess = { BiliExtParsers.parseLiveOnlineGoldRankCount(it) }
+            )
+            if (onlineNum > 0L) return onlineNum
+        }
+        if (fallbackOnline > 0L) return fallbackOnline
+        return executeGet(
+            url = "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=$roomId",
+            referer = "https://live.bilibili.com/$roomId",
+            onHttpError = { 0L },
+            onException = { 0L },
+            onSuccess = { BiliExtParsers.parseLiveRoomBasicInfo(it).second }
+        )
+    }
+
+    /**
      * Fetches live rooms for a parent/sub area via WBI-signed `xlive/web-interface/v1/second/getList`,
      * falling back transparently to `room/v3/area/getRoomList` if risk-controlled or unavailable.
      */

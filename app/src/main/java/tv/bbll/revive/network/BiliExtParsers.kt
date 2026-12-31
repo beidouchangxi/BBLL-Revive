@@ -948,6 +948,25 @@ internal object BiliExtParsers {
         }
     }
 
+    internal fun parseLiveRoomBasicInfo(body: String): Pair<Long, Long> {
+        if (body.isBlank()) return 0L to 0L
+        return runCatching {
+            val root = JsonParser.parseString(body).asJsonObject
+            if (root.optInt("code", -1) != 0) return 0L to 0L
+            val data = root.optObj("data") ?: return 0L to 0L
+            data.optLong("uid", 0L) to data.optLong("online", 0L)
+        }.getOrDefault(0L to 0L)
+    }
+
+    internal fun parseLiveOnlineGoldRankCount(body: String): Long {
+        if (body.isBlank()) return 0L
+        return runCatching {
+            val root = JsonParser.parseString(body).asJsonObject
+            if (root.optInt("code", -1) != 0) return 0L
+            root.optObj("data")?.optLong("onlineNum", 0L) ?: 0L
+        }.getOrDefault(0L)
+    }
+
     private fun firstNonBlank(vararg values: String): String {
         for (v in values) {
             val trimmed = v.trim()
