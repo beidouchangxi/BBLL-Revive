@@ -278,7 +278,9 @@ class MyPlayerControlView @JvmOverloads constructor(
             buttonRelated, buttonRepeat
         ).forEach { it.visibility = View.GONE }
 
-        val liveButtons = listOf(buttonPlay, buttonDmSwitch, buttonUpInfo, buttonLiveSettings, buttonClose)
+        // Order MUST match the left-to-right XML order in view_bottom_controller:
+        // buttonPlay -> buttonUpInfo -> buttonDmSwitch -> buttonLiveSettings -> buttonClose
+        val liveButtons = listOf(buttonPlay, buttonUpInfo, buttonDmSwitch, buttonLiveSettings, buttonClose)
         liveButtons.forEach { it.visibility = View.VISIBLE }
         liveButtons.forEachIndexed { idx, btn ->
             btn.nextFocusLeftId = if (idx > 0) liveButtons[idx - 1].id else btn.id
