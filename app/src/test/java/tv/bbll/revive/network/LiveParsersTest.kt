@@ -128,4 +128,28 @@ class LiveParsersTest {
         assertEquals("团播", res.entries[0].areaName)
         assertEquals("329", res.entries[0].watchedText)
     }
+
+    @Test
+    fun parseLiveWebAreaListResponse_parsesOfficialParentAreasInOrder() {
+        val json = """
+            {
+              "code": 0,
+              "data": {
+                "data": [
+                  { "id": 2, "name": "网游" },
+                  { "id": 3, "name": "手游" },
+                  { "id": 14, "name": "聊天室" },
+                  { "id": 0, "name": "无效" }
+                ]
+              }
+            }
+        """.trimIndent()
+        val areas = BiliExtParsers.parseLiveWebAreaListResponse(json)
+        assertEquals(3, areas.size)
+        assertEquals(2L, areas[0].id)
+        assertEquals("网游", areas[0].name)
+        assertEquals(3L, areas[1].id)
+        assertEquals(14L, areas[2].id)
+        assertEquals("聊天室", areas[2].name)
+    }
 }

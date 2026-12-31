@@ -2,8 +2,6 @@ package tv.bbll.revive.network
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.FormBody
@@ -55,6 +53,11 @@ class BiliExtApi(private val networkManager: NetworkManager) {
         val areaName: String,
         val online: Long,
         val watchedText: String = ""
+    )
+
+    data class LiveParentArea(
+        val id: Long,
+        val name: String
     )
 
     data class LiveRoomPageResult(
@@ -723,37 +726,16 @@ class BiliExtApi(private val networkManager: NetworkManager) {
     }
 
     /**
-     * Fetches unified "游戏" live rooms by interleaving 网游(2), 手游(3), and 单机游戏(6)
-     * in parallel, matching the mobile Bilibili app's consolidated 游戏 tab.
+     * Fetches the live parent area list dynamically from Bilibili's official
+     * `xlive/web-interface/v1/index/getWebAreaList?source_id=2` endpoint.
      */
-    suspend fun fetchLiveGameRooms(page: Int = 1): LiveRoomPageResult = coroutineScope {
-        val online = async { fetchLiveAreaRooms(parentAreaId = 2L, areaId = 0L, page = page, pageSize = 12) }
-        val mobile = async { fetchLiveAreaRooms(parentAreaId = 3L, areaId = 0L, page = page, pageSize = 12) }
-        val single = async { fetchLiveAreaRooms(parentAreaId = 6L, areaId = 0L, page = page, pageSize = 12) }
-        val results = listOf(online.await(), mobile.await(), single.await())
-        val lists = results.map { it.entries }
-        val maxLen = lists.maxOfOrNull { it.size } ?: 0
-        val seen = HashSet<Long>()
-        val merged = ArrayList<LiveRoomEntry>(maxLen * 3)
-        for (i in 0 until maxLen) {
-            for (lst in lists) {
-                if (i < lst.size && seen.add(lst[i].roomId)) {
-                    merged.add(lst[i])
-                }
-            }
-        }
-        val anyOk = results.any { it.ok }
-        val hasMore = results.any { it.hasMore }
-        if (anyOk) {
-            LiveRoomPageResult(ok = true, hasMore = hasMore, entries = merged)
-        } else {
-            LiveRoomPageResult(
-                ok = false,
-                errorMessage = results.firstOrNull { it.errorMessage.isNotEmpty() }?.errorMessage
-                    ?: "游戏直播加载失败"
-            )
-        }
-    }
+    suspend fun fetchLiveWebAreaList(): List<LiveParentArea> = executeGet(
+        url = "https://api.live.bilibili.com/xlive/web-interface/v1/index/getWebAreaList?source_id=2",
+        referer = "https://live.bilibili.com/",
+        onHttpError = { emptyList() },
+        onException = { emptyList() },
+        onSuccess = { BiliExtParsers.parseLiveWebAreaListResponse(it) }
+    )
 
     /**
      * Fetches live rooms for a parent/sub area via WBI-signed `xlive/web-interface/v1/second/getList`,

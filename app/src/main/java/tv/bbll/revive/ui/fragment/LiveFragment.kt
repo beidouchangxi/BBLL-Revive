@@ -34,9 +34,11 @@ import tv.bbll.revive.util.ThemePalette
 
 class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
 
+    private val biliExtApi: BiliExtApi by inject()
     private lateinit var viewPager: ViewPager
+    private lateinit var pagerAdapter: FragmentStatePagerAdapter
 
-    enum class FeedKind { FOLLOWING, RECOMMEND, GAME, AREA }
+    enum class FeedKind { FOLLOWING, RECOMMEND, AREA }
 
     private data class LiveTabSpec(
         val title: String,
@@ -45,19 +47,9 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         val areaId: Long = 0L
     )
 
-    private val tabs = listOf(
+    private val tabs = mutableListOf(
         LiveTabSpec("关注", FeedKind.FOLLOWING),
-        LiveTabSpec("推荐", FeedKind.RECOMMEND),
-        LiveTabSpec("聊天室", FeedKind.AREA, parentAreaId = 14L),
-        LiveTabSpec("颜值", FeedKind.AREA, parentAreaId = 1L, areaId = 145L),
-        LiveTabSpec("游戏", FeedKind.GAME),
-        LiveTabSpec("虚拟主播", FeedKind.AREA, parentAreaId = 9L),
-        LiveTabSpec("娱乐", FeedKind.AREA, parentAreaId = 1L),
-        LiveTabSpec("生活", FeedKind.AREA, parentAreaId = 10L),
-        LiveTabSpec("电台", FeedKind.AREA, parentAreaId = 5L),
-        LiveTabSpec("知识", FeedKind.AREA, parentAreaId = 11L),
-        LiveTabSpec("赛事", FeedKind.AREA, parentAreaId = 13L),
-        LiveTabSpec("购物", FeedKind.AREA, parentAreaId = 16L)
+        LiveTabSpec("推荐", FeedKind.RECOMMEND)
     )
 
     private val registeredFragments = SparseArray<LiveCategoryFeedFragment>()
@@ -73,7 +65,13 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         val tabLayout = view.findViewById<TabLayout>(R.id.tabLayout)
         viewPager = view.findViewById(R.id.viewPager)
 
-        viewPager.adapter = object : FragmentStatePagerAdapter(
+        if (cachedAreas.isNotEmpty()) {
+            cachedAreas.forEach { area ->
+                tabs.add(LiveTabSpec(area.name, FeedKind.AREA, parentAreaId = area.id))
+            }
+        }
+
+        pagerAdapter = object : FragmentStatePagerAdapter(
             childFragmentManager,
             BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT
         ) {
@@ -96,6 +94,7 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 super.destroyItem(container, position, `object`)
             }
         }
+        viewPager.adapter = pagerAdapter
         viewPager.offscreenPageLimit = 1
         tabLayout.setupWithViewPager(viewPager)
         // Default to "推荐" (index 1) so "关注" sits at the very front while opening straight into recommendations
@@ -107,6 +106,38 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 refreshCurrentPage()
             }
         })
+
+        if (cachedAreas.isEmpty()) {
+            loadDynamicAreas()
+        }
+    }
+
+    private fun loadDynamicAreas() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val remote = biliExtApi.fetchLiveWebAreaList()
+            if (!isAdded || remote.isEmpty()) return@launch
+            cachedAreas = remote
+            val currentIdx = viewPager.currentItem
+            val existingIds = tabs.mapNotNullTo(HashSet()) {
+                if (it.kind == FeedKind.AREA) it.parentAreaId else null
+            }
+            var added = false
+            for (area in remote) {
+                if (existingIds.add(area.id)) {
+                    tabs.add(LiveTabSpec(area.name, FeedKind.AREA, parentAreaId = area.id))
+                    added = true
+                }
+            }
+            if (added) {
+                pagerAdapter.notifyDataSetChanged()
+                viewPager.setCurrentItem(currentIdx.coerceIn(0, tabs.lastIndex), false)
+            }
+        }
+    }
+
+    companion object {
+        @Volatile
+        private var cachedAreas: List<BiliExtApi.LiveParentArea> = emptyList()
     }
 
     override fun refreshCurrentPage() {
@@ -250,7 +281,6 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 val res = when (feedKind) {
                     FeedKind.RECOMMEND -> biliExtApi.fetchLiveUserRecommend(page)
                     FeedKind.FOLLOWING -> biliExtApi.fetchFollowingLiveRooms(page)
-                    FeedKind.GAME -> biliExtApi.fetchLiveGameRooms(page)
                     FeedKind.AREA -> biliExtApi.fetchLiveAreaRooms(parentAreaId, areaId, page)
                 }
 

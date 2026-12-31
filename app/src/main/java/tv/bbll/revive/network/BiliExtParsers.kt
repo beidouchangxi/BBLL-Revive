@@ -789,6 +789,25 @@ internal object BiliExtParsers {
         }
     }
 
+    internal fun parseLiveWebAreaListResponse(body: String): List<BiliExtApi.LiveParentArea> {
+        if (body.isBlank()) return emptyList()
+        return runCatching {
+            val root = JsonParser.parseString(body).asJsonObject
+            if (root.optInt("code", -1) != 0) return emptyList()
+            val dataArr = root.optObj("data")?.optArr("data") ?: return emptyList()
+            buildList {
+                for (el in dataArr) {
+                    val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                    val id = obj.optLong("id", 0L)
+                    val name = obj.optStr("name").trim()
+                    if (id > 0L && name.isNotEmpty()) {
+                        add(BiliExtApi.LiveParentArea(id = id, name = name))
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
     internal fun parseLiveRoomListResponse(body: String, pageSize: Int = 20): BiliExtApi.LiveRoomPageResult {
         if (body.isBlank()) return BiliExtApi.LiveRoomPageResult(ok = false, errorMessage = "直播响应为空")
         return try {
