@@ -2,45 +2,64 @@ package tv.bbll.revive.ui.fragment
 
 import android.os.Bundle
 import android.util.SparseArray
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentStatePagerAdapter
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager.widget.ViewPager
 import com.google.android.material.tabs.TabLayout
+import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
+import tv.bbll.revive.AppState
 import tv.bbll.revive.R
 import tv.bbll.revive.model.live.LiveRoomItem
+import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.response.BaseResponse
-import tv.bbll.revive.network.response.LiveCategoryDetailListWrapper
 import tv.bbll.revive.network.response.LiveListWrapper
 import tv.bbll.revive.ui.MainActivity
 import tv.bbll.revive.ui.adapter.MediaCardItem
 import tv.bbll.revive.ui.adapter.MediaCardMapper
 import tv.bbll.revive.ui.adapter.VideoGridAdapter
-import org.koin.android.ext.android.inject
+import tv.bbll.revive.util.ThemePalette
 
 class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
 
     private lateinit var viewPager: ViewPager
 
-    private val areas = listOf(
-        "推荐" to 0L,
-        "网游" to 2L,
-        "手游" to 3L,
-        "单机游戏" to 6L,
-        "娱乐" to 1L,
-        "电台" to 5L,
-        "虚拟主播" to 9L,
-        "生活" to 10L,
-        "知识" to 11L,
-        "赛事" to 13L
+    enum class FeedKind { RECOMMEND, FOLLOWING, AREA }
+
+    private data class LiveTabSpec(
+        val title: String,
+        val kind: FeedKind,
+        val parentAreaId: Long = 0L,
+        val areaId: Long = 0L
+    )
+
+    private val tabs = listOf(
+        LiveTabSpec("推荐", FeedKind.RECOMMEND),
+        LiveTabSpec("关注", FeedKind.FOLLOWING),
+        LiveTabSpec("聊天室", FeedKind.AREA, parentAreaId = 14L),
+        LiveTabSpec("颜值", FeedKind.AREA, parentAreaId = 1L, areaId = 145L),
+        LiveTabSpec("虚拟主播", FeedKind.AREA, parentAreaId = 9L),
+        LiveTabSpec("娱乐", FeedKind.AREA, parentAreaId = 1L),
+        LiveTabSpec("生活", FeedKind.AREA, parentAreaId = 10L),
+        LiveTabSpec("网游", FeedKind.AREA, parentAreaId = 2L),
+        LiveTabSpec("手游", FeedKind.AREA, parentAreaId = 3L),
+        LiveTabSpec("单机游戏", FeedKind.AREA, parentAreaId = 6L),
+        LiveTabSpec("电台", FeedKind.AREA, parentAreaId = 5L),
+        LiveTabSpec("知识", FeedKind.AREA, parentAreaId = 11L),
+        LiveTabSpec("赛事", FeedKind.AREA, parentAreaId = 13L),
+        LiveTabSpec("购物", FeedKind.AREA, parentAreaId = 16L)
     )
 
     private val registeredFragments = SparseArray<LiveCategoryFeedFragment>()
@@ -60,11 +79,13 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             childFragmentManager,
             BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT
         ) {
-            override fun getCount(): Int = areas.size
-            override fun getItem(position: Int): Fragment =
-                LiveCategoryFeedFragment.newInstance(areas[position].second)
+            override fun getCount(): Int = tabs.size
+            override fun getItem(position: Int): Fragment {
+                val spec = tabs[position]
+                return LiveCategoryFeedFragment.newInstance(spec.kind, spec.parentAreaId, spec.areaId)
+            }
 
-            override fun getPageTitle(position: Int): CharSequence = areas[position].first
+            override fun getPageTitle(position: Int): CharSequence = tabs[position].title
 
             override fun instantiateItem(container: ViewGroup, position: Int): Any {
                 val f = super.instantiateItem(container, position) as LiveCategoryFeedFragment
@@ -96,13 +117,19 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
     class LiveCategoryFeedFragment : Fragment() {
 
         private val networkManager: NetworkManager by inject()
+        private val biliExtApi: BiliExtApi by inject()
+        private val appState: AppState by inject()
         private lateinit var recyclerView: RecyclerView
+        private lateinit var emptyView: TextView
         private lateinit var adapter: VideoGridAdapter
 
+        private var feedKind: FeedKind = FeedKind.AREA
         private var parentAreaId: Long = 0L
+        private var areaId: Long = 0L
         private var page = 1
         private var hasMore = true
         private var loading = false
+        private val seenRoomIds = HashSet<Long>()
 
         override fun onCreateView(
             inflater: LayoutInflater,
@@ -116,12 +143,28 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 )
             }
             inflater.inflate(R.layout.fragment_base_list, root, true)
+            emptyView = TextView(requireContext()).apply {
+                textSize = 16f
+                setTextColor(ThemePalette.textEmptyColor)
+                gravity = Gravity.CENTER
+                visibility = View.GONE
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            }
+            root.addView(emptyView)
             return root
         }
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
+            feedKind = runCatching {
+                FeedKind.valueOf(arguments?.getString(ARG_FEED_KIND).orEmpty())
+            }.getOrDefault(FeedKind.AREA)
             parentAreaId = arguments?.getLong(ARG_PARENT_ID, 0L) ?: 0L
+            areaId = arguments?.getLong(ARG_AREA_ID, 0L) ?: 0L
 
             recyclerView = view.findViewById(R.id.recyclerView)
             val grid = GridLayoutManager(requireContext(), 4)
@@ -170,56 +213,92 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             if (!isAdded || loading) return
             page = 1
             hasMore = true
+            seenRoomIds.clear()
+            emptyView.visibility = View.GONE
             tv.bbll.revive.ui.view.RefreshSpinnerOverlay.show(view)
             recyclerView.scrollToPosition(0)
             loadRooms(append = false)
         }
 
-        private fun animateIn(append: Boolean) {
+        private fun hideSpinner(append: Boolean) {
             if (!append && isAdded) {
                 tv.bbll.revive.ui.view.RefreshSpinnerOverlay.hide(view)
             }
         }
 
+        private fun showEmpty(msg: String) {
+            emptyView.text = msg
+            emptyView.visibility = View.VISIBLE
+        }
+
         private fun loadRooms(append: Boolean) {
+            if (loading) return
+            if (!append) {
+                seenRoomIds.clear()
+                emptyView.visibility = View.GONE
+            }
+            if (feedKind == FeedKind.FOLLOWING && !appState.isLogin) {
+                hasMore = false
+                adapter.submitList(emptyList(), false)
+                hideSpinner(append)
+                showEmpty("请先登录后查看关注的直播")
+                return
+            }
+
             loading = true
-            networkManager.getLiveCategoryDetailList(
-                0L,
-                parentAreaId,
-                page,
-                object : NetResultCallback<BaseResponse<LiveCategoryDetailListWrapper>> {
-                    override fun onResponse(response: BaseResponse<LiveCategoryDetailListWrapper>?) {
-                        loading = false
-                        if (!isAdded) return
-                        val data = response?.data
-                        val rooms = data?.list.orEmpty()
-                        if (rooms.isNotEmpty()) {
-                            hasMore = (data?.has_more ?: 1) == 1
-                            adapter.submitList(rooms.map { it.toCard() }, append)
-                            animateIn(append)
-                        } else if (!append && parentAreaId == 0L) {
-                            // Fallback to getLiveList combining recommend + all module room_lists
-                            loadFallbackRecommendRooms()
+            viewLifecycleOwner.lifecycleScope.launch {
+                val res = when (feedKind) {
+                    FeedKind.RECOMMEND -> {
+                        val rec = biliExtApi.fetchLiveUserRecommend(page)
+                        if (rec.ok && (rec.entries.isNotEmpty() || append)) {
+                            rec
                         } else {
-                            hasMore = false
-                            animateIn(append)
+                            biliExtApi.fetchLiveAreaRooms(0L, 0L, page)
                         }
                     }
+                    FeedKind.FOLLOWING -> biliExtApi.fetchFollowingLiveRooms(page)
+                    FeedKind.AREA -> biliExtApi.fetchLiveAreaRooms(parentAreaId, areaId, page)
+                }
 
-                    override fun onFailure(th: Throwable?) {
-                        loading = false
-                        if (!isAdded) return
-                        if (!append && parentAreaId == 0L) {
-                            loadFallbackRecommendRooms()
-                        } else if (append) {
-                            hasMore = false
+                loading = false
+                if (!isAdded) return@launch
+
+                if (res.ok) {
+                    val fresh = res.entries.filter { seenRoomIds.add(it.roomId) }
+                    if (fresh.isNotEmpty()) {
+                        hasMore = res.hasMore
+                        adapter.submitList(fresh.map { MediaCardMapper.fromLiveRoomEntry(it) }, append)
+                        hideSpinner(append)
+                    } else if (!append && feedKind == FeedKind.RECOMMEND) {
+                        loadFallbackRecommendRooms()
+                    } else {
+                        hasMore = false
+                        hideSpinner(append)
+                        if (!append && adapter.itemCount == 0) {
+                            showEmpty(
+                                if (feedKind == FeedKind.FOLLOWING) "暂无关注的正在开播主播" else "当前分区暂无直播"
+                            )
+                        }
+                    }
+                } else {
+                    if (!append && feedKind == FeedKind.RECOMMEND) {
+                        loadFallbackRecommendRooms()
+                    } else if (append) {
+                        hasMore = false
+                    } else {
+                        hideSpinner(false)
+                        if (feedKind == FeedKind.FOLLOWING) {
+                            showEmpty(res.errorMessage.ifEmpty { "加载关注直播失败" })
                         } else {
-                            recyclerView.animate().alpha(1f).translationY(0f).setDuration(150L).start()
-                            Toast.makeText(requireContext(), "加载直播失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                requireContext(),
+                                res.errorMessage.ifEmpty { "加载直播失败，请稍后重试" },
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     }
                 }
-            )
+            }
         }
 
         private fun loadFallbackRecommendRooms() {
@@ -234,25 +313,36 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                         wrapper.list.orEmpty().forEach { merged[it.roomid] = it }
                     }
                     hasMore = false
-                    adapter.submitList(merged.values.map { it.toCard() }, false)
-                    animateIn(false)
+                    adapter.submitList(merged.values.map { MediaCardMapper.fromLiveRoom(it) }, false)
+                    hideSpinner(false)
+                    if (merged.isEmpty()) showEmpty("暂无推荐直播")
                 }
 
                 override fun onFailure(th: Throwable?) {
                     loading = false
                     if (isAdded) {
-                        recyclerView.animate().alpha(1f).translationY(0f).setDuration(150L).start()
+                        hideSpinner(false)
+                        Toast.makeText(requireContext(), "加载直播失败，请稍后重试", Toast.LENGTH_SHORT).show()
                     }
                 }
             })
         }
 
-        private fun LiveRoomItem.toCard(): MediaCardItem = MediaCardMapper.fromLiveRoom(this)
-
         companion object {
+            private const val ARG_FEED_KIND = "feed_kind"
             private const val ARG_PARENT_ID = "parent_area_id"
-            fun newInstance(parentAreaId: Long): LiveCategoryFeedFragment = LiveCategoryFeedFragment().apply {
-                arguments = Bundle().apply { putLong(ARG_PARENT_ID, parentAreaId) }
+            private const val ARG_AREA_ID = "area_id"
+
+            fun newInstance(
+                kind: FeedKind,
+                parentAreaId: Long = 0L,
+                areaId: Long = 0L
+            ): LiveCategoryFeedFragment = LiveCategoryFeedFragment().apply {
+                arguments = Bundle().apply {
+                    putString(ARG_FEED_KIND, kind.name)
+                    putLong(ARG_PARENT_ID, parentAreaId)
+                    putLong(ARG_AREA_ID, areaId)
+                }
             }
         }
     }

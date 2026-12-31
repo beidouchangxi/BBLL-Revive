@@ -44,6 +44,24 @@ class BiliExtApi(private val networkManager: NetworkManager) {
 
     data class LiveHistoryDm(val uid: String, val timeline: String, val text: String)
 
+    data class LiveRoomEntry(
+        val roomId: Long,
+        val uid: Long,
+        val uname: String,
+        val title: String,
+        val cover: String,
+        val areaName: String,
+        val online: Long,
+        val watchedText: String = ""
+    )
+
+    data class LiveRoomPageResult(
+        val ok: Boolean,
+        val errorMessage: String = "",
+        val hasMore: Boolean = false,
+        val entries: List<LiveRoomEntry> = emptyList()
+    )
+
     data class SubtitleCue(val fromMs: Long, val toMs: Long, val content: String)
 
     data class FollowerEntry(
@@ -661,6 +679,104 @@ class BiliExtApi(private val networkManager: NetworkManager) {
             onHttpError = { CollectionVideosPageResult(ok = false, errorMessage = "合集视频加载失败 (HTTP $it)") },
             onException = { CollectionVideosPageResult(ok = false, errorMessage = "合集视频加载失败: ${it.message ?: "网络异常"}") },
             onSuccess = { BiliExtParsers.parseCollectionVideosResponse(it, safePage, safeSize) }
+        )
+    }
+
+    /**
+     * Fetches personalized live recommendations via WBI-signed
+     * `xlive/web-interface/v1/second/getUserRecommend`, matching Bilibili's personalized live feed.
+     */
+    suspend fun fetchLiveUserRecommend(
+        page: Int = 1,
+        pageSize: Int = 24
+    ): LiveRoomPageResult {
+        val safePage = page.coerceAtLeast(1)
+        val safeSize = pageSize.coerceIn(10, 30)
+        val params = LinkedHashMap<String, String>().apply {
+            put("platform", "web")
+            put("page", safePage.toString())
+            put("page_size", safeSize.toString())
+            put("web_location", "444.8")
+        }
+        return executeGet(
+            url = buildWbiUrl("https://api.live.bilibili.com/xlive/web-interface/v1/second/getUserRecommend", params),
+            referer = "https://live.bilibili.com/",
+            onHttpError = { LiveRoomPageResult(ok = false, errorMessage = "推荐直播加载失败 (HTTP $it)") },
+            onException = { LiveRoomPageResult(ok = false, errorMessage = "推荐直播加载失败: ${it.message ?: "网络异常"}") },
+            onSuccess = { BiliExtParsers.parseLiveRoomListResponse(it, safeSize) }
+        )
+    }
+
+    /**
+     * Fetches live rooms for a parent/sub area via WBI-signed `xlive/web-interface/v1/second/getList`,
+     * falling back transparently to `room/v3/area/getRoomList` if risk-controlled or unavailable.
+     */
+    suspend fun fetchLiveAreaRooms(
+        parentAreaId: Long,
+        areaId: Long = 0L,
+        page: Int = 1,
+        pageSize: Int = 24
+    ): LiveRoomPageResult {
+        val safePage = page.coerceAtLeast(1)
+        val safeSize = pageSize.coerceIn(10, 30)
+        val params = LinkedHashMap<String, String>().apply {
+            put("platform", "web")
+            put("parent_area_id", parentAreaId.toString())
+            put("area_id", areaId.toString())
+            put("page", safePage.toString())
+            put("sort_type", "")
+            put("web_location", "444.8")
+        }
+        val primary = executeGet(
+            url = buildWbiUrl("https://api.live.bilibili.com/xlive/web-interface/v1/second/getList", params),
+            referer = "https://live.bilibili.com/p/eden/area-tags?parentAreaId=$parentAreaId&areaId=$areaId",
+            onHttpError = { LiveRoomPageResult(ok = false, errorMessage = "直播分区加载失败 (HTTP $it)") },
+            onException = { LiveRoomPageResult(ok = false, errorMessage = "直播分区加载失败: ${it.message ?: "网络异常"}") },
+            onSuccess = { BiliExtParsers.parseLiveRoomListResponse(it, safeSize) }
+        )
+        if (primary.ok && (primary.entries.isNotEmpty() || safePage > 1)) {
+            return primary
+        }
+        val fallbackUrl = "https://api.live.bilibili.com/room/v3/area/getRoomList".toHttpUrl().newBuilder()
+            .addQueryParameter("platform", "web")
+            .addQueryParameter("parent_area_id", parentAreaId.toString())
+            .addQueryParameter("area_id", areaId.toString())
+            .addQueryParameter("page", safePage.toString())
+            .addQueryParameter("page_size", safeSize.toString())
+            .build()
+            .toString()
+        return executeGet(
+            url = fallbackUrl,
+            referer = "https://live.bilibili.com/",
+            onHttpError = { LiveRoomPageResult(ok = false, errorMessage = "直播分区加载失败 (HTTP $it)") },
+            onException = { LiveRoomPageResult(ok = false, errorMessage = "直播分区加载失败: ${it.message ?: "网络异常"}") },
+            onSuccess = { BiliExtParsers.parseLiveRoomListResponse(it, safeSize) }
+        )
+    }
+
+    /**
+     * Fetches currently live streamers followed by the signed-in user via
+     * `xlive/web-ucenter/user/following`.
+     */
+    suspend fun fetchFollowingLiveRooms(
+        page: Int = 1,
+        pageSize: Int = 24
+    ): LiveRoomPageResult {
+        val safePage = page.coerceAtLeast(1)
+        val safeSize = pageSize.coerceIn(10, 29)
+        val url = "https://api.live.bilibili.com/xlive/web-ucenter/user/following".toHttpUrl().newBuilder()
+            .addQueryParameter("page", safePage.toString())
+            .addQueryParameter("page_size", safeSize.toString())
+            .addQueryParameter("ignoreRecord", "1")
+            .addQueryParameter("hit_ab", "true")
+            .build()
+            .toString()
+        return executeGet(
+            url = url,
+            referer = "https://live.bilibili.com/",
+            onHttpError = { LiveRoomPageResult(ok = false, errorMessage = "关注直播加载失败 (HTTP $it)") },
+            onException = { LiveRoomPageResult(ok = false, errorMessage = "关注直播加载失败: ${it.message ?: "网络异常"}") },
+            onSuccess = { BiliExtParsers.parseFollowingLiveResponse(it, safePage) }
         )
     }
 

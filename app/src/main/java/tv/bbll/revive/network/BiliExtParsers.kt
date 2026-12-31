@@ -788,4 +788,131 @@ internal object BiliExtParsers {
             BiliExtApi.DynamicVideoFeedUpsResult(ok = false)
         }
     }
+
+    internal fun parseLiveRoomListResponse(body: String, pageSize: Int = 20): BiliExtApi.LiveRoomPageResult {
+        if (body.isBlank()) return BiliExtApi.LiveRoomPageResult(ok = false, errorMessage = "直播响应为空")
+        return try {
+            val root = JsonParser.parseString(body).asJsonObject
+            val code = root.optInt("code", -1)
+            if (code != 0) {
+                val msg = root.optStr("message").ifBlank { "直播加载失败 ($code)" }
+                return BiliExtApi.LiveRoomPageResult(ok = false, errorMessage = msg)
+            }
+            val data = root.optObj("data") ?: return BiliExtApi.LiveRoomPageResult(ok = true, hasMore = false)
+            val arr = data.optArr("list")
+            val entries = buildList {
+                if (arr != null) {
+                    for (el in arr) {
+                        val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                        val roomId = obj.optLong("roomid", 0L)
+                        if (roomId <= 0L) continue
+                        val cover = firstNonBlank(
+                            obj.optStr("cover"),
+                            obj.optStr("user_cover"),
+                            obj.optStr("system_cover"),
+                            obj.optStr("keyframe")
+                        )
+                        val areaName = firstNonBlank(
+                            obj.optStr("area_name"),
+                            obj.optStr("area_v2_name"),
+                            obj.optStr("parent_name")
+                        )
+                        val watched = obj.optObj("watched_show")?.optStr("text_small").orEmpty().trim()
+                        add(
+                            BiliExtApi.LiveRoomEntry(
+                                roomId = roomId,
+                                uid = obj.optLong("uid", 0L),
+                                uname = obj.optStr("uname").trim(),
+                                title = obj.optStr("title").trim(),
+                                cover = ImageUrlUtils.normalizeHttps(cover),
+                                areaName = areaName,
+                                online = obj.optLong("online", 0L),
+                                watchedText = watched
+                            )
+                        )
+                    }
+                }
+            }
+            val hasMoreInt = data.optInt("has_more", -1)
+            val hasMore = when {
+                entries.isEmpty() -> false
+                hasMoreInt >= 0 -> hasMoreInt == 1
+                else -> entries.size >= (pageSize / 2).coerceAtLeast(1)
+            }
+            BiliExtApi.LiveRoomPageResult(ok = true, hasMore = hasMore, entries = entries)
+        } catch (e: Exception) {
+            BiliExtApi.LiveRoomPageResult(ok = false, errorMessage = "直播数据解析失败: ${e.message ?: "格式异常"}")
+        }
+    }
+
+    internal fun parseFollowingLiveResponse(body: String, page: Int): BiliExtApi.LiveRoomPageResult {
+        if (body.isBlank()) return BiliExtApi.LiveRoomPageResult(ok = false, errorMessage = "关注直播响应为空")
+        return try {
+            val root = JsonParser.parseString(body).asJsonObject
+            val code = root.optInt("code", -1)
+            if (code == -101) {
+                return BiliExtApi.LiveRoomPageResult(ok = false, errorMessage = "请先登录后查看关注的直播")
+            }
+            if (code != 0) {
+                val msg = root.optStr("message").ifBlank { "关注直播加载失败 ($code)" }
+                return BiliExtApi.LiveRoomPageResult(ok = false, errorMessage = msg)
+            }
+            val data = root.optObj("data") ?: return BiliExtApi.LiveRoomPageResult(ok = true, hasMore = false)
+            val totalPage = data.optInt("totalPage", 1)
+            val arr = data.optArr("list")
+            var sawOffline = false
+            val entries = buildList {
+                if (arr != null) {
+                    for (el in arr) {
+                        val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                        val liveStatus = obj.optInt("live_status", 0)
+                        if (liveStatus != 1) {
+                            sawOffline = true
+                            continue
+                        }
+                        val roomId = obj.optLong("roomid", 0L)
+                        if (roomId <= 0L) continue
+                        val cover = firstNonBlank(
+                            obj.optStr("room_cover"),
+                            obj.optStr("cover"),
+                            obj.optStr("pic"),
+                            obj.optStr("face")
+                        )
+                        val areaName = firstNonBlank(
+                            obj.optStr("area_name_v2"),
+                            obj.optStr("area_name")
+                        )
+                        val watched = firstNonBlank(
+                            obj.optStr("text_small"),
+                            obj.optObj("watched_show")?.optStr("text_small").orEmpty()
+                        )
+                        add(
+                            BiliExtApi.LiveRoomEntry(
+                                roomId = roomId,
+                                uid = obj.optLong("uid", 0L),
+                                uname = obj.optStr("uname").trim(),
+                                title = obj.optStr("title").trim(),
+                                cover = ImageUrlUtils.normalizeHttps(cover),
+                                areaName = areaName,
+                                online = obj.optLong("online", 0L),
+                                watchedText = watched
+                            )
+                        )
+                    }
+                }
+            }
+            val hasMore = entries.isNotEmpty() && !sawOffline && page < totalPage
+            BiliExtApi.LiveRoomPageResult(ok = true, hasMore = hasMore, entries = entries)
+        } catch (e: Exception) {
+            BiliExtApi.LiveRoomPageResult(ok = false, errorMessage = "关注直播解析失败: ${e.message ?: "格式异常"}")
+        }
+    }
+
+    private fun firstNonBlank(vararg values: String): String {
+        for (v in values) {
+            val trimmed = v.trim()
+            if (trimmed.isNotEmpty()) return trimmed
+        }
+        return ""
+    }
 }

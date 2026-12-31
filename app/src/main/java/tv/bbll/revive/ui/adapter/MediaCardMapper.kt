@@ -76,6 +76,17 @@ object MediaCardMapper {
         roomId = r.roomid
     )
 
+    fun fromLiveRoomEntry(r: BiliExtApi.LiveRoomEntry): MediaCardItem = MediaCardItem(
+        title = r.title,
+        coverUrl = r.cover,
+        upName = r.uname,
+        playCountText = r.watchedText.ifEmpty { FormatUtils.formatCount(r.online) },
+        durationText = r.areaName,
+        bvid = if (r.uid > 0L) r.uid.toString() else "",
+        isLive = true,
+        roomId = r.roomId
+    )
+
     fun fromLaneItem(s: LaneItemModel): MediaCardItem = MediaCardItem(
         title = s.title.orEmpty(),
         coverUrl = s.cover.orEmpty(),
