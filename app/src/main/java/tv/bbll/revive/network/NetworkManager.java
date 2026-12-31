@@ -529,6 +529,35 @@ public final class NetworkManager {
         this.cookieJar.clear();
     }
 
+    public final int importWebCookies(java.util.Map<String, String> cookies) {
+        if (cookies == null || cookies.isEmpty()) return 0;
+        okhttp3.HttpUrl biliUrl = okhttp3.HttpUrl.parse(API_BASE);
+        if (biliUrl == null) return 0;
+        long expiresAt = System.currentTimeMillis() + 180L * 24L * 60L * 60L * 1000L;
+        java.util.ArrayList<Cookie> parsed = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, String> entry : cookies.entrySet()) {
+            String name = entry.getKey();
+            String value = entry.getValue();
+            if (name == null || value == null) continue;
+            String trimName = name.trim();
+            String trimVal = value.trim();
+            if (trimName.isEmpty() || trimVal.isEmpty()) continue;
+            try {
+                parsed.add(new Cookie.Builder()
+                    .name(trimName)
+                    .value(trimVal)
+                    .domain("bilibili.com")
+                    .path("/")
+                    .expiresAt(expiresAt)
+                    .build());
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        if (parsed.isEmpty()) return 0;
+        this.cookieJar.saveFromResponse(biliUrl, parsed);
+        return parsed.size();
+    }
+
     public final String getCurrentUA() {
         return this.currentUA;
     }

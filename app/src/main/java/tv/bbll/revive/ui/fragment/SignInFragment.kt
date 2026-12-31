@@ -23,6 +23,7 @@ import tv.bbll.revive.network.NetResultCallback
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.network.response.BaseResponse
 import tv.bbll.revive.ui.MainActivity
+import tv.bbll.revive.ui.dialog.WebLoginDialog
 import org.koin.android.ext.android.inject
 
 class SignInFragment : Fragment() {
@@ -34,6 +35,8 @@ class SignInFragment : Fragment() {
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
     private lateinit var checkButton: Button
+    private lateinit var otherWayButton: TextView
+    private var webLoginDialog: WebLoginDialog? = null
 
     private var qrcodeKey: String = ""
     private val handler = Handler(Looper.getMainLooper())
@@ -57,11 +60,40 @@ class SignInFragment : Fragment() {
         progressBar = view.findViewById(R.id.progressBar)
         statusText = view.findViewById(R.id.text_result)
         checkButton = view.findViewById(R.id.button_check_result)
+        otherWayButton = view.findViewById(R.id.button_other_way_login)
 
         checkButton.setOnClickListener {
             if (qrcodeKey.isNotEmpty()) checkScanResult() else loadQrCode()
         }
+        otherWayButton.setOnClickListener {
+            openWebLoginDialog()
+        }
         loadQrCode()
+    }
+
+    private fun openWebLoginDialog() {
+        val ctx = context ?: return
+        if (webLoginDialog?.isShowing == true) return
+        handler.removeCallbacks(pollRunnable)
+        webLoginDialog = WebLoginDialog(
+            context = ctx,
+            networkManager = networkManager,
+            onCookiesCaptured = {
+                webLoginDialog = null
+                if (!isAdded) return@WebLoginDialog
+                statusText.text = "网页登录成功！"
+                appState.isLogin = true
+                handler.removeCallbacks(pollRunnable)
+                (activity as? MainActivity)?.onLoginSuccess()
+            },
+            onCancelled = {
+                webLoginDialog = null
+                if (isAdded && qrcodeKey.isNotEmpty()) {
+                    handler.removeCallbacks(pollRunnable)
+                    handler.postDelayed(pollRunnable, 3000L)
+                }
+            }
+        ).also { it.show() }
     }
 
     private fun loadQrCode() {
@@ -145,6 +177,8 @@ class SignInFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        webLoginDialog?.dismiss()
+        webLoginDialog = null
         handler.removeCallbacksAndMessages(null)
     }
 }
