@@ -98,7 +98,9 @@ class ProfileHeaderController(
 
         val infoCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = context.dp(12f)
+            }
         }
 
         val nameRow = LinearLayout(context).apply {
@@ -112,6 +114,7 @@ class ProfileHeaderController(
             setTextColor(Color.WHITE)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            maxWidth = context.dp(240f)
         }
         levelBadgeView = TextView(context).apply {
             textSize = 11f
@@ -147,6 +150,8 @@ class ProfileHeaderController(
             text = if (targetMid > 0L) "UID $targetMid" else ""
             textSize = 13f
             setTextColor(Color.parseColor("#AABBCC"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -189,9 +194,12 @@ class ProfileHeaderController(
                 text = "动态 --   ·   硬币 ${appState.coinMoney}"
                 textSize = 13f
                 setTextColor(ThemePalette.textSecondaryColor)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(
+                    0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
+                    1f
                 ).apply { marginStart = context.dp(10f) }
             }
             textDynamicStat = dynStat
@@ -380,6 +388,8 @@ class ProfileHeaderController(
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             isFocusable = true
             isClickable = true
             setPadding(context.dp(12f), context.dp(4f), context.dp(12f), context.dp(4f))

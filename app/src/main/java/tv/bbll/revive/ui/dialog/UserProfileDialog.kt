@@ -243,22 +243,32 @@ class UserProfileDialog(
         currentSizeMode = mode
 
         val dm = context.resources.displayMetrics
+        val maxDialogW = (dm.widthPixels * 0.92f).toInt()
         val lp = contentRow.layoutParams as LinearLayout.LayoutParams
         val (targetW, targetH) = when (mode) {
             SizeMode.COMPACT -> {
                 lp.height = context.dp(108f)
                 lp.weight = 0f
-                (dm.widthPixels * 0.60f).toInt().coerceAtLeast(context.dp(540f)) to ViewGroup.LayoutParams.WRAP_CONTENT
+                val compactW = if (isSelf) {
+                    (dm.widthPixels * 0.76f).toInt().coerceAtLeast(context.dp(720f))
+                } else {
+                    (dm.widthPixels * 0.60f).toInt().coerceAtLeast(context.dp(620f))
+                }
+                compactW.coerceAtMost(maxDialogW) to ViewGroup.LayoutParams.WRAP_CONTENT
             }
             SizeMode.MEDIUM -> {
                 lp.height = context.dp(232f)
                 lp.weight = 0f
-                (dm.widthPixels * 0.76f).toInt().coerceAtLeast(context.dp(660f)) to ViewGroup.LayoutParams.WRAP_CONTENT
+                (dm.widthPixels * 0.76f).toInt()
+                    .coerceAtLeast(context.dp(720f))
+                    .coerceAtMost(maxDialogW) to ViewGroup.LayoutParams.WRAP_CONTENT
             }
             SizeMode.EXPANDED -> {
                 lp.height = 0
                 lp.weight = 1f
-                (dm.widthPixels * 0.88f).toInt().coerceAtLeast(context.dp(760f)) to
+                (dm.widthPixels * 0.88f).toInt()
+                    .coerceAtLeast(context.dp(760f))
+                    .coerceAtMost(maxDialogW) to
                     (dm.heightPixels * 0.88f).toInt().coerceAtLeast(context.dp(480f))
             }
         }
