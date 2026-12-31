@@ -36,7 +36,7 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
 
     private lateinit var viewPager: ViewPager
 
-    enum class FeedKind { RECOMMEND, FOLLOWING, AREA }
+    enum class FeedKind { FOLLOWING, RECOMMEND, GAME, AREA }
 
     private data class LiveTabSpec(
         val title: String,
@@ -46,16 +46,14 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
     )
 
     private val tabs = listOf(
-        LiveTabSpec("推荐", FeedKind.RECOMMEND),
         LiveTabSpec("关注", FeedKind.FOLLOWING),
+        LiveTabSpec("推荐", FeedKind.RECOMMEND),
         LiveTabSpec("聊天室", FeedKind.AREA, parentAreaId = 14L),
         LiveTabSpec("颜值", FeedKind.AREA, parentAreaId = 1L, areaId = 145L),
+        LiveTabSpec("游戏", FeedKind.GAME),
         LiveTabSpec("虚拟主播", FeedKind.AREA, parentAreaId = 9L),
         LiveTabSpec("娱乐", FeedKind.AREA, parentAreaId = 1L),
         LiveTabSpec("生活", FeedKind.AREA, parentAreaId = 10L),
-        LiveTabSpec("网游", FeedKind.AREA, parentAreaId = 2L),
-        LiveTabSpec("手游", FeedKind.AREA, parentAreaId = 3L),
-        LiveTabSpec("单机游戏", FeedKind.AREA, parentAreaId = 6L),
         LiveTabSpec("电台", FeedKind.AREA, parentAreaId = 5L),
         LiveTabSpec("知识", FeedKind.AREA, parentAreaId = 11L),
         LiveTabSpec("赛事", FeedKind.AREA, parentAreaId = 13L),
@@ -100,6 +98,8 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
         }
         viewPager.offscreenPageLimit = 1
         tabLayout.setupWithViewPager(viewPager)
+        // Default to "推荐" (index 1) so "关注" sits at the very front while opening straight into recommendations
+        viewPager.setCurrentItem(1, false)
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab?) {}
             override fun onTabUnselected(tab: TabLayout.Tab?) {}
@@ -248,15 +248,9 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
             loading = true
             viewLifecycleOwner.lifecycleScope.launch {
                 val res = when (feedKind) {
-                    FeedKind.RECOMMEND -> {
-                        val rec = biliExtApi.fetchLiveUserRecommend(page)
-                        if (rec.ok && (rec.entries.isNotEmpty() || append)) {
-                            rec
-                        } else {
-                            biliExtApi.fetchLiveAreaRooms(0L, 0L, page)
-                        }
-                    }
+                    FeedKind.RECOMMEND -> biliExtApi.fetchLiveUserRecommend(page)
                     FeedKind.FOLLOWING -> biliExtApi.fetchFollowingLiveRooms(page)
+                    FeedKind.GAME -> biliExtApi.fetchLiveGameRooms(page)
                     FeedKind.AREA -> biliExtApi.fetchLiveAreaRooms(parentAreaId, areaId, page)
                 }
 

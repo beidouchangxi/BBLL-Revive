@@ -799,7 +799,7 @@ internal object BiliExtParsers {
                 return BiliExtApi.LiveRoomPageResult(ok = false, errorMessage = msg)
             }
             val data = root.optObj("data") ?: return BiliExtApi.LiveRoomPageResult(ok = true, hasMore = false)
-            val arr = data.optArr("list")
+            val arr = data.optArr("list") ?: data.optArr("recommend_room_list")
             val entries = buildList {
                 if (arr != null) {
                     for (el in arr) {

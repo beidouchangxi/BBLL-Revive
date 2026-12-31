@@ -99,4 +99,33 @@ class LiveParsersTest {
         assertFalse(res.ok)
         assertTrue(res.errorMessage.contains("登录"))
     }
+
+    @Test
+    fun parseLiveRoomListResponse_parsesWebMainRecommendRoomList() {
+        val json = """
+            {
+              "code": 0,
+              "data": {
+                "recommend_room_list": [
+                  {
+                    "roomid": 3001,
+                    "uid": 77,
+                    "uname": "热链-淮河路",
+                    "title": "跳舞没服过",
+                    "cover": "https://i0.hdslb.com/bfs/live/rec.jpg",
+                    "area_v2_name": "团播",
+                    "online": 329,
+                    "watched_show": { "text_small": "329" }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val res = BiliExtParsers.parseLiveRoomListResponse(json, pageSize = 12)
+        assertTrue(res.ok)
+        assertEquals(1, res.entries.size)
+        assertEquals(3001L, res.entries[0].roomId)
+        assertEquals("团播", res.entries[0].areaName)
+        assertEquals("329", res.entries[0].watchedText)
+    }
 }

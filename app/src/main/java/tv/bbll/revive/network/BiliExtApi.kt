@@ -2,6 +2,8 @@ package tv.bbll.revive.network
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.FormBody
@@ -684,27 +686,73 @@ class BiliExtApi(private val networkManager: NetworkManager) {
 
     /**
      * Fetches personalized live recommendations via WBI-signed
-     * `xlive/web-interface/v1/second/getUserRecommend`, matching Bilibili's personalized live feed.
+     * `xlive/web-interface/v1/webMain/getMoreRecList` (with `webMain/getList` fallback),
+     * matching Bilibili's personalized live recommendation feed rather than global top-online dump.
      */
     suspend fun fetchLiveUserRecommend(
         page: Int = 1,
-        pageSize: Int = 24
+        pageSize: Int = 12
     ): LiveRoomPageResult {
         val safePage = page.coerceAtLeast(1)
-        val safeSize = pageSize.coerceIn(10, 30)
         val params = LinkedHashMap<String, String>().apply {
             put("platform", "web")
             put("page", safePage.toString())
-            put("page_size", safeSize.toString())
-            put("web_location", "444.8")
+            put("web_location", "444.7")
         }
-        return executeGet(
-            url = buildWbiUrl("https://api.live.bilibili.com/xlive/web-interface/v1/second/getUserRecommend", params),
+        val primary = executeGet(
+            url = buildWbiUrl("https://api.live.bilibili.com/xlive/web-interface/v1/webMain/getMoreRecList", params),
             referer = "https://live.bilibili.com/",
             onHttpError = { LiveRoomPageResult(ok = false, errorMessage = "推荐直播加载失败 (HTTP $it)") },
             onException = { LiveRoomPageResult(ok = false, errorMessage = "推荐直播加载失败: ${it.message ?: "网络异常"}") },
-            onSuccess = { BiliExtParsers.parseLiveRoomListResponse(it, safeSize) }
+            onSuccess = { BiliExtParsers.parseLiveRoomListResponse(it, pageSize) }
         )
+        if (primary.ok && primary.entries.isNotEmpty()) {
+            return primary
+        }
+        val fallbackParams = LinkedHashMap<String, String>().apply {
+            put("platform", "web")
+            put("web_location", "444.7")
+        }
+        return executeGet(
+            url = buildWbiUrl("https://api.live.bilibili.com/xlive/web-interface/v1/webMain/getList", fallbackParams),
+            referer = "https://live.bilibili.com/",
+            onHttpError = { LiveRoomPageResult(ok = false, errorMessage = "推荐直播加载失败 (HTTP $it)") },
+            onException = { LiveRoomPageResult(ok = false, errorMessage = "推荐直播加载失败: ${it.message ?: "网络异常"}") },
+            onSuccess = { BiliExtParsers.parseLiveRoomListResponse(it, pageSize) }
+        )
+    }
+
+    /**
+     * Fetches unified "游戏" live rooms by interleaving 网游(2), 手游(3), and 单机游戏(6)
+     * in parallel, matching the mobile Bilibili app's consolidated 游戏 tab.
+     */
+    suspend fun fetchLiveGameRooms(page: Int = 1): LiveRoomPageResult = coroutineScope {
+        val online = async { fetchLiveAreaRooms(parentAreaId = 2L, areaId = 0L, page = page, pageSize = 12) }
+        val mobile = async { fetchLiveAreaRooms(parentAreaId = 3L, areaId = 0L, page = page, pageSize = 12) }
+        val single = async { fetchLiveAreaRooms(parentAreaId = 6L, areaId = 0L, page = page, pageSize = 12) }
+        val results = listOf(online.await(), mobile.await(), single.await())
+        val lists = results.map { it.entries }
+        val maxLen = lists.maxOfOrNull { it.size } ?: 0
+        val seen = HashSet<Long>()
+        val merged = ArrayList<LiveRoomEntry>(maxLen * 3)
+        for (i in 0 until maxLen) {
+            for (lst in lists) {
+                if (i < lst.size && seen.add(lst[i].roomId)) {
+                    merged.add(lst[i])
+                }
+            }
+        }
+        val anyOk = results.any { it.ok }
+        val hasMore = results.any { it.hasMore }
+        if (anyOk) {
+            LiveRoomPageResult(ok = true, hasMore = hasMore, entries = merged)
+        } else {
+            LiveRoomPageResult(
+                ok = false,
+                errorMessage = results.firstOrNull { it.errorMessage.isNotEmpty() }?.errorMessage
+                    ?: "游戏直播加载失败"
+            )
+        }
     }
 
     /**
@@ -724,7 +772,7 @@ class BiliExtApi(private val networkManager: NetworkManager) {
             put("parent_area_id", parentAreaId.toString())
             put("area_id", areaId.toString())
             put("page", safePage.toString())
-            put("sort_type", "")
+            put("sort_type", "online")
             put("web_location", "444.8")
         }
         val primary = executeGet(
@@ -734,7 +782,10 @@ class BiliExtApi(private val networkManager: NetworkManager) {
             onException = { LiveRoomPageResult(ok = false, errorMessage = "直播分区加载失败: ${it.message ?: "网络异常"}") },
             onSuccess = { BiliExtParsers.parseLiveRoomListResponse(it, safeSize) }
         )
-        if (primary.ok && (primary.entries.isNotEmpty() || safePage > 1)) {
+        val primaryHasActiveRooms = primary.entries.any {
+            it.online > 0L || (it.watchedText.isNotEmpty() && it.watchedText != "0")
+        }
+        if (primary.ok && primaryHasActiveRooms) {
             return primary
         }
         val fallbackUrl = "https://api.live.bilibili.com/room/v3/area/getRoomList".toHttpUrl().newBuilder()
@@ -743,6 +794,7 @@ class BiliExtApi(private val networkManager: NetworkManager) {
             .addQueryParameter("area_id", areaId.toString())
             .addQueryParameter("page", safePage.toString())
             .addQueryParameter("page_size", safeSize.toString())
+            .addQueryParameter("sort_type", "online")
             .build()
             .toString()
         return executeGet(
