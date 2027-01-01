@@ -85,6 +85,7 @@ class UserProfileDialog(
     private lateinit var tabCollections: TextView
     private lateinit var btnTimeFilter: TextView
 
+    private lateinit var rootPanel: LinearLayout
     private lateinit var contentRow: LinearLayout
     private lateinit var progressBar: ProgressBar
     private lateinit var emptyOrErrorTv: TextView
@@ -148,6 +149,7 @@ class UserProfileDialog(
             padHDp = 24f,
             padVDp = 18f
         )
+        rootPanel = root
 
         root.addView(headerController.rootView)
         root.addView(View(context).apply {
@@ -214,30 +216,33 @@ class UserProfileDialog(
         return super.onKeyDown(keyCode, event)
     }
 
-    private fun computeDesiredSizeMode(): SizeMode = when (activeTab) {
-        Tab.VIDEOS -> when {
-            !videosTab.loadedOnce -> if (isSelf) SizeMode.COMPACT else SizeMode.EXPANDED
-            videosTab.itemCount == 0 -> SizeMode.COMPACT
-            videosTab.itemCount <= 3 -> SizeMode.MEDIUM
-            else -> SizeMode.EXPANDED
-        }
-        Tab.DYNAMICS -> when {
-            !dynamicsTab.loadedOnce -> currentSizeMode ?: if (isSelf) SizeMode.COMPACT else SizeMode.EXPANDED
-            dynamicsTab.itemCount == 0 -> SizeMode.COMPACT
-            dynamicsTab.itemCount == 1 -> SizeMode.MEDIUM
-            else -> SizeMode.EXPANDED
-        }
-        Tab.COLLECTIONS -> when {
-            collectionsTab.isInDetail -> SizeMode.EXPANDED
-            !collectionsTab.loadedOnce -> currentSizeMode ?: SizeMode.COMPACT
-            collectionsTab.collectionsCount == 0 -> SizeMode.COMPACT
-            collectionsTab.collectionsCount <= 2 -> SizeMode.MEDIUM
-            else -> SizeMode.EXPANDED
+    private fun computeDesiredSizeMode(): SizeMode {
+        if (!isSelf) return SizeMode.EXPANDED
+        return when (activeTab) {
+            Tab.VIDEOS -> when {
+                !videosTab.loadedOnce || videosTab.isLoadingOrAutoLocating -> currentSizeMode ?: SizeMode.COMPACT
+                videosTab.itemCount == 0 -> SizeMode.COMPACT
+                videosTab.itemCount <= 3 -> SizeMode.MEDIUM
+                else -> SizeMode.EXPANDED
+            }
+            Tab.DYNAMICS -> when {
+                !dynamicsTab.loadedOnce -> currentSizeMode ?: SizeMode.COMPACT
+                dynamicsTab.itemCount == 0 -> SizeMode.COMPACT
+                dynamicsTab.itemCount == 1 -> SizeMode.MEDIUM
+                else -> SizeMode.EXPANDED
+            }
+            Tab.COLLECTIONS -> when {
+                collectionsTab.isInDetail -> SizeMode.EXPANDED
+                !collectionsTab.loadedOnce -> currentSizeMode ?: SizeMode.COMPACT
+                collectionsTab.collectionsCount == 0 -> SizeMode.COMPACT
+                collectionsTab.collectionsCount <= 2 -> SizeMode.MEDIUM
+                else -> SizeMode.EXPANDED
+            }
         }
     }
 
     private fun updateAdaptiveSize(force: Boolean = false) {
-        if (!::contentRow.isInitialized) return
+        if (!::contentRow.isInitialized || !::rootPanel.isInitialized) return
         updateQuickJumpRail()
         val mode = computeDesiredSizeMode()
         if (!force && mode == currentSizeMode) return
@@ -246,8 +251,10 @@ class UserProfileDialog(
         val dm = context.resources.displayMetrics
         val maxDialogW = (dm.widthPixels * 0.92f).toInt()
         val lp = contentRow.layoutParams as LinearLayout.LayoutParams
+        val rootLp = rootPanel.layoutParams
         val (targetW, targetH) = when (mode) {
             SizeMode.COMPACT -> {
+                rootLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 lp.height = context.dp(108f)
                 lp.weight = 0f
                 val compactW = if (isSelf) {
@@ -258,6 +265,7 @@ class UserProfileDialog(
                 compactW.coerceAtMost(maxDialogW) to ViewGroup.LayoutParams.WRAP_CONTENT
             }
             SizeMode.MEDIUM -> {
+                rootLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 lp.height = context.dp(232f)
                 lp.weight = 0f
                 (dm.widthPixels * 0.76f).toInt()
@@ -265,6 +273,7 @@ class UserProfileDialog(
                     .coerceAtMost(maxDialogW) to ViewGroup.LayoutParams.WRAP_CONTENT
             }
             SizeMode.EXPANDED -> {
+                rootLp.height = ViewGroup.LayoutParams.MATCH_PARENT
                 lp.height = 0
                 lp.weight = 1f
                 (dm.widthPixels * 0.88f).toInt()
@@ -273,6 +282,7 @@ class UserProfileDialog(
                     (dm.heightPixels * 0.88f).toInt().coerceAtLeast(context.dp(480f))
             }
         }
+        rootPanel.layoutParams = rootLp
         contentRow.layoutParams = lp
         window?.setLayout(targetW, targetH)
     }
@@ -310,6 +320,9 @@ class UserProfileDialog(
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1
             isFocusable = true
             isClickable = true
             setPadding(context.dp(18f), context.dp(7f), context.dp(18f), context.dp(7f))
@@ -331,6 +344,9 @@ class UserProfileDialog(
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1
             isFocusable = true
             isFocusableInTouchMode = true
             isClickable = true

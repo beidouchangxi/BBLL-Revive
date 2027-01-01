@@ -56,6 +56,7 @@ class ProfileVideosTabController(
         private set
     var loadedOnce: Boolean = false
         private set
+    val isLoadingOrAutoLocating: Boolean get() = loading || pendingAutoLocate
     var totalVideosCount: Int = 0
         private set
 
