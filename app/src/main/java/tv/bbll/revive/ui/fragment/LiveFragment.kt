@@ -311,7 +311,7 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 items.add(SubAreaChipItem(id = sub.id, label = sub.name, isMore = false))
             }
             if (allSubAreas.size > MAX_INLINE_SUB_AREAS) {
-                items.add(SubAreaChipItem(id = -1L, label = "更多 (${allSubAreas.size}) ▾", isMore = true))
+                items.add(SubAreaChipItem(id = -1L, label = "更多 (${allSubAreas.size}) ▼", isMore = true))
             }
             subAreaAdapter?.submit(items, selectedAreaId)
         }

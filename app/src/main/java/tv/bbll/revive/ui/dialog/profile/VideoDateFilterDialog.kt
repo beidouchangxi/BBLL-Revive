@@ -133,38 +133,38 @@ object VideoDateFilterDialog {
             val sBound = draftStartYear?.let { VideoDateFilter.DateBound(it, draftStartMonth, draftStartDay) }
             val eBound = draftEndYear?.let { VideoDateFilter.DateBound(it, draftEndMonth, draftEndDay) }
 
-            startYearBtn.text = if (draftStartYear == null) "不限 ▾" else "${draftStartYear}年 ▾"
+            startYearBtn.text = if (draftStartYear == null) "不限 ▼" else "${draftStartYear}年 ▼"
             if (draftStartYear == null) {
                 startMonthBtn.text = "--"
                 setChipEnabled(startMonthBtn, false)
                 startDayBtn.text = "--"
                 setChipEnabled(startDayBtn, false)
             } else {
-                startMonthBtn.text = if (draftStartMonth == null) "不选月 ▾" else "${draftStartMonth}月 ▾"
+                startMonthBtn.text = if (draftStartMonth == null) "不选月 ▼" else "${draftStartMonth}月 ▼"
                 setChipEnabled(startMonthBtn, true)
                 if (draftStartMonth == null) {
                     startDayBtn.text = "--"
                     setChipEnabled(startDayBtn, false)
                 } else {
-                    startDayBtn.text = if (draftStartDay == null) "不选日 ▾" else "${draftStartDay}日 ▾"
+                    startDayBtn.text = if (draftStartDay == null) "不选日 ▼" else "${draftStartDay}日 ▼"
                     setChipEnabled(startDayBtn, true)
                 }
             }
 
-            endYearBtn.text = if (draftEndYear == null) "现在 ▾" else "${draftEndYear}年 ▾"
+            endYearBtn.text = if (draftEndYear == null) "现在 ▼" else "${draftEndYear}年 ▼"
             if (draftEndYear == null) {
                 endMonthBtn.text = "--"
                 setChipEnabled(endMonthBtn, false)
                 endDayBtn.text = "--"
                 setChipEnabled(endDayBtn, false)
             } else {
-                endMonthBtn.text = if (draftEndMonth == null) "不选月 ▾" else "${draftEndMonth}月 ▾"
+                endMonthBtn.text = if (draftEndMonth == null) "不选月 ▼" else "${draftEndMonth}月 ▼"
                 setChipEnabled(endMonthBtn, true)
                 if (draftEndMonth == null) {
                     endDayBtn.text = "--"
                     setChipEnabled(endDayBtn, false)
                 } else {
-                    endDayBtn.text = if (draftEndDay == null) "不选日 ▾" else "${draftEndDay}日 ▾"
+                    endDayBtn.text = if (draftEndDay == null) "不选日 ▼" else "${draftEndDay}日 ▼"
                     setChipEnabled(endDayBtn, true)
                 }
             }

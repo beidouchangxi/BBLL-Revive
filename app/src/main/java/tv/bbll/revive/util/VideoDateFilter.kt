@@ -154,16 +154,16 @@ object VideoDateFilter {
     }
 
     fun rangeButtonLabel(start: DateBound?, end: DateBound?): String = when {
-        start == null && end == null -> "全部时间 ▾"
-        start != null && end == null -> "${compactBound(start)} - 现在 ▾"
-        start == null && end != null -> "最早 - ${compactBound(end)} ▾"
-        start == end -> "${compactBound(start!!)} ▾"
-        else -> "${compactBound(start!!)} - ${compactBound(end!!)} ▾"
+        start == null && end == null -> "全部时间 ▼"
+        start != null && end == null -> "${compactBound(start)} - 现在 ▼"
+        start == null && end != null -> "最早 - ${compactBound(end)} ▼"
+        start == end -> "${compactBound(start!!)} ▼"
+        else -> "${compactBound(start!!)} - ${compactBound(end!!)} ▼"
     }
 
     fun emptyMessage(start: DateBound?, end: DateBound?): String = when {
         start == null && end == null -> "暂无投稿视频"
-        else -> "${rangeButtonLabel(start, end).removeSuffix(" ▾")} 暂无投稿视频"
+        else -> "${rangeButtonLabel(start, end).removeSuffix(" ▼")} 暂无投稿视频"
     }
 
     fun buildYearOptions(
