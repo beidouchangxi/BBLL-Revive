@@ -282,9 +282,7 @@ class VideoPlayerFragment : Fragment() {
             commentsControllerProvider = { commentsController },
             skipClipControllerProvider = { skipClipController },
             onTogglePlayPause = {
-                debugOverlayController?.release()
-        debugOverlayController = null
-        exoPlayer?.let { p -> if (p.isPlaying) p.pause() else p.play() }
+                exoPlayer?.let { p -> if (p.isPlaying) p.pause() else p.play() }
             },
             onOpenSettingsMenu = {
                 if (isLive) settingsMenuController?.openLiveQualityMenu() else settingsMenuController?.openMainMenu()

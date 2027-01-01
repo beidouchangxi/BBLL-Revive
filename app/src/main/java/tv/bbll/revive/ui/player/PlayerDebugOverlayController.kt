@@ -231,7 +231,8 @@ class PlayerDebugOverlayController(
         container.visibility = if (show) View.VISIBLE else View.GONE
         handler.removeCallbacks(refreshTicker)
         if (show) {
-            handler.post(refreshTicker)
+            renderNow()
+            handler.postDelayed(refreshTicker, REFRESH_INTERVAL_MS)
         }
     }
 
