@@ -304,6 +304,23 @@ class AppPreferences(private val context: Context) {
             else -> "${qn}P"
         }
 
+        fun audioQualityLabel(audioId: Int, bandwidthBps: Long = 0L): String = when (audioId) {
+            30251 -> "Hi-Res"
+            30250 -> "杜比全景声"
+            30280 -> "192K"
+            30232 -> "132K"
+            30216 -> "64K"
+            else -> if (bandwidthBps >= 1000L) "${bandwidthBps / 1000L}K" else ""
+        }
+
+        fun liveQualityLabel(qn: Int): String = when (qn) {
+            10000 -> "原画"
+            400 -> "蓝光"
+            250 -> "超清"
+            150 -> "高清"
+            else -> ""
+        }
+
         fun dmFontSizeToScale(size: Int): Float = when (size) {
             30 -> 0.55f
             31 -> 0.60f

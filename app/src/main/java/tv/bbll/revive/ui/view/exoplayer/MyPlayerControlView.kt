@@ -36,6 +36,7 @@ class MyPlayerControlView @JvmOverloads constructor(
     val textTitle: TextView
     val textUpName: TextView
     val textSubTitle: TextView
+    val textStreamQuality: TextView
     val viewStatsRow: LinearLayout
     val buttonStatLike: TextView
     val buttonStatCoin: TextView
@@ -104,6 +105,7 @@ class MyPlayerControlView @JvmOverloads constructor(
         viewVideoStaff = findViewById(R.id.view_video_staff)
         textUpName = findViewById(R.id.text_up_name)
         textSubTitle = findViewById(R.id.text_sub_title)
+        textStreamQuality = findViewById(R.id.text_stream_quality)
         viewStatsRow = findViewById(R.id.view_stats_row)
         buttonStatLike = findViewById(R.id.button_stat_like)
         buttonStatCoin = findViewById(R.id.button_stat_coin)
@@ -187,6 +189,19 @@ class MyPlayerControlView @JvmOverloads constructor(
                 resetAutoHide()
             }
         })
+    }
+
+    fun updateStreamQualityBadge(videoLabel: String, audioLabel: String = "") {
+        val text = listOf(videoLabel.trim(), audioLabel.trim())
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
+        if (text.isEmpty()) {
+            textStreamQuality.visibility = View.GONE
+            textStreamQuality.text = ""
+        } else {
+            textStreamQuality.text = text
+            textStreamQuality.visibility = View.VISIBLE
+        }
     }
 
     fun updateTopMetadataFocusChain() {

@@ -997,6 +997,10 @@ class VideoPlayerFragment : Fragment() {
             return
         }
         player.setMediaSource(built.mediaSource)
+        playerView.controller.updateStreamQualityBadge(
+            videoLabel = AppPreferences.qualityLabel(built.qualityId),
+            audioLabel = AppPreferences.audioQualityLabel(built.audioQualityId, built.audioBandwidthBps)
+        )
         debugOverlayController?.setSourceMeta(
             PlayerDebugOverlayController.StreamSourceMeta(
                 streamType = built.streamType,
@@ -1139,6 +1143,9 @@ class VideoPlayerFragment : Fragment() {
             liveQuality = liveQuality,
             onDurl = { durl ->
                 val source = PlayerMediaSourceBuilder.buildLiveSource(durl, networkManager.currentUA)
+                playerView.controller.updateStreamQualityBadge(
+                    videoLabel = AppPreferences.liveQualityLabel(liveQuality)
+                )
                 debugOverlayController?.setSourceMeta(
                     PlayerDebugOverlayController.StreamSourceMeta(
                         streamType = "LIVE",
