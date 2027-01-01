@@ -46,11 +46,11 @@ class VideoDateFilterTest {
 
     @Test
     fun labelsAndOptions_formatCorrectly() {
-        assertEquals("全部时间 ▼", VideoDateFilter.rangeButtonLabel(null, null))
-        assertEquals("2025 - 现在 ▼", VideoDateFilter.rangeButtonLabel(VideoDateFilter.DateBound(2025, null), null))
-        assertEquals("2025.5 - 现在 ▼", VideoDateFilter.rangeButtonLabel(VideoDateFilter.DateBound(2025, 5), null))
+        assertEquals("全部时间", VideoDateFilter.rangeButtonLabel(null, null))
+        assertEquals("2025 - 现在", VideoDateFilter.rangeButtonLabel(VideoDateFilter.DateBound(2025, null), null))
+        assertEquals("2025.5 - 现在", VideoDateFilter.rangeButtonLabel(VideoDateFilter.DateBound(2025, 5), null))
         assertEquals(
-            "2024.3 - 2025.6 ▼",
+            "2024.3 - 2025.6",
             VideoDateFilter.rangeButtonLabel(VideoDateFilter.DateBound(2024, 3), VideoDateFilter.DateBound(2025, 6))
         )
         assertEquals("2025年1月1日", VideoDateFilter.formatStartBound(VideoDateFilter.DateBound(2025, null)))
@@ -84,8 +84,8 @@ class VideoDateFilterTest {
 
         assertEquals("2023年3月2日", VideoDateFilter.formatStartBound(start))
         assertEquals("2023年3月5日", VideoDateFilter.formatEndBound(end))
-        assertEquals("2023.3.2 - 2023.3.5 ▼", VideoDateFilter.rangeButtonLabel(start, end))
-        assertEquals("2023.3.2 ▼", VideoDateFilter.rangeButtonLabel(start, start))
+        assertEquals("2023.3.2 - 2023.3.5", VideoDateFilter.rangeButtonLabel(start, end))
+        assertEquals("2023.3.2", VideoDateFilter.rangeButtonLabel(start, start))
 
         val dayOpts = VideoDateFilter.buildDayOptions(
             year = 2023,

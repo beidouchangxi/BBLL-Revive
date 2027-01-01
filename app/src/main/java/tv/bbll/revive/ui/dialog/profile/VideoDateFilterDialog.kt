@@ -8,6 +8,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.widget.TextViewCompat
+import tv.bbll.revive.R
 import tv.bbll.revive.ui.dialog.TvDialogs
 import tv.bbll.revive.util.ThemePalette
 import tv.bbll.revive.util.VideoDateFilter
@@ -107,7 +109,16 @@ object VideoDateFilterDialog {
             chip.isEnabled = enabled
             chip.isFocusable = enabled
             chip.isClickable = enabled
-            chip.setTextColor(if (enabled) Color.WHITE else Color.parseColor("#66FFFFFF"))
+            val color = if (enabled) Color.WHITE else Color.parseColor("#66FFFFFF")
+            chip.setTextColor(color)
+            chip.compoundDrawablePadding = context.dp(4f)
+            chip.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                0,
+                0,
+                if (enabled) R.drawable.ic_chevron_down_small else 0,
+                0
+            )
+            TextViewCompat.setCompoundDrawableTintList(chip, android.content.res.ColorStateList.valueOf(color))
             applyChipBg(chip)
         }
 
@@ -133,38 +144,40 @@ object VideoDateFilterDialog {
             val sBound = draftStartYear?.let { VideoDateFilter.DateBound(it, draftStartMonth, draftStartDay) }
             val eBound = draftEndYear?.let { VideoDateFilter.DateBound(it, draftEndMonth, draftEndDay) }
 
-            startYearBtn.text = if (draftStartYear == null) "不限 ▼" else "${draftStartYear}年 ▼"
+            startYearBtn.text = if (draftStartYear == null) "不限" else "${draftStartYear}年"
+            setChipEnabled(startYearBtn, true)
             if (draftStartYear == null) {
                 startMonthBtn.text = "--"
                 setChipEnabled(startMonthBtn, false)
                 startDayBtn.text = "--"
                 setChipEnabled(startDayBtn, false)
             } else {
-                startMonthBtn.text = if (draftStartMonth == null) "不选月 ▼" else "${draftStartMonth}月 ▼"
+                startMonthBtn.text = if (draftStartMonth == null) "不选月" else "${draftStartMonth}月"
                 setChipEnabled(startMonthBtn, true)
                 if (draftStartMonth == null) {
                     startDayBtn.text = "--"
                     setChipEnabled(startDayBtn, false)
                 } else {
-                    startDayBtn.text = if (draftStartDay == null) "不选日 ▼" else "${draftStartDay}日 ▼"
+                    startDayBtn.text = if (draftStartDay == null) "不选日" else "${draftStartDay}日"
                     setChipEnabled(startDayBtn, true)
                 }
             }
 
-            endYearBtn.text = if (draftEndYear == null) "现在 ▼" else "${draftEndYear}年 ▼"
+            endYearBtn.text = if (draftEndYear == null) "现在" else "${draftEndYear}年"
+            setChipEnabled(endYearBtn, true)
             if (draftEndYear == null) {
                 endMonthBtn.text = "--"
                 setChipEnabled(endMonthBtn, false)
                 endDayBtn.text = "--"
                 setChipEnabled(endDayBtn, false)
             } else {
-                endMonthBtn.text = if (draftEndMonth == null) "不选月 ▼" else "${draftEndMonth}月 ▼"
+                endMonthBtn.text = if (draftEndMonth == null) "不选月" else "${draftEndMonth}月"
                 setChipEnabled(endMonthBtn, true)
                 if (draftEndMonth == null) {
                     endDayBtn.text = "--"
                     setChipEnabled(endDayBtn, false)
                 } else {
-                    endDayBtn.text = if (draftEndDay == null) "不选日 ▼" else "${draftEndDay}日 ▼"
+                    endDayBtn.text = if (draftEndDay == null) "不选日" else "${draftEndDay}日"
                     setChipEnabled(endDayBtn, true)
                 }
             }

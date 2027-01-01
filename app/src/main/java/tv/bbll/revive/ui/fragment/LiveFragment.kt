@@ -311,7 +311,7 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                 items.add(SubAreaChipItem(id = sub.id, label = sub.name, isMore = false))
             }
             if (allSubAreas.size > MAX_INLINE_SUB_AREAS) {
-                items.add(SubAreaChipItem(id = -1L, label = "更多 (${allSubAreas.size}) ▼", isMore = true))
+                items.add(SubAreaChipItem(id = -1L, label = "更多 (${allSubAreas.size})", isMore = true))
             }
             subAreaAdapter?.submit(items, selectedAreaId)
         }
@@ -518,10 +518,22 @@ class LiveFragment : Fragment(), tv.bbll.revive.ui.view.Refreshable {
                         else -> ThemePalette.surfaceButtonMutedColor
                     }
                     tv.background = ThemePalette.roundedDrawable(bg, radius)
-                    tv.setTextColor(if (hasFocus || isSelected) Color.WHITE else ThemePalette.textSecondaryColor)
+                    val textColor = if (hasFocus || isSelected) Color.WHITE else ThemePalette.textSecondaryColor
+                    tv.setTextColor(textColor)
+                    androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
+                        tv,
+                        android.content.res.ColorStateList.valueOf(textColor)
+                    )
                 }
 
                 tv.text = item.label
+                tv.compoundDrawablePadding = ctx.dp(3f)
+                tv.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    0,
+                    0,
+                    if (item.isMore) R.drawable.ic_chevron_down_small else 0,
+                    0
+                )
                 applyStyle(tv.hasFocus())
                 tv.setOnFocusChangeListener { _, hasFocus -> applyStyle(hasFocus) }
                 tv.setOnClickListener {

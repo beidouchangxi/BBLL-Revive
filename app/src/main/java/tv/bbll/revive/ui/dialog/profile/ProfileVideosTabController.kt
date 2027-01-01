@@ -643,7 +643,7 @@ class ProfileVideosTabController(
                 onShowLoading(false)
                 if (adapter.itemCount == 0) {
                     if (!passed && hasMore) {
-                        val label = VideoDateFilter.rangeButtonLabel(filterStart, filterEnd).removeSuffix(" ▼")
+                        val label = VideoDateFilter.rangeButtonLabel(filterStart, filterEnd)
                         onShowEmpty("已翻找 ${allLoadedVideos.size} 个视频，暂未到达 $label，请再次点击筛选继续加载")
                     } else {
                         onShowEmpty(VideoDateFilter.emptyMessage(filterStart, filterEnd))

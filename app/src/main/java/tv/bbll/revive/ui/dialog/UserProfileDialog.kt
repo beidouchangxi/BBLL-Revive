@@ -16,11 +16,13 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.widget.TextViewCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import tv.bbll.revive.AppState
+import tv.bbll.revive.R
 import tv.bbll.revive.network.BiliExtApi
 import tv.bbll.revive.network.NetworkManager
 import tv.bbll.revive.ui.adapter.MediaCardItem
@@ -350,7 +352,9 @@ class UserProfileDialog(
             isFocusable = true
             isFocusableInTouchMode = true
             isClickable = true
-            setPadding(context.dp(14f), context.dp(7f), context.dp(14f), context.dp(7f))
+            setPadding(context.dp(14f), context.dp(7f), context.dp(12f), context.dp(7f))
+            compoundDrawablePadding = context.dp(4f)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_down_small, 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -400,7 +404,9 @@ class UserProfileDialog(
                 else -> ThemePalette.surfaceButtonMutedColor
             }
             tv.background = ThemePalette.roundedDrawable(bgColor, radius)
-            tv.setTextColor(if (tv.hasFocus() || selected) Color.WHITE else ThemePalette.textSecondaryColor)
+            val textColor = if (tv.hasFocus() || selected) Color.WHITE else ThemePalette.textSecondaryColor
+            tv.setTextColor(textColor)
+            TextViewCompat.setCompoundDrawableTintList(tv, ColorStateList.valueOf(textColor))
         }
         style(tabVideos, activeTab == Tab.VIDEOS)
         style(tabDynamics, activeTab == Tab.DYNAMICS)
