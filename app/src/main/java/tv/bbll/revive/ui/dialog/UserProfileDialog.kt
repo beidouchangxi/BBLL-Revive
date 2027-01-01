@@ -138,7 +138,8 @@ class UserProfileDialog(
             onOpenFollowers = onOpenFollowers,
             onSwitchAccount = onSwitchAccount,
             onSignedOut = onSignedOut,
-            onFollowChanged = onFollowChanged
+            onFollowChanged = onFollowChanged,
+            onSignFocusabilityChanged = { updateHeaderFocusLinks() }
         )
 
         val root = TvDialogs.createPanel(
@@ -401,6 +402,25 @@ class UserProfileDialog(
                 quickJumpRail.updateTopFocusTarget(topTarget)
             }
         }
+        updateHeaderFocusLinks()
+    }
+
+    private fun updateHeaderFocusLinks() {
+        if (!::headerController.isInitialized || !::tabVideos.isInitialized) return
+        val upTarget = if (headerController.isSignFocusable) {
+            headerController.signViewId
+        } else {
+            headerController.topFocusTargetId(tabVideos.id)
+        }
+        tabVideos.nextFocusUpId = upTarget
+        tabDynamics.nextFocusUpId = upTarget
+        tabCollections.nextFocusUpId = upTarget
+        val activeTabView = when (activeTab) {
+            Tab.VIDEOS -> tabVideos
+            Tab.DYNAMICS -> tabDynamics
+            Tab.COLLECTIONS -> tabCollections
+        }
+        headerController.setSignNextFocusDownId(activeTabView.id)
     }
 
     private fun buildContentArea(focusColor: Int, activeColor: Int): View {

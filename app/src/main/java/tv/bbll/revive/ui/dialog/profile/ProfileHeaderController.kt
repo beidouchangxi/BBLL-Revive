@@ -53,8 +53,36 @@ class ProfileHeaderController(
     private val onOpenFollowers: (() -> Unit)?,
     private val onSwitchAccount: (() -> Unit)?,
     private val onSignedOut: (() -> Unit)?,
-    private val onFollowChanged: ((Boolean) -> Unit)?
+    private val onFollowChanged: ((Boolean) -> Unit)?,
+    private val onSignFocusabilityChanged: (() -> Unit)? = null
 ) {
+
+    data class FormattedSign(
+        val summaryLabel: String,
+        val fullBody: String,
+        val isLong: Boolean
+    )
+
+    companion object {
+        private const val LONG_SIGN_THRESHOLD = 40
+
+        fun formatSign(rawSign: String): FormattedSign? {
+            val clean = rawSign.replace("\r", "").trim()
+            if (clean.isEmpty()) return null
+            val compact = clean.replace(Regex("\\s*\n+\\s*"), "  ")
+            val isLong = clean.length > LONG_SIGN_THRESHOLD || clean.contains('\n')
+            val summaryLabel = if (isLong) {
+                "简介 (点击查看完整): $compact"
+            } else {
+                "简介: $compact"
+            }
+            return FormattedSign(
+                summaryLabel = summaryLabel,
+                fullBody = clean,
+                isLong = isLong
+            )
+        }
+    }
 
     var displayName: String = initialName
         private set
@@ -72,7 +100,11 @@ class ProfileHeaderController(
     val btnFollowing: TextView?
     private val btnFollowers: TextView?
     private val textDynamicStat: TextView?
+    private val btnSwitchAccount: TextView?
     val btnFollowToggle: TextView?
+
+    val signViewId: Int get() = signView.id
+    val isSignFocusable: Boolean get() = signView.visibility == View.VISIBLE && signView.isFocusable
 
     init {
         val focusColor = ThemePalette.focusHighlightColor(context)
@@ -187,7 +219,7 @@ class ProfileHeaderController(
             val followersBtn = makeHeaderChip("粉丝 --", focusColor) {
                 onDismissDialog()
                 onOpenFollowers?.invoke()
-            }
+            }.apply { id = View.generateViewId() }
             btnFollowing = followingBtn
             btnFollowers = followersBtn
             val dynStat = TextView(context).apply {
@@ -224,9 +256,11 @@ class ProfileHeaderController(
 
         val signNormalBg = ColorDrawable(Color.TRANSPARENT)
         val signFocusBg = ThemePalette.roundedDrawable(focusColor, context.dpF(6f))
+        val signNormalTextColor = Color.parseColor("#B8FFFFFF")
         signView = TextView(context).apply {
+            id = View.generateViewId()
             textSize = 13f
-            setTextColor(Color.parseColor("#B8FFFFFF"))
+            setTextColor(signNormalTextColor)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             visibility = View.GONE
@@ -238,6 +272,7 @@ class ProfileHeaderController(
             ).apply { topMargin = context.dp(4f) }
             setOnFocusChangeListener { v, hasFocus ->
                 v.background = if (hasFocus) signFocusBg else signNormalBg
+                (v as TextView).setTextColor(if (hasFocus) Color.WHITE else signNormalTextColor)
             }
         }
         infoCol.addView(signView)
@@ -261,11 +296,13 @@ class ProfileHeaderController(
                 onDismissDialog()
                 onSwitchAccount?.invoke()
             }.apply {
+                id = View.generateViewId()
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = context.dp(10f) }
             }
+            btnSwitchAccount = switchBtn
             val signOutBtn = TvDialogs.makeActionButton(
                 context = context,
                 label = "退出登录",
@@ -292,6 +329,7 @@ class ProfileHeaderController(
             actionsRow.addView(switchBtn)
             actionsRow.addView(signOutBtn)
         } else {
+            btnSwitchAccount = null
             val followBtn = TvDialogs.makeActionButton(
                 context = context,
                 label = "+ 关注",
@@ -310,7 +348,20 @@ class ProfileHeaderController(
             actionsRow.addView(followBtn)
         }
         header.addView(actionsRow)
+
+        signView.nextFocusLeftId = signView.id
+        signView.nextFocusRightId = btnFollowToggle?.id ?: btnSwitchAccount?.id ?: signView.id
+        signView.nextFocusUpId = btnFollowing?.id ?: signView.id
+
         rootView = header
+    }
+
+    fun setSignNextFocusDownId(targetId: Int) {
+        signView.nextFocusDownId = targetId
+        if (!isSignFocusable) {
+            btnFollowing?.nextFocusDownId = targetId
+            btnFollowers?.nextFocusDownId = targetId
+        }
     }
 
     fun topFocusTargetId(fallbackId: Int): Int =
@@ -417,31 +468,33 @@ class ProfileHeaderController(
     }
 
     private fun bindUserSign(rawSign: String) {
-        val clean = rawSign.replace("\r", "").trim()
-        if (clean.isEmpty()) {
+        val formatted = formatSign(rawSign)
+        if (formatted == null) {
             signView.visibility = View.GONE
             signView.isFocusable = false
             signView.isClickable = false
             signView.setOnClickListener(null)
+            btnFollowToggle?.nextFocusLeftId = btnFollowToggle?.id ?: View.NO_ID
+            btnFollowing?.nextFocusDownId = View.NO_ID
+            btnFollowers?.nextFocusDownId = View.NO_ID
+            onSignFocusabilityChanged?.invoke()
             return
         }
-        val compact = clean.replace(Regex("\\s*\n+\\s*"), "  ")
-        val isLong = clean.length > 48 || clean.contains('\n')
-        signView.text = if (isLong) "$compact  (点击查看完整)" else compact
+        signView.text = formatted.summaryLabel
         signView.visibility = View.VISIBLE
-        signView.isFocusable = isLong
-        signView.isClickable = isLong
-        if (isLong) {
-            signView.setOnClickListener {
-                TvDialogs.showScrollableText(
-                    context = context,
-                    title = "${displayName.ifEmpty { "用户" }} 的个人介绍",
-                    body = clean
-                )
-            }
-        } else {
-            signView.setOnClickListener(null)
+        signView.isFocusable = true
+        signView.isClickable = true
+        signView.setOnClickListener {
+            TvDialogs.showScrollableText(
+                context = context,
+                title = "${displayName.ifEmpty { "用户" }} 的个人介绍",
+                body = formatted.fullBody
+            )
         }
+        btnFollowToggle?.nextFocusLeftId = signView.id
+        btnFollowing?.nextFocusDownId = signView.id
+        btnFollowers?.nextFocusDownId = signView.id
+        onSignFocusabilityChanged?.invoke()
     }
 
     private fun updateFollowButtonUi() {
